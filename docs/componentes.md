@@ -11,10 +11,39 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 - En Figma solo hay **4 componentes reales** reutilizados entre pantallas: `Button`, `Header`, `Background+Border-cliente` (nav inferior del cliente) y `Background+Border-barber` (nav inferior del barbero). El resto son frames sueltos copiados entre pantallas.
 - **Recomendación ✏️:** convertir en componentes de Figma los patrones repetidos de este inventario (tarjetas de servicio y barbero, chips, tabs, bottom sheet, etc.), con variantes. Eso permite usar Code Connect más adelante y evita diferencias entre pantallas.
-- **Tokens pendientes:** no se pudieron leer las variables de Figma (límite del plan Starter de la API). Valores observados en las capturas, a confirmar:
+- **Tokens confirmados** (API de Figma, 22 pantallas aprobadas, 2026-11-20). Fuente única: `src/theme/tokens.ts`.
 
-| Token | Valor observado | Uso |
-| :-- | :-- | :-- |
+| Token (clase Tailwind) | Valor     | Uso                                                                  |
+| :--------------------- | :-------- | :------------------------------------------------------------------- |
+| `background`           | `#131313` | Fondo de la app                                                      |
+| `surface-lowest`       | `#0E0E0E` | Inputs hundidos, QR                                                  |
+| `surface-low`          | `#1C1B1B` | Tarjetas principales                                                 |
+| `surface`              | `#201F1F` | Tarjetas anidadas, barra inferior                                    |
+| `surface-high`         | `#2A2A2A` | Chips, campos, separadores                                           |
+| `surface-highest`      | `#353534` | Elementos elevados                                                   |
+| `on-surface`           | `#E5E2E1` | Texto principal                                                      |
+| `on-surface-variant`   | `#D0C5AF` | Texto secundario                                                     |
+| `outline`              | `#99907C` | Texto terciario e íconos inactivos (no usar sobre `surface-highest`) |
+| `outline-variant`      | `#4D4635` | Bordes sutiles                                                       |
+| `primary`              | `#F2CA50` | Dorado: CTA, ítem activo, precios                                    |
+| `primary-container`    | `#D4AF37` | Degradados y badges dorados                                          |
+| `on-primary`           | `#3C2F00` | Texto sobre dorado                                                   |
+| `primary-muted`        | `#6A4A01` | Fondo de badges de estado ("Completada", "TOP")                      |
+| `on-primary-muted`     | `#E9BC6C` | Texto de esos badges                                                 |
+| `tertiary`             | `#EDBF70` | Acentos cálidos, hover del CTA                                       |
+| `success`              | `#37D48B` | Disponible, confirmado                                               |
+| `error`                | `#FFB4AB` | Errores, cancelar                                                    |
+
+| Tipografía        | Clase                        | Uso                                  |
+| :---------------- | :--------------------------- | :----------------------------------- |
+| Plus Jakarta Sans | `font-sans` (por defecto)    | Textos de cuerpo                     |
+| Space Grotesk     | `font-display` (y `h1`–`h4`) | Títulos, etiquetas, botones, precios |
+
+**Radios y sombras:** coinciden con la escala por defecto de Tailwind → `rounded` 4px · `rounded-lg` 8px · `rounded-xl` 12px · `rounded-2xl` 16px · `rounded-full`; `shadow-sm` · `shadow-md` · `shadow-lg` · `shadow-xl`.
+
+**Transparencias:** se usan modificadores (`bg-background/90`, `bg-primary/10`) en lugar de tokens nuevos.
+
+----------- | :------------------------------------ | :--------------------------------- |
 | `bg` | ~`#171717` | Fondo de la app |
 | `surface` | ~`#262626` | Tarjetas |
 | `surface-2` | ~`#2E2E2E` | Inputs, chips, tarjetas anidadas |
@@ -31,87 +60,95 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 ## 1. Layout
 
-| Componente | Variantes / props | Usado en | Figma |
-| :-- | :-- | :-- | :-- |
-| `AppHeader` | `back?`, `userName?`, logo | Todas las pantallas con sesión | instancia `Header` |
-| `BottomNav` | `role: client \| barber`, `active` | Cliente: Inicio · Reservar · Mis Citas · Perfil. Barbero: Agenda · Perfil ✏️ | `Background+Border-cliente`, `Background+Border-barber` |
-| `PageContainer` | — | Todas | — |
-| `AuthLayout` | logo + título + subtítulo | Login, Registro | `670-4123`, `670-4257` |
+| Componente      | Variantes / props                  | Usado en                                                                     | Figma                                                   |
+| :-------------- | :--------------------------------- | :--------------------------------------------------------------------------- | :------------------------------------------------------ |
+| `AppHeader`     | `back?`, `userName?`, logo         | Todas las pantallas con sesión                                               | instancia `Header`                                      |
+| `BottomNav`     | `role: client \| barber`, `active` | Cliente: Inicio · Reservar · Mis Citas · Perfil. Barbero: Agenda · Perfil ✏️ | `Background+Border-cliente`, `Background+Border-barber` |
+| `PageContainer` | —                                  | Todas                                                                        | —                                                       |
+| `AuthLayout`    | logo + título + subtítulo          | Login, Registro                                                              | `670-4123`, `670-4257`                                  |
 
-## 2. Base (UI)
+## 2. Base (UI) ✅ implementados
 
-| Componente | Variantes / props | Usado en |
-| :-- | :-- | :-- |
-| `Button` | `primary` (dorado), `secondary` (gris), `ghost`, `danger`; `size`; `icon`; `fullWidth`; `loading` | Casi todas |
-| `IconButton` | — | Header, descargar QR |
-| `TextField` | `icon`, `label`, `required`, `hint`, `error`, `optional` | Login, Registro |
-| `PasswordField` | mostrar/ocultar | Login, Registro |
-| `PhoneField` | prefijo de país fijo `BO +591` | Registro, completar perfil |
-| `Checkbox` | — | Recordarme, Aceptar términos |
-| `Toggle` | — | Recordatorios (perfil cliente), alertas (perfil barbero) |
-| `Badge` | `gold`, `neutral`, `success`, `danger`; con ícono | "TOP", "Completada", "Cancelada", "Senior Master" |
-| `Chip` | `selectable`, `selected` | Especialidades del barbero, motivos de cancelación, "lo más destacado" |
-| `Tabs` | segmentado, con ícono | Mis Citas (Próximas · Completadas · Canceladas), filtros de agenda |
-| `Avatar` | `size`, `verified?` | Barbero, cliente |
-| `RatingStars` | `readonly` / `input`, valor | Barbero, valoración |
-| `StepProgress` | `current`, `total` (4) | Reserva |
-| `BottomSheet` | `title`, drag handle | Cancelar, Valorar, Cobro |
-| `Countdown` | `seconds` | Pago QR (05:00) |
-| `EmptyState` | ícono + texto + acción | Listas vacías (sin diseño ✏️) |
-| `Skeleton` | — | Cargas (sin diseño ✏️) |
-| `Toast` | `success`, `error` | Errores y confirmaciones (sin diseño ✏️) |
+Código en `src/components/ui/` (exportados desde `index.ts`). Catálogo visual en desarrollo: `http://localhost:5173/?catalogo`.
+
+| Componente      | Archivo             | Variantes / props                                                                                                    | Figma                                           |
+| :-------------- | :------------------ | :------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------- |
+| `Button`        | `Button.tsx`        | `variant`: primary · gradient · secondary · tonal; `size`: md (42px) · lg (48px); `fullWidth`, `loading`, `disabled` | set `Button` 8:3596; CTA de 670:4123 / 670:4257 |
+| `TextField`     | `TextField.tsx`     | `label`, `icon`, `hint`, `error`, `optional`, `required`                                                             | 670:4123, 670:4257                              |
+| `PasswordField` | `TextField.tsx`     | mostrar / ocultar                                                                                                    | 670:4123                                        |
+| `PhoneField`    | `TextField.tsx`     | prefijo fijo `BO +591`, 8 dígitos                                                                                    | 670:4257                                        |
+| `Checkbox`      | `Checkbox.tsx`      | `label`, `checked`, `onCheckedChange` (Radix)                                                                        | 670:4123                                        |
+| `Toggle`        | `Toggle.tsx`        | `label`, `description`, `icon` (Radix Switch)                                                                        | 269:10077, 41:16709                             |
+| `SegmentedTabs` | `SegmentedTabs.tsx` | `options`, `SegmentedTabs.Panel` (Radix Tabs)                                                                        | `Overlay+Border` 8:3499                         |
+| `FilterPills`   | `FilterPills.tsx`   | `options` con `count`                                                                                                | set `Button` 577:6655                           |
+| `Badge`         | `Badge.tsx`         | pending · completed · cancelled · featured                                                                           | 269:10382, 577:7141, 426:14704                  |
+| `Tag`           | `Badge.tsx`         | especialidades                                                                                                       | 269:7085                                        |
+| `Chip`          | `Badge.tsx`         | `selected`, `onSelectedChange`                                                                                       | 269:10580, 269:10510                            |
+| `StepProgress`  | `StepProgress.tsx`  | `current`, `total` (4)                                                                                               | 8:1380                                          |
+| `BottomSheet`   | `BottomSheet.tsx`   | `open`, `title`, `description` (Radix Dialog)                                                                        | 269:10580, 269:10510, 12:14370                  |
+
+Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA en `variants.ts`.
+
+**Pendientes en otras tarjetas:** `AppHeader` y `BottomNav` (`[ui] layout-y-navegacion`); `Avatar`, `RatingStars` y `Countdown` se crean con la primera pantalla que los use.
 
 ## 3. Dominio
 
 ### Catálogo y barberos
-| Componente | Descripción | Usado en |
-| :-- | :-- | :-- |
-| `ServiceCard` | Foto, nombre, descripción, precio, duración; `variant: list \| selectable`; badge "TOP" | Home, Reserva paso 1 |
-| `BarberCard` | Foto, nombre, rating, especialidades, disponibilidad; `variant: carousel \| selectable` | Home, Reserva paso 2 |
-| `BarberMiniCard` | Avatar + nombre + rango + rating | Pase, Mis Citas, Completadas |
-| `AvailabilityIndicator` | "Disponible ahora" / "Disponible en 2 h" / "Disp. hoy 16:30" | BarberCard |
+
+| Componente              | Descripción                                                                             | Usado en                     |
+| :---------------------- | :-------------------------------------------------------------------------------------- | :--------------------------- |
+| `ServiceCard`           | Foto, nombre, descripción, precio, duración; `variant: list \| selectable`; badge "TOP" | Home, Reserva paso 1         |
+| `BarberCard`            | Foto, nombre, rating, especialidades, disponibilidad; `variant: carousel \| selectable` | Home, Reserva paso 2         |
+| `BarberMiniCard`        | Avatar + nombre + rango + rating                                                        | Pase, Mis Citas, Completadas |
+| `AvailabilityIndicator` | "Disponible ahora" / "Disponible en 2 h" / "Disp. hoy 16:30"                            | BarberCard                   |
 
 ### Reserva
-| Componente | Descripción | Usado en |
-| :-- | :-- | :-- |
-| `DayPicker` | Tarjetas de día (nombre, número, cupos libres), 5 días | Paso 3 |
-| `TimeSlotGrid` | Bloques de 1 h en formato 24 h; estados libre / seleccionado / ocupado | Paso 3 |
-| `BookingSummaryCard` | Servicio, barbero, fecha y hora, total, adelanto 20% | Paso 4 |
-| `QrPaymentPanel` | QR, descargar, countdown, estados `waiting \| verifying \| expired` | Paso 4 |
-| `BookingPass` | Pase con código, barbero, fecha, ubicación y desglose | Confirmado |
-| `PaymentBreakdown` | Total, adelanto, saldo en caja | Pase, Próximas, Cobro |
-| `RewardToggle` | "Usar mi servicio gratis" | Paso 4 ✏️ (sin diseño) |
+
+| Componente           | Descripción                                                                                                                                         | Usado en               |
+| :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------- |
+| `DayPicker`          | Tarjetas de día (nombre completo, número, "N cupos"), 5 días; "HOY" en el día actual y borde dorado al elegir (Figma 269:6648)                      | Paso 3                 |
+| `TimeSlotGrid`       | Bloques de 1 h en 24 h con "DISPONIBLE"/"OCUPADO"; estados libre / seleccionado / ocupado y "AHORA" en el libre más cercano de hoy (Figma 269:6903) | Paso 3                 |
+| `BookingSummaryCard` | Servicio, barbero, fecha y hora, total, adelanto 20%                                                                                                | Paso 4                 |
+| `QrPaymentPanel`     | QR, descargar, countdown, estados `waiting \| verifying \| expired`                                                                                 | Paso 4                 |
+| `BookingPass`        | Pase con código, barbero, fecha, ubicación y desglose                                                                                               | Confirmado             |
+| `PaymentBreakdown`   | Total, adelanto, saldo en caja                                                                                                                      | Pase, Próximas, Cobro  |
+| `RewardToggle`       | "Usar mi servicio gratis"                                                                                                                           | Paso 4 ✏️ (sin diseño) |
 
 ### Citas del cliente
-| Componente | Descripción | Usado en |
-| :-- | :-- | :-- |
-| `AppointmentCard` | `status: upcoming \| completed \| cancelled`; fecha, cuenta regresiva, barbero, servicio, desglose, acciones | Mis Citas |
-| `NextAppointmentCard` | Resumen compacto del próximo turno + "Ver detalles" | Home |
-| `CancelAppointmentSheet` | Política de reembolso + motivos | Próximas |
-| `RateAppointmentSheet` | Estrellas + chips + comentario | Completadas |
-| `RatingSummary` | Estrellas + comentario o "Sin valoración" + "Valorar corte" | Completadas |
+
+| Componente               | Descripción                                                                                                  | Usado en    |
+| :----------------------- | :----------------------------------------------------------------------------------------------------------- | :---------- |
+| `AppointmentCard`        | `status: upcoming \| completed \| cancelled`; fecha, cuenta regresiva, barbero, servicio, desglose, acciones | Mis Citas   |
+| `NextAppointmentCard`    | Resumen compacto del próximo turno + "Ver detalles"                                                          | Home        |
+| `CancelAppointmentSheet` | Política de reembolso + motivos                                                                              | Próximas    |
+| `RateAppointmentSheet`   | Estrellas + chips + comentario                                                                               | Completadas |
+| `RatingSummary`          | Estrellas + comentario o "Sin valoración" + "Valorar corte"                                                  | Completadas |
 
 ### Perfil del cliente
-| Componente | Descripción | Usado en |
-| :-- | :-- | :-- |
-| `ProfileHeaderCard` | Avatar, nombre, código de miembro, miembro desde | Perfil |
-| `LoyaltyCard` | 5 sellos, progreso, servicios gratis disponibles ✏️ (reemplaza "Puntos Grizzly") | Home, Perfil |
-| `HaircutProfileCard` | Ficha técnica de corte + "Actualizar mi fórmula de corte" | Perfil |
-| `ReminderSettings` | Lista de toggles | Perfil |
+
+| Componente           | Descripción                                                                      | Usado en     |
+| :------------------- | :------------------------------------------------------------------------------- | :----------- |
+| `ProfileHeaderCard`  | Avatar, nombre, código de miembro, miembro desde                                 | Perfil       |
+| `LoyaltyCard`        | 5 sellos, progreso, servicios gratis disponibles ✏️ (reemplaza "Puntos Grizzly") | Home, Perfil |
+| `HaircutProfileCard` | Ficha técnica de corte + "Actualizar mi fórmula de corte"                        | Perfil       |
+| `ReminderSettings`   | Lista de toggles                                                                 | Perfil       |
 
 ### Barbero
-| Componente | Descripción | Usado en |
-| :-- | :-- | :-- |
-| `AgendaFilterTabs` | Todos (n) · En atención · Próximo | Agenda |
-| `AgendaSlotCard` | Hora, cliente, servicio, abono, nota, "1ª vez", servicio gratis; bloque libre con "Registrar walk-in" ✏️ | Agenda |
-| `ChargeSheet` | Desglose, método de cobro (QR / caja), notas del cliente, confirmar | Cobro |
-| `WalkInSheet` | Nombre + celular + servicio ✏️ (sin diseño) | Agenda |
-| `BarberProfileHeader` | Foto, rango, rating, cortes, estado + "Pausa 15m" | Perfil barbero |
-| `ShiftSelector` | Mañana / Tarde | Perfil barbero |
-| `WeekdaySelector` | L–D con estado activo / libre | Perfil barbero |
-| `OfferingRow` | Servicio con precio y duración del barbero | Perfil barbero, editar servicios |
-| `ChairPreferences` | Música y cortesía | Perfil barbero |
-| `BlockDaysEntry` | "Modo vacaciones / Bloquear días" | Perfil barbero |
+
+| Componente            | Descripción                                                                                                               | Usado en                         |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------ | :------------------------------- |
+| `AgendaFilterTabs`    | Todos (n) · En atención · Próximo                                                                                         | Agenda                           |
+| `AgendaSlotCard`      | Hora, cliente, servicio, abono, nota, "1ª vez", servicio gratis; bloque libre con "Registrar walk-in" ✏️                  | Agenda                           |
+| `ChargeSheet`         | Desglose, método de cobro (QR / caja), notas del cliente, confirmar                                                       | Cobro                            |
+| `WalkInSheet`         | Nombre + celular + servicio ✏️ (sin diseño)                                                                               | Agenda                           |
+| `BarberProfileHeader` | Foto, rango, rating, cortes, estado + "Pausa 15m"                                                                         | Perfil barbero                   |
+| `ShiftSelector`       | Mañana / Tarde                                                                                                            | Perfil barbero                   |
+| `WeekdaySelector`     | L–D con estado activo / libre                                                                                             | Perfil barbero                   |
+| `OfferingRow`         | Servicio con precio y duración del barbero                                                                                | Perfil barbero, editar servicios |
+| `ChairPreferences`    | Música y cortesía                                                                                                         | Perfil barbero                   |
+| `BlockDaysEntry`      | "Modo vacaciones / Bloquear días"                                                                                         | Perfil barbero                   |
+| `BlockRulesSheet`     | "Bloquear hora": motivo (Almuerzo, Médico, + Añadir), días L–S y horas del turno; se repite cada semana (Figma 723:13066) | Perfil barbero                   |
+| `CashCalendar`        | Calendario mensual de la caja: periodo en dorado, hoy con anillo, punto en días con cortes (Figma 795:7750)               | Caja y cuentas                   |
 
 ---
 

@@ -1,0 +1,72 @@
+import { useMemo } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { BarberOption } from '@/components/booking/BarberOption';
+import { BookingStepLayout } from '@/components/booking/BookingStepLayout';
+import { SectionError, Skeleton } from '@/components/home/SectionError';
+import { useCatalog } from '@/hooks/useCatalog';
+import { barbersForService, type BarberOffer } from '@/services/catalogService';
+import { useBooking } from '@/store/booking';
+
+/** Mejor rating primero; sin valoraciones al final; luego por nombre (D4). */
+function byRating(a: BarberOffer, b: BarberOffer): number {
+  const ra = a.barber.ratingCount > 0 ? a.barber.rating : -1;
+  const rb = b.barber.ratingCount > 0 ? b.barber.rating : -1;
+  return rb - ra || a.barber.name.localeCompare(b.barber.name, 'es');
+}
+
+/** Reserva · Paso 2 "Selecciona a tu Barbero" (Figma 269:7085). */
+export default function BarberStepPage() {
+  const navigate = useNavigate();
+  const section = useCatalog();
+  const { serviceId, barberId, selectBarber } = useBooking();
+  const catalog = section.status === 'ready' ? section.data : null;
+
+  const entry = catalog?.entries.find((e) => e.service.id === serviceId) ?? null;
+  const offers = useMemo(
+    () =>
+      catalog && serviceId ? barbersForService(catalog.barbers, serviceId).sort(byRating) : [],
+    [catalog, serviceId],
+  );
+  // Un barbero guardado que no ofrece el servicio cuenta como no elegido (D3).
+  const selected = offers.some((o) => o.barber.id === barberId) ? barberId : null;
+
+  if (!serviceId || (catalog && !entry)) return <Navigate to="/reservar/servicio" replace />;
+
+  return (
+    <BookingStepLayout
+      step={2}
+      title="Selecciona a tu Barbero"
+      subtitle={entry ? `Para: ${entry.service.name}` : undefined}
+      canContinue={selected !== null}
+      onContinue={() => void navigate('/reservar/horario')}
+    >
+      {section.status === 'loading' && (
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-[138px]" />
+          <Skeleton className="h-[138px]" />
+        </div>
+      )}
+      {section.status === 'error' && (
+        <SectionError message="No pudimos cargar los barberos." onRetry={section.retry} />
+      )}
+      {catalog &&
+        (offers.length > 0 ? (
+          <ul role="radiogroup" aria-label="Barberos" className="flex flex-col gap-4">
+            {offers.map(({ barber, offering }) => (
+              <BarberOption
+                key={barber.id}
+                barber={barber}
+                offering={offering}
+                checked={selected === barber.id}
+                onSelect={() => selectBarber(barber.id)}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-on-surface-variant">
+            Ningún barbero ofrece este servicio por ahora.
+          </p>
+        ))}
+    </BookingStepLayout>
+  );
+}

@@ -1,0 +1,301 @@
+/**
+ * Cloud Functions de Grizzly Barber: reserva y pago del adelanto.
+ * Diseño: openspec/changes/pago-qr/design.md.
+ */
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { setGlobalOptions } from 'firebase-functions/v2';
+import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
+import { logger } from 'firebase-functions/v2';
+import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { cancelAppointment as cancelInDb } from './booking/cancel.js';
+import { cancelByBarber as cancelByBarberInDb, parseBarberCancel } from './booking/barberCancel.js';
+import { parseOffering, setOffering as setOfferingInDb } from './catalog/offering.js';
+import { parseBlockRule, setBlockRule as setBlockRuleInDb } from './barber/blockRules.js';
+import {
+  completeAppointment as completeInDb,
+  markNoShow as markNoShowInDb,
+} from './booking/complete.js';
+import { parseRating, rateAppointment as rateInDb } from './booking/rate.js';
+import { getClientProfile as getClientProfileInDb } from './profile/clientProfile.js';
+import { ensureMemberCode as ensureMemberCodeInDb } from './profile/memberCode.js';
+import { contactChange, syncClientContact } from './profile/syncClientName.js';
+import { parseRequest } from './booking/rules.js';
+import { parseWalkIn, registerWalkIn as registerWalkInInDb } from './booking/walkIn.js';
+import {
+  BookingError,
+  confirmPayment,
+  createBooking as createBookingInDb,
+  expireAppointment,
+  expireOverdue,
+  ownedOrderId,
+} from './booking/store.js';
+import { MockPaymentProvider, providerFor } from './payments/provider.js';
+
+setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
+initializeApp();
+const db = getFirestore();
+
+const provider = () => providerFor(process.env.PAYMENT_PROVIDER, db);
+
+const HTTPS_CODES = {
+  invalid: 'invalid-argument',
+  'slot-taken': 'already-exists',
+  unavailable: 'unavailable',
+  'not-found': 'not-found',
+  forbidden: 'permission-denied',
+  precondition: 'failed-precondition',
+} as const;
+
+/** Traduce errores de dominio a errores de llamable con mensaje en español. */
+function toHttps(error: unknown): HttpsError {
+  if (error instanceof HttpsError) return error;
+  if (error instanceof BookingError) {
+    return new HttpsError(HTTPS_CODES[error.code], error.message, { reason: error.code });
+  }
+  logger.error(error);
+  return new HttpsError('internal', 'Ocurrió un error. Intenta de nuevo.');
+}
+
+function requireClient(request: CallableRequest): string {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Inicia sesión para reservar.');
+  if (request.auth?.token.role === 'barber') {
+    throw new HttpsError('permission-denied', 'Las reservas son para clientes.');
+  }
+  return uid;
+}
+
+/** `appointmentId` de la solicitud (string no vacío). */
+function appointmentIdOf(data: unknown): string {
+  const id = (data as { appointmentId?: unknown } | null)?.appointmentId;
+  if (typeof id !== 'string' || !id) throw new HttpsError('invalid-argument', 'Falta la cita.');
+  return id;
+}
+
+/** Barbero con claim `barberId` (agenda-barbero D1). */
+function requireBarber(request: CallableRequest): string {
+  if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Inicia sesión.');
+  const barberId = request.auth.token.barberId as unknown;
+  if (request.auth.token.role !== 'barber' || typeof barberId !== 'string' || !barberId) {
+    throw new HttpsError('permission-denied', 'Solo el barbero puede cobrar sus citas.');
+  }
+  return barberId;
+}
+
+function requireMock(): MockPaymentProvider {
+  const current = provider();
+  if (!(current instanceof MockPaymentProvider)) {
+    throw new HttpsError(
+      'failed-precondition',
+      'La simulación solo existe en el proyecto de prueba.',
+    );
+  }
+  return current;
+}
+
+/** Crea la cita, retiene el bloque 5 min y genera el cobro del 20%. */
+export const createBooking = onCall(async (request) => {
+  const uid = requireClient(request);
+  const booking = parseRequest(request.data);
+  if (!booking) throw new HttpsError('invalid-argument', 'Datos de la reserva inválidos.');
+  try {
+    return await createBookingInDb(db, provider(), uid, booking);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Notificación del proveedor de pago. Se verifica consultando al proveedor (D5). */
+export const paymentWebhook = onRequest(async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).send('Method Not Allowed');
+    return;
+  }
+  const current = provider();
+  const orderId = current.parseNotification(req.body);
+  if (!orderId) {
+    res.status(400).send('Bad Request');
+    return;
+  }
+  const outcome = await confirmPayment(db, current, orderId);
+  logger.info('Notificación de pago', { orderId, outcome });
+  res.status(200).send('OK');
+});
+
+/** Expira cada minuto las citas no pagadas a tiempo y libera su bloque. */
+export const expireHolds = onSchedule('every 1 minutes', async () => {
+  const count = await expireOverdue(db);
+  if (count > 0) logger.info('Citas expiradas', { count });
+});
+
+/** Solo proyecto de prueba: el proveedor simulado reporta la orden pagada y se confirma. */
+export const simulatePayment = onCall(async (request) => {
+  const uid = requireClient(request);
+  const mock = requireMock();
+  try {
+    const orderId = await ownedOrderId(db, uid, appointmentIdOf(request.data));
+    await mock.markPaid(orderId);
+    return { outcome: await confirmPayment(db, mock, orderId) };
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Solo proyecto de prueba: vence la cita sin esperar 5 minutos. */
+export const simulateExpiry = onCall(async (request) => {
+  const uid = requireClient(request);
+  requireMock();
+  try {
+    const appointmentId = appointmentIdOf(request.data);
+    await ownedOrderId(db, uid, appointmentId);
+    return { expired: await expireAppointment(db, appointmentId) };
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Cancela una cita confirmada del cliente (más de 2 h: devolución pendiente; si no, se pierde). */
+export const cancelAppointment = onCall(async (request) => {
+  const uid = requireClient(request);
+  try {
+    const appointmentId = appointmentIdOf(request.data);
+    const reason = (request.data as { reason?: unknown } | null)?.reason;
+    return await cancelInDb(db, uid, appointmentId, reason);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero cobra el saldo y cierra la cita; suma un sello al cliente (cobro-de-cita D2). */
+export const completeAppointment = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  try {
+    const method = (request.data as { method?: unknown } | null)?.method;
+    return await completeInDb(db, barberId, appointmentIdOf(request.data), method);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El cliente no se presentó: pierde el adelanto (cobro-de-cita D3). */
+export const markNoShow = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  try {
+    await markNoShowInDb(db, barberId, appointmentIdOf(request.data));
+    return { ok: true };
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El cliente valora una cita completada; se recalcula el rating del barbero (mis-citas-completadas D2). */
+export const rateAppointment = onCall(async (request) => {
+  const uid = requireClient(request);
+  try {
+    const appointmentId = appointmentIdOf(request.data);
+    const rating = parseRating(request.data);
+    if (!rating) {
+      throw new HttpsError(
+        'invalid-argument',
+        'Revisa tu valoración: elige de 1 a 5 estrellas y un comentario de hasta 300 caracteres.',
+      );
+    }
+    return await rateInDb(db, uid, appointmentId, rating);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Asigna (una vez) el código de miembro "#GZ-XXXX" del cliente (perfil-cliente-pantalla D1). */
+export const ensureMemberCode = onCall(async (request) => {
+  const uid = requireClient(request);
+  try {
+    return { memberCode: await ensureMemberCodeInDb(db, uid) };
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Ficha del cliente para el barbero de la cita (perfil-cliente-pantalla D6). */
+export const getClientProfile = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  try {
+    return await getClientProfileInDb(db, barberId, appointmentIdOf(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Al crear o editar el perfil, copia nombre y celular a las citas del cliente. */
+export const syncClientContactOnProfile = onDocumentWritten('users/{uid}', async (event) => {
+  const change = contactChange(event.data?.before.data(), event.data?.after.data());
+  if (!change) return;
+  const updated = await syncClientContact(db, event.params.uid, change);
+  if (updated > 0) logger.info('Citas actualizadas con los datos del cliente', { updated });
+});
+
+/** El barbero crea o edita su oferta de un servicio (perfil-barbero-pantalla D3). */
+export const setOffering = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  const input = parseOffering(request.data);
+  if (!input) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Revisa los datos: precio mayor a 0 y duración entre 30 y 60 minutos.',
+    );
+  }
+  try {
+    return await setOfferingInDb(db, barberId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero registra un cliente sin reserva en un bloque libre de hoy (registrar-walk-in D2). */
+export const registerWalkIn = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  const input = parseWalkIn(request.data);
+  if (!input) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Revisa los datos: nombre de 3 a 60 caracteres y celular de 8 dígitos que empiece con 6 o 7.',
+    );
+  }
+  try {
+    return await registerWalkInInDb(db, barberId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero guarda, edita o elimina un bloqueo recurrente (bloquear-horas-recurrentes D2). */
+export const setBlockRule = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  const input = parseBlockRule(request.data);
+  if (!input) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Revisa los datos: motivo de 3 a 30 caracteres, días de lunes a sábado y horas en punto.',
+    );
+  }
+  try {
+    return await setBlockRuleInDb(db, barberId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero cancela una cita pendiente; el adelanto lo devuelve en físico (cancelar-cita-pendiente D1). */
+export const cancelByBarber = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  const input = parseBarberCancel(request.data);
+  if (!input)
+    throw new HttpsError('invalid-argument', 'Elige un motivo de la lista para cancelar.');
+  try {
+    return await cancelByBarberInDb(db, barberId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});

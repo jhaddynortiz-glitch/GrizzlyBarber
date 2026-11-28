@@ -1,0 +1,155 @@
+{
+  "$comment": "Datos de DEMOSTRACIÓN tomados del Figma. El catálogo real lo define la barbería. Duraciones 45–60 min; precios en Bs. Ejecutar: npm run seed (o npm run seed -- --dry-run).",
+  "services": [
+    {
+      "id": "ritual-beard",
+      "name": "Ritual Beard",
+      "description": "Cuidado, frescura y definición para tu barba.",
+      "category": "beard",
+      "basePrice": 30,
+      "baseDuration": 30,
+      "order": 1,
+      "includes": [
+        "Perfilado y definición de barba",
+        "Vaporizador de ozono",
+        "Aceite revitalizante",
+        "Finalización con colonia"
+      ],
+      "imageUrl": "/images/services/ritual-beard.jpg"
+    },
+    {
+      "id": "kids-session",
+      "name": "Kids Session",
+      "description": "Estilo y cuidado para los más pequeños. Para menores de 12 años.",
+      "category": "hair",
+      "basePrice": 40,
+      "baseDuration": 30,
+      "order": 2,
+      "includes": [
+        "Asesoramiento personalizado",
+        "Corte de cabello infantil",
+        "Secado y cepillado",
+        "Cera (a elección)",
+        "Desinfección y colonia"
+      ],
+      "imageUrl": "/images/services/kids-session.jpg"
+    },
+    {
+      "id": "gold-experience",
+      "name": "Gold Experience",
+      "description": "Una experiencia completa para renovar tu imagen.",
+      "category": "combo",
+      "basePrice": 50,
+      "baseDuration": 60,
+      "featured": true,
+      "order": 3,
+      "includes": [
+        "Asesoramiento personalizado",
+        "Corte clásico o moderno",
+        "Perfilado de cejas o Black Mask (a elección)",
+        "Secado y cepillado",
+        "Cera (a elección)",
+        "Desinfección y colonia"
+      ],
+      "imageUrl": "/images/services/gold-experience.jpg"
+    },
+    {
+      "id": "platinum-experience",
+      "name": "Platinum Experience",
+      "description": "Más que un corte, una experiencia completa de cuidado y renovación.",
+      "category": "combo",
+      "basePrice": 70,
+      "baseDuration": 60,
+      "order": 4,
+      "includes": [
+        "Asesoramiento personalizado",
+        "Corte clásico o moderno",
+        "Perfilado de cejas",
+        "Black Mask",
+        "Lavado de cabello y masaje relajante",
+        "Secado y cepillado",
+        "Desinfección y colonia"
+      ],
+      "imageUrl": "/images/services/platinum-experience.jpg"
+    }
+  ],
+  "barbers": [
+    {
+      "id": "marco-barber",
+      "name": "Marco Barber",
+      "rank": "Barber",
+      "bio": "Barbero de Grizzly Barber. Cortes clásicos y modernos con acabado de detalle.",
+      "specialties": ["Corte clásico", "Corte moderno", "Barba"],
+      "workDays": [1, 2, 3, 4, 5, 6],
+      "chairNumber": 1,
+      "offerings": {
+        "ritual-beard": {
+          "price": 30,
+          "durationMinutes": 30,
+          "active": true
+        },
+        "kids-session": {
+          "price": 40,
+          "durationMinutes": 30,
+          "active": true
+        },
+        "gold-experience": {
+          "price": 50,
+          "durationMinutes": 60,
+          "active": true
+        },
+        "platinum-experience": {
+          "price": 70,
+          "durationMinutes": 60,
+          "active": true
+        }
+      },
+      "hours": {
+        "start": 9,
+        "end": 21
+      }
+    },
+    {
+      "id": "luis-barber",
+      "name": "Luis Barber",
+      "rank": "Barber",
+      "bio": "Barbero de Grizzly Barber. Cortes clásicos y modernos con acabado de detalle.",
+      "specialties": ["Corte clásico", "Corte moderno", "Barba"],
+      "workDays": [1, 2, 3, 4, 5, 6],
+      "chairNumber": 2,
+      "offerings": {
+        "ritual-beard": {
+          "price": 30,
+          "durationMinutes": 30,
+          "active": true
+        },
+        "kids-session": {
+          "price": 40,
+          "durationMinutes": 30,
+          "active": true
+        },
+        "gold-experience": {
+          "price": 50,
+          "durationMinutes": 60,
+          "active": true
+        },
+        "platinum-experience": {
+          "price": 70,
+          "durationMinutes": 60,
+          "active": true
+        }
+      },
+      "hours": {
+        "start": 9,
+        "end": 21
+      },
+      "imageUrl": "/images/barbers/luis-barber.jpg"
+    }
+  ],
+  "shop": {
+    "name": "Grizzly Barber",
+    "address": "Calle J. Gutiérrez Guerra, entre Av. Argentina y C. Francisco de Miranda",
+    "city": "La Paz",
+    "barberSharePercent": 70
+  }
+}

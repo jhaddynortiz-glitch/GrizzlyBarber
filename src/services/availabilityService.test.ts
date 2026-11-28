@@ -1,0 +1,137 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/config/firestore', () => ({ db: {} }));
+const { blockStarts, bookingDays, dayAvailability, isSlotTaken, weekAvailability, workHours } =
+  await import('./availabilityService');
+
+// Lunes 23 nov 2026, 15:30 local.
+const now = new Date(2026, 10, 23, 15, 30);
+const afternoon = { shift: 'afternoon' as const, workDays: [1, 2, 3, 4, 5, 6] };
+
+describe('bookingDays', () => {
+  it('hoy y los 4 siguientes, cruzando de mes', () => {
+    expect(bookingDays(new Date(2026, 10, 28, 10))).toEqual([
+      '2026-11-28',
+      '2026-11-29',
+      '2026-11-30',
+      '2026-12-01',
+      '2026-12-02',
+    ]);
+  });
+});
+
+describe('blockStarts', () => {
+  it('mañana 09–13 y tarde 14–20', () => {
+    expect(blockStarts('morning')).toEqual(['09:00', '10:00', '11:00', '12:00', '13:00']);
+    expect(blockStarts('afternoon')).toEqual([
+      '14:00',
+      '15:00',
+      '16:00',
+      '17:00',
+      '18:00',
+      '19:00',
+      '20:00',
+    ]);
+  });
+});
+
+describe('horario por barbero', () => {
+  it('bloques desde el inicio hasta una hora antes del fin; sin horario, el turno', () => {
+    expect(blockStarts({ shift: 'afternoon', hours: { start: 9, end: 12 } })).toEqual([
+      '09:00',
+      '10:00',
+      '11:00',
+    ]);
+    expect(blockStarts({ shift: 'morning' })).toHaveLength(5);
+    expect(workHours({ hours: { start: 9, end: 21 } })).toEqual({ start: 9, end: 21 });
+  });
+});
+
+describe('isSlotTaken', () => {
+  it('reservado y walk-in siempre ocupados; retención solo si está vigente', () => {
+    expect(isSlotTaken({ status: 'booked', heldUntil: null }, now)).toBe(true);
+    expect(isSlotTaken({ status: 'walk_in', heldUntil: null }, now)).toBe(true);
+    expect(isSlotTaken({ status: 'blocked', heldUntil: null }, now)).toBe(true);
+    expect(isSlotTaken({ status: 'held', heldUntil: new Date(now.getTime() + 60_000) }, now)).toBe(
+      true,
+    );
+    expect(isSlotTaken({ status: 'held', heldUntil: new Date(now.getTime() - 1) }, now)).toBe(
+      false,
+    );
+    expect(isSlotTaken({ status: 'held', heldUntil: null }, now)).toBe(false);
+  });
+});
+
+describe('dayAvailability', () => {
+  it('hoy muestra las horas que ya pasaron deshabilitadas y no las cuenta', () => {
+    const day = dayAvailability(afternoon, '2026-11-23', new Set(), now);
+    expect(day.blocks.map((b) => `${b.startTime}:${b.state}`)).toEqual([
+      '14:00:past',
+      '15:00:past',
+      '16:00:free',
+      '17:00:free',
+      '18:00:free',
+      '19:00:free',
+      '20:00:free',
+    ]);
+    expect(day.freeCount).toBe(5);
+  });
+
+  it('bloque en curso libre para "Reservar ahora"; ocupado o fuera de horario, ninguno', () => {
+    expect(dayAvailability(afternoon, '2026-11-23', new Set(), now).current).toBe('15:00');
+    expect(dayAvailability(afternoon, '2026-11-23', new Set(['15:00']), now).current).toBeNull();
+    expect(dayAvailability(afternoon, '2026-11-24', new Set(), now).current).toBeNull();
+  });
+
+  it('marca ocupados y los descuenta de los cupos', () => {
+    const day = dayAvailability(afternoon, '2026-11-24', new Set(['14:00', '20:00']), now);
+    expect(day.blocks).toHaveLength(7);
+    expect(day.blocks[0]).toEqual({ startTime: '14:00', state: 'taken' });
+    expect(day.freeCount).toBe(5);
+  });
+
+  it('domingo, día no laborable y fecha bloqueada sin cupos', () => {
+    expect(dayAvailability(afternoon, '2026-11-29', new Set(), now)).toMatchObject({
+      workable: false,
+      freeCount: 0,
+    });
+    const tuesdayOff = { ...afternoon, workDays: [1, 3, 4, 5, 6] };
+    expect(dayAvailability(tuesdayOff, '2026-11-24', new Set(), now).workable).toBe(false);
+    const blocked = { ...afternoon, blockedDates: ['2026-11-25'] };
+    expect(dayAvailability(blocked, '2026-11-25', new Set(), now).workable).toBe(false);
+  });
+
+  it('las horas con bloqueo recurrente quedan ocupadas', () => {
+    const withRule = {
+      ...afternoon,
+      blockRules: [{ reason: 'Almuerzo', weekdays: [2], times: ['14:00', '15:00'] }],
+    };
+    const tuesday = dayAvailability(withRule, '2026-11-24', new Set(), now);
+    expect(tuesday.blocks.slice(0, 3).map((b) => b.state)).toEqual(['taken', 'taken', 'free']);
+    expect(tuesday.freeCount).toBe(5);
+    expect(dayAvailability(withRule, '2026-11-25', new Set(), now).freeCount).toBe(7);
+  });
+
+  it('turno de mañana ya terminado hoy: laborable pero sin cupos', () => {
+    const day = dayAvailability({ ...afternoon, shift: 'morning' }, '2026-11-23', new Set(), now);
+    expect(day).toMatchObject({ workable: true, freeCount: 0 });
+    expect(day.blocks.every((b) => b.state === 'past')).toBe(true);
+  });
+});
+
+describe('weekAvailability', () => {
+  it('aplica los slots al día correcto e ignora retenciones vencidas', () => {
+    const week = weekAvailability(
+      afternoon,
+      [
+        { date: '2026-11-24', startTime: '15:00', status: 'booked', heldUntil: null },
+        { date: '2026-11-24', startTime: '16:00', status: 'held', heldUntil: new Date(0) },
+      ],
+      now,
+    );
+    expect(week).toHaveLength(5);
+    const tuesday = week[1];
+    expect(tuesday.blocks.find((b) => b.startTime === '15:00')?.state).toBe('taken');
+    expect(tuesday.blocks.find((b) => b.startTime === '16:00')?.state).toBe('free');
+  });
+});

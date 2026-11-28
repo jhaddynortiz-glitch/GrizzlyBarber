@@ -1,0 +1,5 @@
+node_modules/
+lib/
+# Variables locales que no deben subirse (las de proyecto, .env.<proyecto>, sí se versionan sin secretos)
+.env.local
+.secret.local

@@ -1,5 +1,4 @@
 import fs from 'fs';
-import path from 'path';
 
 const envLines = fs.readFileSync('.env', 'utf8').split('\n');
 const env = {};
@@ -30,12 +29,7 @@ async function reorganize() {
   const oldLists = await req(`/boards/${boardId}/lists`);
 
   // 1. Crear las 4 listas solicitadas
-  const targetNames = [
-    'Tareas pendientes',
-    'QA',
-    'hecho(Done)',
-    'Descartado'
-  ];
+  const targetNames = ['Tareas pendientes', 'QA', 'hecho(Done)', 'Descartado'];
 
   const newLists = {};
   let pos = 1000;
@@ -72,7 +66,7 @@ async function reorganize() {
 - Proyecto compila con \`npm run build\` sin errores de tipos.
 - Configuración de Tailwind CSS con fuentes y colores del branding.
 - Estructura limpia de carpetas (\`src/components\`, \`src/services\`, \`src/types\`).
-- Integración de Lucide Icons.`
+- Integración de Lucide Icons.`,
     },
     {
       name: '[feat] conexion-firebase-firestore',
@@ -81,7 +75,7 @@ async function reorganize() {
 **Criterios de Aceptación:**
 - Archivo \`src/config/firebase.ts\` exportando las instancias de Firebase App y Firestore.
 - Variables de entorno en \`.env\` documentadas en \`.env.example\`.
-- Verificación de conexión a Firestore.`
+- Verificación de conexión a Firestore.`,
     },
     {
       name: '[feat] catalogo-servicios',
@@ -90,7 +84,7 @@ async function reorganize() {
 **Criterios de Aceptación:**
 - Colección Firestore \`services\` tipada en TypeScript.
 - Servicio \`catalogService.ts\` con métodos para listar servicios activos.
-- Componente de UI responsivo (Mobile-First) con tarjetas de servicio, precio y duración.`
+- Componente de UI responsivo (Mobile-First) con tarjetas de servicio, precio y duración.`,
     },
     {
       name: '[feat] perfiles-barberos-disponibilidad',
@@ -99,7 +93,7 @@ async function reorganize() {
 **Criterios de Aceptación:**
 - Colección Firestore \`barbers\` con esquema de horarios por día de la semana.
 - Servicio \`barberService.ts\` para consultar barberos activos y sus franjas horarias.
-- Selector visual de barbero con avatar y especialidad.`
+- Selector visual de barbero con avatar y especialidad.`,
     },
     {
       name: '[booking] selector-fecha-hora-citas',
@@ -108,7 +102,7 @@ async function reorganize() {
 **Criterios de Aceptación:**
 - Calendario interactivo optimizado para móviles.
 - Generación dinámica de slots de tiempo (ej. cada 30 o 45 min) basados en la duración del servicio.
-- Filtrado de horarios ya ocupados consultando la colección \`appointments\`.`
+- Filtrado de horarios ya ocupados consultando la colección \`appointments\`.`,
     },
     {
       name: '[booking] formulario-cliente-confirmacion',
@@ -117,7 +111,7 @@ async function reorganize() {
 **Criterios de Aceptación:**
 - Validación de formulario con React Hook Form y Zod.
 - Escritura en Firestore en la colección \`appointments\` con estado \`pending\` o \`confirmed\`.
-- Manejo de carga (loading) y mensaje de éxito.`
+- Manejo de carga (loading) y mensaje de éxito.`,
     },
     {
       name: '[booking] confirmacion-reserva-whatsapp',
@@ -125,7 +119,7 @@ async function reorganize() {
 
 **Criterios de Aceptación:**
 - Generación de enlace \`https://wa.me/<telefono>?text=...\` con mensaje preformateado.
-- Incluir en el mensaje: nombre del cliente, servicio, barbero, fecha y hora.`
+- Incluir en el mensaje: nombre del cliente, servicio, barbero, fecha y hora.`,
     },
     {
       name: '[admin] panel-agenda-citas',
@@ -134,7 +128,7 @@ async function reorganize() {
 **Criterios de Aceptación:**
 - Vista de calendario o lista de citas del día con sincronización en tiempo real (\`onSnapshot\`).
 - Botones para cambiar estado: \`confirmed\`, \`in_progress\`, \`completed\`, \`cancelled\`.
-- Filtro por barbero y por fecha.`
+- Filtro por barbero y por fecha.`,
     },
     {
       name: '[deploy] despliegue-firebase-hosting',
@@ -142,8 +136,8 @@ async function reorganize() {
 
 **Criterios de Aceptación:**
 - Script en \`package.json\` para build y deploy.
-- Verificación del correcto funcionamiento de las rutas SPA bajo el dominio de Firebase Hosting.`
-    }
+- Verificación del correcto funcionamiento de las rutas SPA bajo el dominio de Firebase Hosting.`,
+    },
   ];
 
   for (const task of tasksToCreate) {
@@ -151,14 +145,14 @@ async function reorganize() {
       idList: newLists['Tareas pendientes'],
       name: task.name,
       desc: task.desc,
-      pos: 'bottom'
+      pos: 'bottom',
     });
   }
 
   console.log('\n🎉 ¡Tablero actualizado exitosamente con las 4 listas y las tareas del proyecto!');
 }
 
-reorganize().catch(err => {
+reorganize().catch((err) => {
   console.error('❌ Error al reorganizar listas:', err.message);
   process.exit(1);
 });

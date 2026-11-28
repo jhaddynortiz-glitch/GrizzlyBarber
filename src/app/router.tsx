@@ -1,0 +1,109 @@
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
+import { ProfileGate, RouteGuard } from './guards';
+import { BarberLayout, ClientLayout, PublicLayout } from './layouts';
+import { SplashScreen } from './SplashScreen';
+
+/** Carga diferida: cada página en su propio archivo JS (D1). */
+const page = (load: () => Promise<{ default: React.ComponentType }>) => async () => ({
+  Component: (await load()).default,
+});
+
+export const routes: RouteObject[] = [
+  {
+    HydrateFallback: SplashScreen,
+    children: [
+      {
+        element: (
+          <RouteGuard area="public">
+            <PublicLayout />
+          </RouteGuard>
+        ),
+        children: [
+          { path: '/login', lazy: page(() => import('@/pages/LoginPage')) },
+          { path: '/registro', lazy: page(() => import('@/pages/RegisterPage')) },
+        ],
+      },
+      {
+        // Inicio: visible para visitantes (con "Iniciar sesión" en el header) y clientes.
+        element: (
+          <RouteGuard area="guest">
+            <ClientLayout />
+          </RouteGuard>
+        ),
+        children: [{ path: '/', lazy: page(() => import('@/pages/HomePage')) }],
+      },
+      {
+        element: (
+          <RouteGuard area="client">
+            <ProfileGate>
+              <ClientLayout />
+            </ProfileGate>
+          </RouteGuard>
+        ),
+        children: [
+          { path: '/reservar', lazy: page(() => import('@/pages/BookingPage')) },
+          {
+            path: '/reservar/servicio',
+            lazy: page(() => import('@/pages/booking/ServiceStepPage')),
+          },
+          {
+            path: '/reservar/barbero',
+            lazy: page(() => import('@/pages/booking/BarberStepPage')),
+          },
+          {
+            path: '/reservar/horario',
+            lazy: page(() => import('@/pages/booking/ScheduleStepPage')),
+          },
+          {
+            path: '/reservar/pago',
+            lazy: page(() => import('@/pages/booking/PaymentStepPage')),
+          },
+          {
+            path: '/reservar/confirmado',
+            lazy: page(() => import('@/pages/booking/ConfirmedPage')),
+          },
+          { path: '/citas', lazy: page(() => import('@/pages/AppointmentsPage')) },
+          { path: '/perfil', lazy: page(() => import('@/pages/ProfilePage')) },
+        ],
+      },
+      {
+        element: (
+          <RouteGuard area="client">
+            <PublicLayout />
+          </RouteGuard>
+        ),
+        children: [
+          {
+            path: '/completar-perfil',
+            lazy: page(() => import('@/pages/CompleteProfilePage')),
+          },
+        ],
+      },
+      {
+        path: '/barbero',
+        element: (
+          <RouteGuard area="barber">
+            <BarberLayout />
+          </RouteGuard>
+        ),
+        children: [
+          { index: true, element: <Navigate to="agenda" replace /> },
+          { path: 'agenda', lazy: page(() => import('@/pages/BarberAgendaPage')) },
+          { path: 'caja', lazy: page(() => import('@/pages/CashPage')) },
+          { path: 'perfil', lazy: page(() => import('@/pages/BarberProfilePage')) },
+        ],
+      },
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: '/dev/componentes',
+              lazy: page(() => import('@/components/ui/ComponentCatalog')),
+            },
+          ]
+        : []),
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+];
+
+export const router = createBrowserRouter(routes);

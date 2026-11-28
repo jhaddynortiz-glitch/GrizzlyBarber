@@ -1,0 +1,136 @@
+/** Validación de `scripts/seed-data.json` antes de escribir nada (modelo-firestore-y-seed D6). */
+
+const CATEGORIES = ['hair', 'beard', 'combo', 'spa'];
+const SHIFTS = ['morning', 'afternoon'];
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** Fotos locales servidas desde `public/` (inicio-cliente D5). */
+export const IMAGE_URL = /^\/images\/[a-z0-9/-]+\.(jpg|png|webp)$/;
+
+const checkImage = (item, where, errors) => {
+  if (item.imageUrl !== undefined && !IMAGE_URL.test(item.imageUrl)) {
+    errors.push(`${where}: imageUrl debe ser una ruta /images/… (jpg, png o webp).`);
+  }
+};
+
+const validDuration = (n) => Number.isInteger(n) && n >= 30 && n <= 60;
+const validPrice = (n) => typeof n === 'number' && n > 0;
+
+/** Devuelve la lista de errores (vacía si los datos son válidos). */
+export function validateSeed(data) {
+  const errors = [];
+  const services = Array.isArray(data?.services) ? data.services : [];
+  const barbers = Array.isArray(data?.barbers) ? data.barbers : [];
+  if (services.length === 0) errors.push('No hay servicios en seed-data.json.');
+  if (barbers.length === 0) errors.push('No hay barberos en seed-data.json.');
+  const shop = data?.shop;
+  for (const field of ['name', 'address', 'city']) {
+    if (typeof shop?.[field] !== 'string' || !shop[field].trim()) {
+      errors.push(`Barbería: falta "${field}" en "shop".`);
+    }
+  }
+  const share = shop?.barberSharePercent;
+  if (share !== undefined && !(Number.isInteger(share) && share >= 1 && share <= 100)) {
+    errors.push('Barbería: "barberSharePercent" debe ser un entero de 1 a 100.');
+  }
+
+  const serviceIds = new Set();
+  for (const s of services) {
+    const where = `Servicio "${s.id}"`;
+    if (!ID.test(s.id ?? '')) errors.push(`${where}: id inválido (usa minúsculas y guiones).`);
+    if (serviceIds.has(s.id)) errors.push(`${where}: id repetido.`);
+    serviceIds.add(s.id);
+    if (!s.name) errors.push(`${where}: falta el nombre.`);
+    if (!CATEGORIES.includes(s.category)) errors.push(`${where}: categoría inválida.`);
+    if (!validPrice(s.basePrice)) errors.push(`${where}: precio sugerido debe ser mayor a 0.`);
+    if (!validDuration(s.baseDuration)) errors.push(`${where}: duración debe ser 30–60 min.`);
+    checkImage(s, where, errors);
+    if (
+      s.includes !== undefined &&
+      !(Array.isArray(s.includes) && s.includes.every((i) => typeof i === 'string' && i.trim()))
+    ) {
+      errors.push(`${where}: "includes" debe ser una lista de textos.`);
+    }
+  }
+
+  const barberIds = new Set();
+  for (const b of barbers) {
+    const where = `Barbero "${b.id}"`;
+    if (!ID.test(b.id ?? '')) errors.push(`${where}: id inválido (usa minúsculas y guiones).`);
+    if (barberIds.has(b.id)) errors.push(`${where}: id repetido.`);
+    barberIds.add(b.id);
+    if (!b.name) errors.push(`${where}: falta el nombre.`);
+    checkImage(b, where, errors);
+    if (b.hours !== undefined) {
+      const { start, end } = b.hours ?? {};
+      if (!(
+        Number.isInteger(start) &&
+        Number.isInteger(end) &&
+        start >= 6 &&
+        start < end &&
+        end <= 23
+      )) {
+        errors.push(
+          `${where}: horario inválido (hours.start y hours.end enteros, 6 ≤ inicio < fin ≤ 23).`,
+        );
+      }
+    } else if (!SHIFTS.includes(b.shift)) {
+      errors.push(`${where}: indica "hours" o un turno (morning o afternoon).`);
+    }
+    const days = Array.isArray(b.workDays) ? b.workDays : [];
+    if (days.length === 0 || days.some((d) => !Number.isInteger(d) || d < 1 || d > 6)) {
+      errors.push(`${where}: días laborables deben estar entre 1 (lunes) y 6 (sábado).`);
+    }
+    if (b.active !== undefined && typeof b.active !== 'boolean') {
+      errors.push(`${where}: "active" debe ser true o false.`);
+    }
+    const offerings = Object.entries(b.offerings ?? {});
+    // Un barbero inactivo (catalogo-servicios-v2) conserva sus ofertas en Firestore.
+    if (offerings.length === 0 && b.active !== false) {
+      errors.push(`${where}: no ofrece ningún servicio.`);
+    }
+    for (const [serviceId, o] of offerings) {
+      const at = `${where}, servicio "${serviceId}"`;
+      if (!serviceIds.has(serviceId)) errors.push(`${at}: el servicio no existe en el catálogo.`);
+      if (!validPrice(o.price)) errors.push(`${at}: el precio debe ser mayor a 0.`);
+      if (!validDuration(o.durationMinutes)) errors.push(`${at}: la duración debe ser 30–60 min.`);
+    }
+  }
+  return errors;
+}
+
+/** Campos del barbero que el seed nunca sobrescribe si el documento ya existe. */
+export const PRESERVED_BARBER_FIELDS = [
+  'userId',
+  'rating',
+  'ratingCount',
+  'cutsCount',
+  // Los edita el barbero desde su perfil (perfil-barbero-pantalla D5).
+  'offerings',
+  'blockedDates',
+  // bloquear-horas-recurrentes D1.
+  'blockRules',
+];
+
+/** Documento a escribir para un barbero (sin los campos preservados si ya existe). */
+export function barberDocument(barber, exists) {
+  const doc = { active: true, ...barber };
+  delete doc.id;
+  if (exists) {
+    for (const key of PRESERVED_BARBER_FIELDS) delete doc[key];
+    return doc;
+  }
+  return { userId: null, rating: 0, ratingCount: 0, cutsCount: 0, ...doc };
+}
+
+/** Ids de servicios en Firestore que ya no están en el catálogo y se borran (catalogo-servicios-v2). */
+export function servicesToDelete(existingIds, data) {
+  const keep = new Set((data?.services ?? []).map((s) => s.id));
+  return existingIds.filter((id) => !keep.has(id)).sort();
+}
+
+/** Documento a escribir para un servicio. */
+export function serviceDocument(service) {
+  const doc = { featured: false, active: true, ...service };
+  delete doc.id;
+  return doc;
+}

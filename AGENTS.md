@@ -10,10 +10,11 @@ Este documento define las reglas de gobernanza, flujo de trabajo, arquitectura t
 > **REGLA #1 (MANDATORIA E INQUEBRANTABLE):**
 > **Siempre se trabajará con OpenSpec bajo la metodología Spec-Driven Development (SDD).**
 > **Está terminantemente prohibido agregar componentes, módulos, vistas, servicios o colecciones de base de datos directamente al código sin una especificación OpenSpec previa aprobada.**
-> 
-> *Excepción única permitida:* Modificaciones cosméticas mínimas (ej. corregir un typo en un texto, ajustar un margen de espaciado menor) o correcciones urgentes de bugs puntuales (hotfixes de 1 a 3 líneas) que no alteren la arquitectura ni introduzcan nuevas capacidades al sistema.
+>
+> _Excepción única permitida:_ Modificaciones cosméticas mínimas (ej. corregir un typo en un texto, ajustar un margen de espaciado menor) o correcciones urgentes de bugs puntuales (hotfixes de 1 a 3 líneas) que no alteren la arquitectura ni introduzcan nuevas capacidades al sistema.
 
 ### Ciclo de Vida Obligatorio de un Cambio
+
 1. **Identificar la tarea:** La tarea a desarrollar **debe originarse en el tablero de Trello** del proyecto.
 2. **Proponer el cambio (`/opsx-propose`):** Generar los artefactos de planificación (`proposal.md`, `specs/`, `design.md`, `tasks.md`).
 3. **Revisión y Aprobación:** El usuario/responsable debe revisar y autorizar los artefactos antes de escribir código.
@@ -52,7 +53,9 @@ El tablero oficial de Trello para "Grizzly barber" se organiza en las siguientes
    - Ideas, experimentos o requerimientos que fueron desestimados o cancelados.
 
 ### Formato Requerido de Tarjetas en Trello
+
 Cada tarjeta de Trello debe contar con:
+
 - **Título en kebab-case sugerido:** Ej. `[feat] catalogo-servicios` o `[booking] selector-barbero-horario`.
 - **Objetivo / User Story:** "Como cliente quiero ver los servicios y precios para elegir el que necesito".
 - **Criterios de Aceptación:** Lista con viñetas de lo que debe cumplir.
@@ -64,12 +67,12 @@ Cada tarjeta de Trello debe contar con:
 
 Antes de proponer o implementar cualquier cambio, el agente MUST leer, en este orden:
 
-| Documento | Qué define |
-| :--- | :--- |
-| `docs/producto.md` | Alcance, roles, pantallas, flujos, reglas de negocio, modelo de datos y **registro de decisiones**. Si algo no está aquí, no se implementa. |
+| Documento                            | Qué define                                                                                                                                                                                               |
+| :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/producto.md`                   | Alcance, roles, pantallas, flujos, reglas de negocio, modelo de datos y **registro de decisiones**. Si algo no está aquí, no se implementa.                                                              |
 | `openspec/specs/<capacidad>/spec.md` | Requisitos `SHALL/MUST` vigentes por capacidad: `auth`, `catalogo`, `reservas`, `pagos`, `citas-cliente`, `perfil-cliente`, `agenda-barbero`, `perfil-barbero`, `fidelizacion`, `platform-architecture`. |
-| `docs/componentes.md` | Inventario de componentes y tokens. Reutilizar antes de crear. |
-| Figma (frame enlazado en la tarjeta) | Diseño visual de la pantalla. |
+| `docs/componentes.md`                | Inventario de componentes y tokens. Reutilizar antes de crear.                                                                                                                                           |
+| Figma (frame enlazado en la tarjeta) | Diseño visual de la pantalla.                                                                                                                                                                            |
 
 - Si hay contradicción entre documentos, **manda `docs/producto.md`**: se detiene el trabajo y se pregunta al responsable.
 - Las preguntas abiertas de `docs/producto.md` §11 **no se resuelven por cuenta propia**: se pregunta.
@@ -86,13 +89,16 @@ Antes de proponer o implementar cualquier cambio, el agente MUST leer, en este o
 ## 2.3 Definition of Ready / Definition of Done
 
 **Una tarjeta pasa a "🚀 En curso" solo si (Ready):**
+
 - Referencia la capacidad (spec) que modifica.
 - Tiene criterios de aceptación.
 - Si incluye UI: tiene el link al frame de Figma aprobado.
 - No depende de una pregunta abierta sin resolver.
 
 **Una tarjeta pasa a "✅ hecho" solo si (Done):**
-- `npm run build` (y `lint`/`test` cuando existan) pasan sin errores.
+
+- `npm run check` pasa sin errores (lint, formato, tipos, tests y build).
+- La lógica nueva incluye tests unitarios (`*.test.ts(x)` junto al código).
 - `/opsx-verify` cumple todos los `SHALL/MUST`.
 - La UI se comparó contra el frame de Figma.
 - `/opsx-archive` fusionó la delta en `openspec/specs/`.
@@ -104,20 +110,21 @@ Antes de proponer o implementar cualquier cambio, el agente MUST leer, en este o
 
 ### Tecnologías Principales
 
-| Capa | Tecnología | Justificación y Reglas |
-| :--- | :--- | :--- |
-| **Autenticación** | **Firebase Auth** | Email/contraseña + Google. Roles como custom claim asignados por script (Admin SDK). |
-| **Backend** | **Cloud Functions (plan Blaze)** | Órdenes y webhooks de pago, expiración de citas, sellos de fidelización y cálculos sensibles. |
-| **Pagos** | **Libélula** (vía `PaymentProvider`) | Aún sin cuenta: se usa `MockPaymentProvider` fuera de producción. |
-| **Base de Datos** | **Firebase Cloud Firestore** | NoSQL en tiempo real, latencia ultrabaja, escalabilidad automática y plan gratuito generoso. |
-| **Alojamiento (Hosting)** | **Firebase Hosting** | CDN global ultrarrápido con SSL automático, soporte nativo para SPA (`rewrites` a `index.html`). |
-| **Frontend Web** | **React 18+ / 19 + Vite + TypeScript** | Rendimiento máximo, tipado estricto, sin sobrecostes ni cold-starts de servidores intermedios. |
-| **Estilos & UI** | **Tailwind CSS + Lucide Icons + Shadcn / Radix UI** | Diseño Mobile-First, moderno, con estética elegante y masculina (vintage barbershop contemporáneo). |
-| **Estado Global** | **Zustand** | Manejo de estado de reserva y sesión simple, desacoplado y ligero (<2kb). |
-| **Formularios & Validación**| **React Hook Form + Zod** | Validación robusta de tipos e inputs antes de escribir a Firestore. |
-| **Fechas & Horarios** | **date-fns** / **Day.js** | Gestión precisa de calendarios, slots de turnos y zonas horarias. |
+| Capa                         | Tecnología                                          | Justificación y Reglas                                                                              |
+| :--------------------------- | :-------------------------------------------------- | :-------------------------------------------------------------------------------------------------- |
+| **Autenticación**            | **Firebase Auth**                                   | Email/contraseña + Google. Roles como custom claim asignados por script (Admin SDK).                |
+| **Backend**                  | **Cloud Functions (plan Blaze)**                    | Órdenes y webhooks de pago, expiración de citas, sellos de fidelización y cálculos sensibles.       |
+| **Pagos**                    | **Libélula** (vía `PaymentProvider`)                | Aún sin cuenta: se usa `MockPaymentProvider` fuera de producción.                                   |
+| **Base de Datos**            | **Firebase Cloud Firestore**                        | NoSQL en tiempo real, latencia ultrabaja, escalabilidad automática y plan gratuito generoso.        |
+| **Alojamiento (Hosting)**    | **Firebase Hosting**                                | CDN global ultrarrápido con SSL automático, soporte nativo para SPA (`rewrites` a `index.html`).    |
+| **Frontend Web**             | **React 18+ / 19 + Vite + TypeScript**              | Rendimiento máximo, tipado estricto, sin sobrecostes ni cold-starts de servidores intermedios.      |
+| **Estilos & UI**             | **Tailwind CSS + Lucide Icons + Shadcn / Radix UI** | Diseño Mobile-First, moderno, con estética elegante y masculina (vintage barbershop contemporáneo). |
+| **Estado Global**            | **Zustand**                                         | Manejo de estado de reserva y sesión simple, desacoplado y ligero (<2kb).                           |
+| **Formularios & Validación** | **React Hook Form + Zod**                           | Validación robusta de tipos e inputs antes de escribir a Firestore.                                 |
+| **Fechas & Horarios**        | **date-fns** / **Day.js**                           | Gestión precisa de calendarios, slots de turnos y zonas horarias.                                   |
 
 ### Principios de Diseño Visual (Branding "Grizzly barber")
+
 - **Paleta y tipografía:** se toman de las variables de Figma y viven como tokens en `tailwind.config.js` (ver `docs/componentes.md` §0).
 - **Enfoque Mobile-First:** El 85%+ de las reservas se realizarán desde teléfonos móviles. La experiencia táctil debe ser fluida, botones accesibles con el pulgar y flujo de reserva en 4 pasos.
 
@@ -128,6 +135,7 @@ Antes de proponer o implementar cualquier cambio, el agente MUST leer, en este o
 El modelo de datos vigente está en **`docs/producto.md` §8** y en los requisitos de cada spec. No se duplica aquí para evitar desincronización.
 
 Reglas que siempre aplican:
+
 - Los tipos TypeScript en `src/types/` MUST reflejar `docs/producto.md` §8; si se cambia el modelo, se actualizan ambos en el mismo cambio OpenSpec.
 - Los montos, sellos de fidelización, ratings y estados de pago se calculan **en el servidor**; el cliente nunca los escribe.
 - `role`, `memberCode` y `loyalty` de `users` no son escribibles desde el cliente.
@@ -182,24 +190,33 @@ barb/
 
 Puedes invocar cualquiera de estos comandos directamente en el chat para controlar el ciclo de desarrollo:
 
-| Comando | Función Principal | Cuándo Utilizarlo |
-| :--- | :--- | :--- |
-| **`/opsx-propose <nombre>`** | Crea un nuevo cambio con todos sus artefactos (`proposal`, `specs`, `design`, `tasks`). | Al iniciar una tarea traída de **Trello**. |
-| **`/opsx-apply <nombre>`** | Implementa las tareas aprobadas en `tasks.md`. | Una vez aprobada la especificación y diseño. |
-| **`/opsx-verify <nombre>`** | Verifica la implementación contra los requisitos de la especificación. | Al finalizar el desarrollo antes de archivar. |
-| **`/opsx-archive <nombre>`** | Fusiona la delta spec en `openspec/specs/` y archiva el cambio. | Cuando el cambio está verificado y listo para producción. |
-| **`/opsx-explore <idea>`** | Analiza la base de código y clarifica requerimientos. | Antes de proponer un cambio con dudas técnicas. |
-| **`/opsx-sync`** | Sincroniza especificaciones delta con las principales. | Para mantener actualizadas las specs sin archivar. |
-| **`/opsx-new <nombre>`** | Crea un cambio paso a paso de forma interactiva. | Para flujos detallados guiados. |
-| **`/opsx-continue`** | Genera el siguiente artefacto en el flujo paso a paso. | Al avanzar entre artefactos en modo `new`. |
-| **`/opsx-update`** | Actualiza artefactos de planificación sin tocar código. | Cuando cambian decisiones de diseño antes de aplicar. |
-| **`/opsx-onboard`** | Tutorial interactivo de OpenSpec. | Para desarrolladores nuevos en el proyecto. |
+| Comando                      | Función Principal                                                                       | Cuándo Utilizarlo                                         |
+| :--------------------------- | :-------------------------------------------------------------------------------------- | :-------------------------------------------------------- |
+| **`/opsx-propose <nombre>`** | Crea un nuevo cambio con todos sus artefactos (`proposal`, `specs`, `design`, `tasks`). | Al iniciar una tarea traída de **Trello**.                |
+| **`/opsx-apply <nombre>`**   | Implementa las tareas aprobadas en `tasks.md`.                                          | Una vez aprobada la especificación y diseño.              |
+| **`/opsx-verify <nombre>`**  | Verifica la implementación contra los requisitos de la especificación.                  | Al finalizar el desarrollo antes de archivar.             |
+| **`/opsx-archive <nombre>`** | Fusiona la delta spec en `openspec/specs/` y archiva el cambio.                         | Cuando el cambio está verificado y listo para producción. |
+| **`/opsx-explore <idea>`**   | Analiza la base de código y clarifica requerimientos.                                   | Antes de proponer un cambio con dudas técnicas.           |
+| **`/opsx-sync`**             | Sincroniza especificaciones delta con las principales.                                  | Para mantener actualizadas las specs sin archivar.        |
+| **`/opsx-new <nombre>`**     | Crea un cambio paso a paso de forma interactiva.                                        | Para flujos detallados guiados.                           |
+| **`/opsx-continue`**         | Genera el siguiente artefacto en el flujo paso a paso.                                  | Al avanzar entre artefactos en modo `new`.                |
+| **`/opsx-update`**           | Actualiza artefactos de planificación sin tocar código.                                 | Cuando cambian decisiones de diseño antes de aplicar.     |
+| **`/opsx-onboard`**          | Tutorial interactivo de OpenSpec.                                                       | Para desarrolladores nuevos en el proyecto.               |
 
 ---
 
 ## 7. Comandos de Terminal Útiles
 
 ```powershell
+# Calidad: lint + formato + tipos + tests + build (obligatorio antes de pasar a QA)
+npm run check
+
+# Por separado
+npm run lint          # ESLint (npm run lint:fix para corregir lo automático)
+npm run format        # Prettier (npm run format:check solo verifica)
+npm run typecheck     # TypeScript
+npm test              # Vitest (npm run test:watch en modo observador)
+
 # Validar la coherencia de especificaciones OpenSpec
 npx.cmd @fission-ai/openspec validate
 
@@ -211,6 +228,13 @@ npx.cmd @fission-ai/openspec list --specs
 
 # Comprobar estado de un cambio específico
 npx.cmd @fission-ai/openspec status --change "<nombre-cambio>"
+
+# Trello (usa las credenciales del .env)
+node scripts/trello_cli.mjs list
+node scripts/trello_cli.mjs show "<tarjeta>"
+node scripts/trello_cli.mjs move "<tarjeta>" "<columna>"
+node scripts/trello_cli.mjs comment "<tarjeta>" "<texto>"
+node scripts/create_backlog.mjs [--apply]   # carga docs/backlog.json
 
 # Desplegar en Firebase Hosting
 firebase deploy --only hosting

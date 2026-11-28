@@ -13,45 +13,108 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
     
-    // Perfiles de usuario: cada usuario puede leer y editar su perfil
-    match /users/{userId} {
-      allow read, write: if isOwner(userId);
+    // Perfiles de usuario (crear-cuenta D2): cada usuario solo su propio perfil, sin `role`.
+    function validProfile() {
+      let d = request.resource.data;
+      return d.displayName is string && d.displayName.size() >= 3 && d.displayName.size() <= 60
+        && d.email is string && d.email.size() <= 254
+        && d.phone is string && d.phone.matches('^[+]591[67][0-9]{7}$')
+        && d.authProvider in ['password', 'google'];
     }
-    
-    // Catálogo de servicios: lectura pública, escritura solo administradores
+
+    // Ficha técnica y recordatorios (perfil-cliente-pantalla D3): opcionales y acotados.
+    function shortText(m, k) {
+      return !(k in m) || (m[k] is string && m[k].size() <= 60);
+    }
+    function validExtras() {
+      let d = request.resource.data;
+      return (!('haircutProfile' in d) || (
+          d.haircutProfile is map
+          && d.haircutProfile.keys().hasOnly(['style', 'sides', 'beard', 'finish'])
+          && shortText(d.haircutProfile, 'style') && shortText(d.haircutProfile, 'sides')
+          && shortText(d.haircutProfile, 'beard') && shortText(d.haircutProfile, 'finish')))
+        && (!('reminders' in d) || (
+          d.reminders is map && d.reminders.keys().hasOnly(['push2h']) && d.reminders.push2h is bool));
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      // `role`, `loyalty` (sellos) y `memberCode` solo los escribe el servidor.
+      allow create: if isOwner(userId) && validProfile() && validExtras()
+        && !request.resource.data.keys().hasAny(['role', 'loyalty', 'memberCode']);
+      allow update: if isOwner(userId) && validProfile() && validExtras()
+        && !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['role', 'createdAt', 'loyalty', 'memberCode']);
+      allow delete: if false;
+    }
+
+    // Catálogo y barberos (modelo-firestore-y-seed D4): lectura pública (el Inicio se ve sin sesión).
+    // Se escriben solo con los scripts de administración (Admin SDK no pasa por estas reglas).
     match /services/{serviceId} {
       allow read: if true;
-      allow write: if isAuthenticated() && request.auth.token.role == 'admin';
+      allow write: if false;
     }
-    
-    // Barberos: lectura pública, escritura administradores o el propio barbero
+
+    // El barbero solo marca días inactivos en su documento (perfil-barbero-pantalla D2).
+    // Rating, cortes, oferta (vía Function setOffering), turno y nombre: solo servidor/seed.
     match /barbers/{barberId} {
       allow read: if true;
-      allow write: if isAuthenticated() && (request.auth.token.role == 'admin' || request.auth.uid == resource.data.userId);
+      allow update: if isAuthenticated()
+        && request.auth.token.role == 'barber' && request.auth.token.barberId == barberId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blockedDates'])
+        && request.resource.data.blockedDates is list
+        && request.resource.data.blockedDates.size() <= 60;
+      allow create, delete: if false;
     }
-    
-    // Citas / Reservas (appointments)
+
+    // Bloques ocupados (reservar-dia-y-hora D1): públicos y sin datos del cliente.
+    // Solo el servidor (Cloud Functions) escribe: retención del paso 4, confirmación y walk-ins.
+    // El barbero bloquea y desbloquea sus propias horas libres (perfil-barbero-pantalla D1).
+    // `create` falla si el bloque ya tiene un documento (cita, retención o bloqueo).
+    match /slots/{slotId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && request.auth.token.role == 'barber'
+        && request.resource.data.barberId == request.auth.token.barberId
+        && request.resource.data.status == 'blocked'
+        && request.resource.data.keys().hasOnly(
+          ['barberId', 'date', 'startTime', 'status', 'heldUntil', 'appointmentId'])
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.startTime is string && request.resource.data.startTime.matches('^[0-9]{2}:00$')
+        && slotId == request.resource.data.barberId + '_' + request.resource.data.date + '_'
+          + request.resource.data.startTime.replace(':', '');
+      allow delete: if isAuthenticated() && request.auth.token.role == 'barber'
+        && resource.data.status == 'blocked'
+        && resource.data.barberId == request.auth.token.barberId;
+      allow update: if false;
+    }
+
+    // Citas (pago-qr D7): solo el servidor (Admin SDK) crea y modifica citas.
+    // Lee el cliente dueño, o el barbero asignado por su claim `barberId` (agenda-barbero D1).
     match /appointments/{appointmentId} {
-      // El cliente dueño de la cita o el barbero asignado o un admin pueden leer
       allow read: if isAuthenticated() && (
-        request.auth.uid == resource.data.clientId ||
-        request.auth.uid == resource.data.barberId ||
-        request.auth.token.role == 'admin'
+        resource.data.clientId == request.auth.uid ||
+        (request.auth.token.role == 'barber' &&
+          request.auth.token.barberId == resource.data.barberId)
       );
-      
-      // Creación: usuarios autenticados para sí mismos o clientes invitados
-      allow create: if isAuthenticated() && request.resource.data.clientId == request.auth.uid;
-      
-      // Actualización / Cancelación: dueño de la cita, barbero o admin
-      allow update: if isAuthenticated() && (
-        request.auth.uid == resource.data.clientId ||
-        request.auth.uid == resource.data.barberId ||
-        request.auth.token.role == 'admin'
-      );
-      
-      allow delete: if isAuthenticated() && request.auth.token.role == 'admin';
+      allow write: if false;
     }
-    
+
+    // Servicios gratis (fidelizacion): los crea el servidor; el cliente lee los suyos.
+    match /rewards/{rewardId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Reserva de códigos de miembro únicos: solo el servidor.
+    match /memberCodes/{code} {
+      allow read, write: if false;
+    }
+
+    // Pagos: solo el servidor.
+    match /payments/{paymentId} {
+      allow read, write: if false;
+    }
+
     // Configuración general del negocio
     match /business_config/{document=**} {
       allow read: if true;

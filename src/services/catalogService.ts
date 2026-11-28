@@ -1,0 +1,58 @@
+/**
+ * Lecturas del catálogo (servicios y barberos) para las pantallas.
+ * Diseño: openspec/changes/modelo-firestore-y-seed/design.md D3.
+ */
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { db } from '@/config/firestore';
+import type { Barber, Offering, ServiceItem } from '@/types';
+
+/** Servicios activos ordenados para la carta. */
+export async function listServices(): Promise<ServiceItem[]> {
+  const snapshot = await getDocs(query(collection(db, 'services'), where('active', '==', true)));
+  return snapshot.docs
+    .map((d) => ({ ...d.data(), id: d.id }) as ServiceItem)
+    .sort((a, b) => a.order - b.order);
+}
+
+/** Barberos activos (con su oferta). */
+export async function listBarbers(): Promise<Barber[]> {
+  const snapshot = await getDocs(query(collection(db, 'barbers'), where('active', '==', true)));
+  return snapshot.docs.map((d) => ({ offerings: {}, ...d.data(), id: d.id }) as Barber);
+}
+
+export interface BarberOffer {
+  barber: Barber;
+  offering: Offering;
+}
+
+/** Barberos que ofrecen el servicio (oferta activa), con su precio y duración. */
+export function barbersForService(barbers: Barber[], serviceId: string): BarberOffer[] {
+  return barbers
+    .filter((barber) => barber.active && barber.offerings[serviceId]?.active)
+    .map((barber) => ({ barber, offering: barber.offerings[serviceId] }));
+}
+
+/** Menor precio entre los barberos que ofrecen el servicio, o `null` si nadie lo ofrece. */
+export function priceFrom(barbers: Barber[], serviceId: string): number | null {
+  const prices = barbersForService(barbers, serviceId).map(({ offering }) => offering.price);
+  return prices.length > 0 ? Math.min(...prices) : null;
+}
+
+export interface CatalogEntry {
+  service: ServiceItem;
+  priceFrom: number;
+  barberCount: number;
+}
+
+/** Servicios visibles: activos y ofrecidos por al menos un barbero activo, con su precio "desde". */
+export function catalogFor(services: ServiceItem[], barbers: Barber[]): CatalogEntry[] {
+  return services
+    .filter((service) => service.active)
+    .map((service) => ({
+      service,
+      priceFrom: priceFrom(barbers, service.id),
+      barberCount: barbersForService(barbers, service.id).length,
+    }))
+    .filter((entry): entry is CatalogEntry => entry.priceFrom !== null)
+    .sort((a, b) => a.service.order - b.service.order);
+}

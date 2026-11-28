@@ -1,0 +1,129 @@
+/**
+ * Bloqueos recurrentes de horas del barbero ("Almuerzo", "Médico"…).
+ * Diseño: openspec/changes/bloquear-horas-recurrentes/design.md D1–D2.
+ */
+import type { Firestore } from 'firebase-admin/firestore';
+import { blockStarts, type BarberData } from '../booking/rules.js';
+import { BookingError } from '../booking/store.js';
+import { laPazDateKey, weekdayOf } from '../booking/time.js';
+
+export const MAX_BLOCK_RULES = 10;
+
+export interface BlockRule {
+  reason: string;
+  /** 1 = lunes … 6 = sábado. */
+  weekdays: number[];
+  /** "HH:00" */
+  times: string[];
+}
+
+export interface BlockRuleInput extends BlockRule {
+  /** Motivo anterior, si se renombra. */
+  previousReason: string | null;
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Motivo que bloquea esa hora ese día de la semana, o `null`. */
+export function ruleFor(
+  rules: readonly BlockRule[] | undefined,
+  weekday: number,
+  time: string,
+): BlockRule | null {
+  return (rules ?? []).find((r) => r.weekdays.includes(weekday) && r.times.includes(time)) ?? null;
+}
+
+/** Motivo que bloquea esa fecha y hora, o `null`. */
+export function ruleForDate(
+  rules: readonly BlockRule[] | undefined,
+  date: string,
+  time: string,
+): BlockRule | null {
+  return ruleFor(rules, weekdayOf(date), time);
+}
+
+export function parseBlockRule(data: unknown): BlockRuleInput | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const { reason, weekdays, times, previousReason } = data as Record<string, unknown>;
+  if (typeof reason !== 'string') return null;
+  const name = reason.trim().replace(/\s+/g, ' ');
+  if (name.length < 3 || name.length > 30) return null;
+  if (!Array.isArray(weekdays) || !Array.isArray(times)) return null;
+  if (!weekdays.every((d) => Number.isInteger(d) && d >= 1 && d <= 6)) return null;
+  if (!times.every((t) => typeof t === 'string' && /^\d{2}:00$/.test(t))) return null;
+  if (
+    previousReason !== undefined &&
+    previousReason !== null &&
+    typeof previousReason !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    reason: name,
+    weekdays: [...new Set(weekdays as number[])].sort(),
+    times: [...new Set(times as string[])].sort(),
+    previousReason: typeof previousReason === 'string' ? previousReason : null,
+  };
+}
+
+/** Lista de bloqueos resultante, o un mensaje de error. Días u horas vacíos eliminan el motivo. */
+export function applyBlockRule(
+  barber: Pick<BarberData, 'shift' | 'hours' | 'workDays'> & { blockRules?: BlockRule[] },
+  input: BlockRuleInput,
+): { rules: BlockRule[] } | { error: string } {
+  const current = barber.blockRules ?? [];
+  const others = current.filter(
+    (r) =>
+      !same(r.reason, input.reason) &&
+      !(input.previousReason && same(r.reason, input.previousReason)),
+  );
+  if (input.weekdays.length === 0 || input.times.length === 0) return { rules: others };
+
+  const notWorked = input.weekdays.find((d) => !barber.workDays.includes(d));
+  if (notWorked !== undefined) return { error: 'Elegiste un día que no trabajas.' };
+  const starts = blockStarts(barber);
+  if (input.times.some((t) => !starts.includes(t)))
+    return { error: 'Esa hora no es de tu horario.' };
+  for (const day of input.weekdays) {
+    for (const time of input.times) {
+      const clash = ruleFor(others, day, time);
+      if (clash) return { error: `Las ${time} ya las bloqueaste para ${clash.reason}.` };
+    }
+  }
+  if (others.length >= MAX_BLOCK_RULES) {
+    return { error: `Puedes tener hasta ${MAX_BLOCK_RULES} bloqueos.` };
+  }
+  const rule: BlockRule = { reason: input.reason, weekdays: input.weekdays, times: input.times };
+  return { rules: [...others, rule] };
+}
+
+/** Guarda el bloqueo y cuenta las citas confirmadas futuras que caen en él (no las cancela). */
+export async function setBlockRule(
+  db: Firestore,
+  barberId: string,
+  input: BlockRuleInput,
+  now = new Date(),
+): Promise<{ conflicts: number }> {
+  const ref = db.doc(`barbers/${barberId}`);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new BookingError('not-found', 'Tu perfil de barbero no existe.');
+    const result = applyBlockRule(snap.data() as BarberData & { blockRules?: BlockRule[] }, input);
+    if ('error' in result) throw new BookingError('invalid', result.error);
+    tx.update(ref, { blockRules: result.rules });
+  });
+  if (input.weekdays.length === 0 || input.times.length === 0) return { conflicts: 0 };
+
+  const today = laPazDateKey(now);
+  const confirmed = await db
+    .collection('appointments')
+    .where('barberId', '==', barberId)
+    .where('status', '==', 'confirmed')
+    .get();
+  const rule = [{ reason: input.reason, weekdays: input.weekdays, times: input.times }];
+  const conflicts = confirmed.docs.filter((d) => {
+    const date = String(d.get('date'));
+    return date >= today && ruleForDate(rule, date, String(d.get('startTime'))) !== null;
+  }).length;
+  return { conflicts };
+}

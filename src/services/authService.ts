@@ -1,0 +1,144 @@
+/**
+ * Única puerta a Firebase Auth para las pantallas (las pantallas no importan `firebase/auth`).
+ * Spec: openspec/specs/auth/spec.md · Diseño: openspec/changes/iniciar-sesion/design.md D1–D6
+ */
+import { FirebaseError } from 'firebase/app';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  GoogleAuthProvider,
+  sendPasswordResetEmail,
+  setPersistence,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  updateProfile,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+} from 'firebase/auth';
+import { auth } from '@/config/firebase';
+
+/** Persistencia de la sesión según "Recordarme en este equipo" (D2). */
+async function applyPersistence(remember: boolean): Promise<void> {
+  await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+}
+
+/** Cierra la sesión actual; `initSession` limpia el store al recibir el cambio. */
+export async function signOutUser(): Promise<void> {
+  await signOut(auth);
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string,
+  remember: boolean,
+): Promise<void> {
+  await applyPersistence(remember);
+  await signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+/** Crea la cuenta con correo y guarda el nombre visible. Devuelve el `uid`. */
+export async function registerWithEmail(
+  displayName: string,
+  email: string,
+  password: string,
+): Promise<string> {
+  await applyPersistence(true);
+  const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  await updateProfile(user, { displayName: displayName.trim() });
+  return user.uid;
+}
+
+/** Actualiza el nombre visible de la sesión actual (perfil-cliente-pantalla D4). */
+export async function updateDisplayName(displayName: string): Promise<void> {
+  if (auth.currentUser) await updateProfile(auth.currentUser, { displayName: displayName.trim() });
+}
+
+/** Usuario con sesión activa (uid, nombre y correo), o `null`. */
+export function currentUser(): {
+  uid: string;
+  displayName: string | null;
+  email: string | null;
+  /** Proveedor principal: 'password' | 'google.com' | … */
+  provider: string | null;
+} | null {
+  const user = auth.currentUser;
+  return user
+    ? {
+        uid: user.uid,
+        displayName: user.displayName,
+        email: user.email,
+        provider: user.providerData[0]?.providerId ?? null,
+      }
+    : null;
+}
+
+/** Códigos con los que el usuario cerró o canceló la ventana de Google: no son errores (D3). */
+const GOOGLE_CANCELLED = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request']);
+
+/** Ingreso con Google. Devuelve `false` si el usuario cerró la ventana sin completar. */
+export async function signInWithGoogle(remember: boolean): Promise<boolean> {
+  await applyPersistence(remember);
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    await signInWithPopup(auth, provider);
+    return true;
+  } catch (error) {
+    const code = error instanceof FirebaseError ? error.code : '';
+    if (GOOGLE_CANCELLED.has(code)) return false;
+    if (code === 'auth/popup-blocked') {
+      await signInWithRedirect(auth, provider);
+      return true;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Envía el correo de restablecimiento. Nunca revela si la cuenta existe (D6):
+ * "usuario no encontrado" se trata como éxito.
+ */
+export async function sendPasswordReset(email: string): Promise<void> {
+  try {
+    await sendPasswordResetEmail(auth, email.trim());
+  } catch (error) {
+    if (error instanceof FirebaseError && error.code === 'auth/user-not-found') return;
+    throw error;
+  }
+}
+
+const MESSAGES: Record<string, string> = {
+  'auth/invalid-credential': 'Correo o contraseña incorrectos.',
+  'auth/wrong-password': 'Correo o contraseña incorrectos.',
+  'auth/user-not-found': 'Correo o contraseña incorrectos.',
+  'auth/invalid-email': 'Correo o contraseña incorrectos.',
+  'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos o restablece tu contraseña.',
+  'auth/network-request-failed': 'No hay conexión. Revisa tu internet e inténtalo de nuevo.',
+  'auth/user-disabled': 'Esta cuenta está deshabilitada. Contacta a la barbería.',
+};
+
+/** Mensaje en español para un error de Firebase Auth (D5). */
+export function authErrorMessage(error: unknown): string {
+  const code = error instanceof FirebaseError ? error.code : '';
+  return MESSAGES[code] ?? 'No pudimos iniciar sesión. Inténtalo de nuevo.';
+}
+
+const REGISTER_MESSAGES: Record<string, string> = {
+  'auth/email-already-in-use': 'Ya existe una cuenta con este correo.',
+  'auth/weak-password': 'La contraseña debe tener al menos 8 caracteres.',
+  'auth/invalid-email': 'Ingresa un correo válido.',
+  'auth/network-request-failed': 'No hay conexión. Revisa tu internet e inténtalo de nuevo.',
+  'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+  'permission-denied': 'No pudimos guardar tu perfil. Inténtalo de nuevo.',
+};
+
+/** Mensaje en español para errores del registro (crear-cuenta D6). */
+export function registerErrorMessage(error: unknown): string {
+  const code = error instanceof FirebaseError ? error.code : '';
+  return REGISTER_MESSAGES[code] ?? 'No pudimos crear tu cuenta. Inténtalo de nuevo.';
+}
+
+export function isEmailAlreadyInUse(error: unknown): boolean {
+  return error instanceof FirebaseError && error.code === 'auth/email-already-in-use';
+}

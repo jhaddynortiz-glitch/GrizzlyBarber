@@ -1,0 +1,167 @@
+/**
+ * Perfil del barbero (Figma 41:16709): documento en vivo, días inactivos, horas bloqueadas
+ * y oferta. Diseño: openspec/changes/perfil-barbero-pantalla/design.md D1–D4.
+ */
+import { FirebaseError } from 'firebase/app';
+import {
+  arrayRemove,
+  arrayUnion,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { db } from '@/config/firestore';
+import { functions } from '@/config/functions';
+import type { Appointment, Barber, Slot } from '@/types';
+import { blockStarts, dateAt } from './availabilityService';
+
+/** Documento del barbero en vivo. */
+export function watchBarber(
+  barberId: string,
+  onChange: (barber: Barber | null) => void,
+  onError: (error: Error) => void,
+): () => void {
+  return onSnapshot(
+    doc(db, 'barbers', barberId),
+    (snap) =>
+      onChange(snap.exists() ? ({ offerings: {}, ...snap.data(), id: snap.id } as Barber) : null),
+    onError,
+  );
+}
+
+export const slotDocId = (barberId: string, date: string, startTime: string) =>
+  `${barberId}_${date}_${startTime.replace(':', '')}`;
+
+/** Bloquea una hora libre. Falla si el bloque ya tiene cita, retención o bloqueo (reglas). */
+export async function blockHour(barberId: string, date: string, startTime: string) {
+  try {
+    await setDoc(doc(db, 'slots', slotDocId(barberId, date, startTime)), {
+      barberId,
+      date,
+      startTime,
+      status: 'blocked',
+      heldUntil: null,
+      appointmentId: '',
+    });
+  } catch (error) {
+    if (error instanceof FirebaseError && error.code === 'permission-denied') {
+      throw new Error('Ese horario ya tiene una cita o está en pago; no se puede bloquear.');
+    }
+    throw new Error('No pudimos bloquear la hora. Intenta de nuevo.');
+  }
+}
+
+export async function unblockHour(barberId: string, date: string, startTime: string) {
+  await deleteDoc(doc(db, 'slots', slotDocId(barberId, date, startTime)));
+}
+
+export async function setDayInactive(barberId: string, date: string, inactive: boolean) {
+  await updateDoc(doc(db, 'barbers', barberId), {
+    blockedDates: inactive ? arrayUnion(date) : arrayRemove(date),
+  });
+}
+
+/** Crea o edita la oferta de un servicio (Function `setOffering`, valida en el servidor). */
+export async function saveOffering(input: {
+  serviceId: string;
+  price: number;
+  durationMinutes: number;
+  active: boolean;
+}): Promise<void> {
+  try {
+    await httpsCallable(functions, 'setOffering')(input);
+  } catch (error) {
+    if (
+      error instanceof FirebaseError &&
+      ['functions/invalid-argument', 'functions/permission-denied'].includes(error.code)
+    ) {
+      throw new Error(error.message);
+    }
+    throw new Error('No pudimos guardar el servicio. Intenta de nuevo.');
+  }
+}
+
+export type HourState = 'booked' | 'holding' | 'blocked' | 'free';
+
+export interface ProfileHour {
+  startTime: string;
+  state: HourState;
+  /** Nombre del cliente si hay cita. */
+  clientName: string | null;
+  /** Motivo del bloqueo recurrente (se edita en la hoja "Bloquear hora"). */
+  reason: string | null;
+  past: boolean;
+  current: boolean;
+}
+
+export interface ProfileDay {
+  date: string;
+  workable: boolean;
+  inactive: boolean;
+  hours: ProfileHour[];
+  /** Bloques libres que aún no empezaron. */
+  free: number;
+  /** Citas confirmadas del día (para el aviso al marcarlo inactivo). */
+  confirmed: Appointment[];
+}
+
+/** Arma el día del perfil (pura): bloques del turno con cita, retención, bloqueo o libre. */
+export function profileDay(
+  barber: Pick<Barber, 'shift' | 'hours' | 'workDays' | 'blockedDates' | 'blockRules'>,
+  date: string,
+  appointments: Appointment[],
+  slots: Pick<Slot, 'date' | 'startTime' | 'status' | 'heldUntil'>[],
+  now: Date,
+): ProfileDay {
+  const weekday = dateAt(date).getDay();
+  const workable = weekday !== 0 && barber.workDays.includes(weekday);
+  const inactive = (barber.blockedDates ?? []).includes(date);
+  const dayAppts = appointments.filter((a) => a.date === date);
+  const confirmed = dayAppts.filter((a) => a.status === 'confirmed');
+  const daySlots = slots.filter((s) => s.date === date);
+
+  const hours = (workable ? blockStarts(barber) : []).map((startTime): ProfileHour => {
+    const start = dateAt(date, startTime).getTime();
+    const appt = dayAppts.find(
+      (a) => a.startTime === startTime && (a.status === 'confirmed' || a.status === 'completed'),
+    );
+    const slot = daySlots.find((s) => s.startTime === startTime);
+    const holding =
+      slot?.status === 'held' &&
+      slot.heldUntil !== null &&
+      slot.heldUntil.getTime() > now.getTime();
+    const rule = (barber.blockRules ?? []).find(
+      (r) => r.weekdays.includes(weekday) && r.times.includes(startTime),
+    );
+    const state: HourState = appt
+      ? 'booked'
+      : rule && slot?.status !== 'booked' && slot?.status !== 'walk_in'
+        ? 'blocked'
+        : slot && slot.status !== 'held'
+          ? slot.status === 'blocked'
+            ? 'blocked'
+            : 'booked'
+          : holding
+            ? 'holding'
+            : 'free';
+    return {
+      startTime,
+      state,
+      clientName: appt ? appt.clientName || 'Cliente' : null,
+      reason:
+        !appt && rule && slot?.status !== 'booked' && slot?.status !== 'walk_in'
+          ? rule.reason
+          : null,
+      past: start + 3_600_000 <= now.getTime(),
+      current: start <= now.getTime() && now.getTime() < start + 3_600_000,
+    };
+  });
+
+  const free = inactive
+    ? 0
+    : hours.filter((h) => h.state === 'free' && dateAt(date, h.startTime) > now).length;
+  return { date, workable, inactive, hours, free, confirmed };
+}

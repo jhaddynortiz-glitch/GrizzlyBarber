@@ -1,0 +1,552 @@
+[
+ {
+  "epic": "Fundación",
+  "name": "[ui] tokens-de-diseno-figma",
+  "story": "Como equipo queremos los colores, tipografías y radios del Figma como tokens de Tailwind.",
+  "acceptance": [
+   "Tokens semánticos en `src/theme/tokens.ts` usados por `tailwind.config.ts`.",
+   "Space Grotesk y Plus Jakarta Sans autoalojadas.",
+   "Test de contraste AA.",
+   "Componentes existentes migrados; sin tokens `grizzly-*`."
+  ],
+  "labels": [
+   "UI/UX",
+   "Frontend"
+  ],
+  "spec": "frontend-foundation",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=426-14704"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": []
+ },
+ {
+  "epic": "Fundación",
+  "name": "[ui] componentes-base",
+  "story": "Como equipo queremos los componentes reutilizables de la página \"componentes\" de Figma para construir las pantallas sin duplicar código.",
+  "acceptance": [
+   "Button (variantes del set de Figma: principal dorado, secundario, deshabilitado, con ícono).",
+   "Inputs de texto, contraseña y celular; checkbox; toggle.",
+   "Tabs segmentadas (Overlay+Border), Badge de estado, Chip seleccionable.",
+   "StepProgress (Progreso de Reserva), BottomSheet con barra de arrastre.",
+   "Cada componente con test y accesible (foco visible, labels)."
+  ],
+  "labels": [
+   "UI/UX",
+   "Frontend"
+  ],
+  "spec": "frontend-foundation",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=7-916"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] tokens-de-diseno-figma"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Fundación",
+  "name": "[ui] layout-y-navegacion",
+  "story": "Como usuario quiero navegar la app con el header y la barra inferior de mi rol.",
+  "acceptance": [
+   "Componente Header (logo, nombre del usuario o \"Iniciar sesión\", botón atrás).",
+   "Barra inferior cliente: Inicio · Reservar · Mis Citas · Perfil.",
+   "Barra inferior barbero: Agenda · Perfil.",
+   "Rutas con React Router, protegidas por sesión y por rol.",
+   "Se elimina la página provisional actual."
+  ],
+  "labels": [
+   "Frontend",
+   "UI/UX"
+  ],
+  "spec": "auth",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=7-936",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=426-14704",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=41-16709"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] componentes-base"
+  ],
+  "adapt": [
+   "La barra del barbero en Figma incluye \"Mi Sillón\" y \"Caja\", que no tienen pantallas aprobadas: se ocultan."
+  ]
+ },
+ {
+  "epic": "Fundación",
+  "name": "[datos] modelo-firestore-y-seed",
+  "story": "Como equipo queremos las colecciones de Firestore y datos de ejemplo para que las pantallas muestren información real.",
+  "acceptance": [
+   "Tipos TypeScript según `docs/producto.md` §8 (users, services, barbers + offerings, appointments).",
+   "Servicios de datos en `src/services/` con tests.",
+   "Script `scripts/seed.mjs` idempotente: servicios, barberos con su oferta y rol de barbero."
+  ],
+  "labels": [
+   "Firestore"
+  ],
+  "spec": "catalogo",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": []
+ },
+ {
+  "epic": "Acceso",
+  "name": "[auth] iniciar-sesion",
+  "story": "Como cliente o barbero quiero iniciar sesión para usar la app.",
+  "acceptance": [
+   "Pantalla según Figma: logo, título, campos, \"Recordarme\", \"¿Olvidaste tu clave?\", link a registro, términos.",
+   "Login con email y contraseña y con Google.",
+   "\"¿Olvidaste tu clave?\" envía el correo de restablecimiento de Firebase.",
+   "Redirección según rol: cliente → Inicio, barbero → Agenda.",
+   "Errores claros sin revelar si el email existe."
+  ],
+  "labels": [
+   "Auth",
+   "Frontend"
+  ],
+  "spec": "auth",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=670-4123",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=670-4441"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] layout-y-navegacion"
+  ],
+  "adapt": [
+   "El Figma usa celular + contraseña; se implementa con email + contraseña y se agrega \"Continuar con Google\" (decisión de producto)."
+  ]
+ },
+ {
+  "epic": "Acceso",
+  "name": "[auth] crear-cuenta",
+  "story": "Como visitante quiero crear mi cuenta para reservar.",
+  "acceptance": [
+   "Pantalla según Figma: nombre, celular +591, correo, contraseña (mín. 8), aceptar términos.",
+   "Crea el usuario con rol cliente.",
+   "Registro con Google; si falta el celular se pide en la misma pantalla.",
+   "Validación por campo."
+  ],
+  "labels": [
+   "Auth",
+   "Frontend"
+  ],
+  "spec": "auth",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=670-4257",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=670-4575"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] layout-y-navegacion"
+  ],
+  "adapt": [
+   "El correo pasa de opcional a obligatorio (login por email)."
+  ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] inicio",
+  "story": "Como cliente quiero ver mi próximo turno, los servicios y los barberos al entrar.",
+  "acceptance": [
+   "Hero \"El arte del corte\".",
+   "Tarjeta \"Tu próximo turno confirmado\" (Hero Card) con \"Ver detalles\".",
+   "Carta de servicios y carrusel de barberos con datos de Firestore.",
+   "Sección \"La experiencia Grizzly\".",
+   "Tarjeta de fidelización y CTA \"Agenda tu cita\"."
+  ],
+  "labels": [
+   "Frontend",
+   "UI/UX"
+  ],
+  "spec": "catalogo",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=426-14704",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=577-14637"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] layout-y-navegacion",
+   "[datos] modelo-firestore-y-seed"
+  ],
+  "adapt": [
+   "La tarjeta \"Puntos Grizzly 250/300\" muestra cortes acumulados sobre 5 (regla de fidelización)."
+  ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] reservar-servicio",
+  "story": "Como cliente quiero elegir el servicio (paso 1 de 4).",
+  "acceptance": [
+   "Lista de servicios con foto, descripción y precio.",
+   "Selección única; \"Continuar\" deshabilitado sin selección.",
+   "Progreso \"Paso 1 de 4\"."
+  ],
+  "labels": [
+   "Frontend",
+   "UI/UX"
+  ],
+  "spec": "reservas",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-1059"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] layout-y-navegacion",
+   "[datos] modelo-firestore-y-seed"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] reservar-barbero",
+  "story": "Como cliente quiero elegir a mi barbero (paso 2 de 4).",
+  "acceptance": [
+   "Barberos que ofrecen el servicio elegido con foto, rating, especialidades y disponibilidad.",
+   "Precio y duración del barbero para ese servicio."
+  ],
+  "labels": [
+   "Frontend",
+   "UI/UX"
+  ],
+  "spec": "reservas",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-7085"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[cliente] reservar-servicio"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] reservar-dia-y-hora",
+  "story": "Como cliente quiero elegir día y hora (paso 3 de 4).",
+  "acceptance": [
+   "Selector de día: hoy y los 4 días siguientes, con cupos libres.",
+   "Grilla de horarios en bloques de 1 hora del turno del barbero.",
+   "Se ocultan bloques ocupados y, para hoy, los ya iniciados.",
+   "Cálculo de disponibilidad con tests."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "reservas",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-5816"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[cliente] reservar-barbero"
+  ],
+  "adapt": [
+   "Los horarios se muestran en formato 24 h (el Figma mezcla AM/PM)."
+  ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] pago-qr",
+  "story": "Como cliente quiero pagar el adelanto con QR (paso 4 de 4).",
+  "acceptance": [
+   "Resumen de la cita, costo total y reserva del 20%.",
+   "QR, \"Descargar código QR\" y temporizador de 5 minutos con el horario retenido.",
+   "\"Ya realicé la transferencia\" pasa a \"Detectando transferencia\"; la confirmación llega solo del proveedor de pago.",
+   "Proveedor de pago simulado mientras no haya cuenta en Libélula.",
+   "Si vence el tiempo, se libera el horario."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "pagos",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-8773",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-9288"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[cliente] reservar-dia-y-hora"
+  ],
+  "adapt": [
+   "\"Detectando transferencia\" muestra el monto real del adelanto (el Figma dice Bs 12.50)."
+  ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] turno-confirmado",
+  "story": "Como cliente quiero ver mi pase de turno al confirmar el pago.",
+  "acceptance": [
+   "Pase oficial con código de reserva, barbero, fecha y horario, ubicación y sillón.",
+   "Desglose: servicio, adelanto y saldo a pagar en el salón.",
+   "Botón \"Mis Citas\"."
+  ],
+  "labels": [
+   "Frontend",
+   "UI/UX"
+  ],
+  "spec": "reservas",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-9447"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[cliente] pago-qr"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] mis-citas-proximas",
+  "story": "Como cliente quiero ver mis próximas citas.",
+  "acceptance": [
+   "Tabs Próximas · Completadas · Canceladas.",
+   "Cita con fecha, cuenta regresiva, barbero, servicio, dirección con \"Ver mapa\" y desglose.",
+   "Botón \"Cancelar cita\"."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "citas-cliente",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-10286"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[cliente] turno-confirmado"
+  ],
+  "adapt": [
+   "\"Acumulas 25 pts\" se reemplaza por \"Esta cita suma 1 corte a tu tarjeta\"."
+  ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] cancelar-cita",
+  "story": "Como cliente quiero cancelar una cita indicando el motivo.",
+  "acceptance": [
+   "Modal según Figma con la política: más de 2 h devuelve el adelanto, menos lo pierde.",
+   "Motivo obligatorio.",
+   "Se libera el horario."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "reservas",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-10580"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[cliente] mis-citas-proximas"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] mis-citas-completadas-y-valorar",
+  "story": "Como cliente quiero ver mis cortes completados y valorarlos.",
+  "acceptance": [
+   "Lista de citas completadas con su valoración o \"Valorar corte\".",
+   "Modal de valoración: estrellas, \"¿Qué fue lo más destacado?\" y comentario.",
+   "Una valoración por cita; rating del barbero actualizado."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "citas-cliente",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-10382",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-10510"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[cliente] mis-citas-proximas"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] mis-citas-canceladas",
+  "story": "Como cliente quiero ver mis citas canceladas.",
+  "acceptance": [
+   "Lista con motivo, anticipación y estado del adelanto (devuelto o perdido)."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "citas-cliente",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-10470"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[cliente] mis-citas-proximas"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] perfil",
+  "story": "Como cliente quiero ver mi perfil y mi ficha técnica de corte.",
+  "acceptance": [
+   "Datos: nombre, ID de miembro, miembro desde.",
+   "Progreso de la tarjeta de fidelización.",
+   "Ficha técnica de corte editable (\"Actualizar mi fórmula de corte\").",
+   "Recordatorios (toggles) y \"Cerrar sesión\"."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "perfil-cliente",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-10077"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] layout-y-navegacion",
+   "[auth] iniciar-sesion"
+  ],
+  "adapt": [
+   "Se quita \"Nivel Black\"; \"Puntos Grizzly 250/300\" muestra cortes sobre 5."
+  ]
+ },
+ {
+  "epic": "Barbero",
+  "name": "[barbero] agenda",
+  "story": "Como barbero quiero ver y filtrar mis citas del día.",
+  "acceptance": [
+   "Selector de día con cupos.",
+   "Tabs con contador: Todos · Pendientes · Finalizado · Cancelados.",
+   "Tarjeta de cita por estado: Pendiente (nota del cliente, \"Finalizar y cobrar\"), Finalizado (\"Ver ficha\"), Cancelado.",
+   "Se actualiza en tiempo real; solo ve sus propias citas."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "agenda-barbero",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=577-6736",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=577-7141",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=577-7546",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=577-8353"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] layout-y-navegacion",
+   "[auth] iniciar-sesion"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Barbero",
+  "name": "[barbero] cobro-de-cita",
+  "story": "Como barbero quiero cobrar el saldo y finalizar la cita.",
+  "acceptance": [
+   "Bottom sheet según Figma: cliente, servicio, total, abono de reserva y saldo por cobrar.",
+   "Método de cobro: QR / Banco o Pagar en caja.",
+   "Notas y preferencias del cliente.",
+   "Al confirmar, la cita pasa a Finalizado."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "agenda-barbero",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=12-14370",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=14-14595",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=11-11686"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[barbero] agenda"
+  ],
+  "adapt": []
+ },
+ {
+  "epic": "Barbero",
+  "name": "[barbero] perfil",
+  "story": "Como barbero quiero ver mi perfil, disponibilidad y especialidades.",
+  "acceptance": [
+   "Datos: foto, rango, rating y cortes realizados; estado actual y \"Pausa 15m\".",
+   "Turno asignado (Mañana / Tarde) y jornada semanal.",
+   "Toggle \"Alertas sonoras citas VIP\".",
+   "Mis especialidades con precio y duración.",
+   "Preferencias de sillón y \"Cerrar sesión\"."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "perfil-barbero",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=41-16709"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[ui] layout-y-navegacion",
+   "[auth] iniciar-sesion"
+  ],
+  "adapt": [
+   "Se quita \"Walk-ins express (20 min)\" (los turnos son de 1 hora).",
+   "\"Editar catálogo y tiempos\" y \"Modo vacaciones / Bloquear días\" no tienen pantalla en Figma: se ocultan hasta que se diseñen."
+  ]
+ },
+ {
+  "epic": "Barbero",
+  "name": "[barbero] registrar-walk-in",
+  "story": "Como barbero quiero registrar un cliente sin reserva (walk-in) en un bloque libre de hoy.",
+  "acceptance": [
+   "Botón \"Registrar walk-in\" en los bloques libres de hoy de la agenda.",
+   "Formulario: nombre, celular (Bolivia) y servicio (con el precio del barbero).",
+   "Cita con source: 'walk_in' y depositStatus: 'waived', creada por una Cloud Function; el bloque deja de estar disponible.",
+   "Si un cliente tomó el bloque mientras tanto, se rechaza y se avisa.",
+   "Si el celular coincide con un cliente registrado, el corte suma a su tarjeta (al cobrar)."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore"
+  ],
+  "spec": "agenda-barbero",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[barbero] agenda"
+  ],
+  "adapt": [
+   "Sin diseño en Figma (producto §6.3 A4d)."
+  ]
+ }
+]

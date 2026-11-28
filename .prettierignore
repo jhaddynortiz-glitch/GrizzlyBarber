@@ -1,0 +1,8 @@
+dist
+node_modules
+coverage
+functions/lib
+package-lock.json
+openspec
+.agents
+docs/backlog.json

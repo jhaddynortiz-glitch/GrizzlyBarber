@@ -13,7 +13,12 @@ firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*
 
+
 # Variables de entorno
+.secrets/
+# Claves de cuentas de servicio de Firebase (nunca al repo)
+*-firebase-adminsdk-*.json
+service-account*.json
 .env
 .env.local
 .env.development.local

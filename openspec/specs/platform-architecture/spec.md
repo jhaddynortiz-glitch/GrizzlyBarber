@@ -36,3 +36,50 @@ The web application SHALL be deployed to Firebase Hosting.
 - **Given** el usuario accediendo a la URL de producción o staging
 - **When** navegue a cualquier ruta de la aplicación web
 - **Then** Firebase Hosting MUST servir la aplicación SPA redirigiendo las peticiones a `index.html` bajo HTTPS global.
+
+### Requirement: Verificaciones automáticas de calidad
+The repository SHALL provide automated checks for linting, formatting, type checking, unit tests and production build, runnable individually and together with a single command whose exit code reports success or failure.
+
+#### Scenario: Verificación completa
+- **WHEN** un desarrollador o agente ejecuta `npm run check`
+- **THEN** se MUST ejecutar lint, verificación de formato, verificación de tipos, tests y build
+- **AND** el comando MUST terminar con código distinto de 0 si cualquiera de ellos falla
+
+#### Scenario: Error de lint
+- **WHEN** el código contiene un error de lint, por ejemplo un hook de React usado condicionalmente o un elemento interactivo sin nombre accesible
+- **THEN** `npm run lint` MUST reportar el archivo y la línea y terminar con error
+
+#### Scenario: Formato inconsistente
+- **WHEN** un archivo no respeta el formato acordado
+- **THEN** `npm run format:check` MUST listarlo y terminar con error
+- **AND** `npm run format` MUST corregirlo automáticamente
+
+#### Scenario: Test fallido
+- **WHEN** un test unitario falla
+- **THEN** `npm test` MUST mostrar el test y la diferencia esperada y terminar con error
+
+### Requirement: Calidad como parte de la Definition of Done
+A change SHALL NOT move to QA or Done unless `npm run check` passes, and any new behavior MUST include unit tests for its logic.
+
+#### Scenario: Pasar una tarjeta a QA
+- **WHEN** se termina la implementación de una tarjeta
+- **THEN** `npm run check` MUST pasar antes de moverla a QA
+
+### Requirement: Configuración del cliente Firebase por entorno
+The web client SHALL obtain its Firebase configuration exclusively from environment variables and MUST NOT contain project credentials in source code.
+
+#### Scenario: Configuración completa
+- **WHEN** la app inicia con todas las variables obligatorias definidas (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`)
+- **THEN** la app MUST inicializar Firebase una sola vez y exponer los servicios de Auth, Firestore y Functions al resto de la aplicación
+
+#### Scenario: Falta una variable obligatoria
+- **WHEN** la app inicia y falta alguna variable obligatoria
+- **THEN** la app MUST detenerse con un mensaje de error que nombre las variables faltantes
+- **AND** NO SHALL intentar conectarse a Firebase con una configuración incompleta
+
+### Requirement: Documentación de variables de entorno
+The repository SHALL document every environment variable the project uses in `.env.example`, with a description and without real values.
+
+#### Scenario: Nueva variable
+- **WHEN** un cambio introduce una variable de entorno nueva
+- **THEN** ese mismo cambio MUST agregarla a `.env.example` con su descripción
