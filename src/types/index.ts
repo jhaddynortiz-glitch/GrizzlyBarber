@@ -147,6 +147,17 @@ export interface AppointmentRating {
   comment: string;
 }
 
+/** Cupón aplicado a una reserva (cupones-y-promociones D1). */
+export interface AppliedCoupon {
+  code: string;
+  type: 'upgrade' | 'pair';
+  label: string;
+  /** Upgrade: la mejora gratis. */
+  perk?: string;
+  /** 2 personas: precio total. */
+  price?: number;
+}
+
 /** Reseña pública de una cita valorada (resenas-publicas D1). */
 export interface Review {
   id: string;
@@ -230,6 +241,10 @@ export interface Appointment {
   paymentReport?: PaymentReport | null;
   /** Se cobró antes de que terminara su bloque y el resto quedó libre (liberar-bloque-al-cobrar). */
   slotReleased?: boolean;
+  /** Cupón aplicado (cupones-y-promociones D1). */
+  coupon?: AppliedCoupon | null;
+  /** 2 personas: bloques siguientes que también ocupa la cita ("11:00"). */
+  extraSlots?: string[];
   /** Método con que se cobró el saldo (`[barbero] cobro-de-cita`). */
   balancePaymentMethod?: string | null;
   rating?: AppointmentRating | null;

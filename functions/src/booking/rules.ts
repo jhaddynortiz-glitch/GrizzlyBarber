@@ -114,6 +114,8 @@ export interface BookingRequest {
   barberId: string;
   date: string;
   startTime: string;
+  /** Código de cupón en mayúsculas (cupones-y-promociones D4). */
+  couponCode?: string;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -135,7 +137,48 @@ export function parseRequest(data: unknown): BookingRequest | null {
   ) {
     return null;
   }
-  return { serviceId, barberId, date, startTime };
+  const { couponCode } = data as Record<string, unknown>;
+  if (couponCode === undefined || couponCode === null || couponCode === '') {
+    return { serviceId, barberId, date, startTime };
+  }
+  const code = typeof couponCode === 'string' ? normalizeCouponCode(couponCode) : null;
+  if (!code) return null;
+  return { serviceId, barberId, date, startTime, couponCode: code };
+}
+
+/** Código de cupón en mayúsculas, o `null` si no tiene la forma válida (cupones-y-promociones D7). */
+export function normalizeCouponCode(code: string): string | null {
+  const value = code.trim().toUpperCase();
+  return /^[A-Z0-9-]{4,20}$/.test(value) ? value : null;
+}
+
+/** "10:00" → "11:00". */
+export function nextHour(time: string): string {
+  return `${String(Number(time.slice(0, 2)) + 1).padStart(2, '0')}:00`;
+}
+
+/** Bloques que ocupa una cita: el de inicio y, para 2 personas, los siguientes (D4). */
+export function slotTimes(appointment: { startTime?: unknown; extraSlots?: unknown }): string[] {
+  const extra = Array.isArray(appointment.extraSlots)
+    ? appointment.extraSlots.filter((t): t is string => typeof t === 'string')
+    : [];
+  return [String(appointment.startTime), ...extra];
+}
+
+/**
+ * Para 2 personas: la hora siguiente debe ser del horario del barbero ese día y no estar
+ * bloqueada por una regla recurrente (cupones-y-promociones D4). `null` si sirve.
+ */
+export function pairProblem(barber: BarberData, date: string, startTime: string): string | null {
+  const next = nextHour(startTime);
+  const weekday = weekdayOf(date);
+  const blocked = (barber.blockRules ?? []).some(
+    (r) => r.weekdays.includes(weekday) && r.times.includes(next),
+  );
+  if (!blockStartsOn(barber, date).includes(next) || blocked) {
+    return 'Para 2 personas necesitas también la hora siguiente libre.';
+  }
+  return null;
 }
 
 /** Mensaje de error para el cliente, o `null` si la reserva es válida. */

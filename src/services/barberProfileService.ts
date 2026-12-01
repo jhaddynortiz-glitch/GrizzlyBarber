@@ -157,8 +157,11 @@ export function profileDay(
 
   const hours = (workable ? blockStartsOn(barber, date) : []).map((startTime): ProfileHour => {
     const start = dateAt(date, startTime).getTime();
+    // Una cita para 2 personas ocupa también la hora siguiente (cupones-y-promociones D4).
     const appt = dayAppts.find(
-      (a) => a.startTime === startTime && (a.status === 'confirmed' || a.status === 'completed'),
+      (a) =>
+        (a.startTime === startTime || (a.extraSlots ?? []).includes(startTime)) &&
+        (a.status === 'confirmed' || a.status === 'completed'),
     );
     const slot = daySlots.find((s) => s.startTime === startTime);
     const holding =

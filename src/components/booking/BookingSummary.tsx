@@ -1,4 +1,6 @@
-import { CalendarDays, User } from 'lucide-react';
+import { CalendarDays, Ticket, User } from 'lucide-react';
+import { blockEnd, couponNote } from '@/lib/coupon';
+import type { AppliedCoupon } from '@/types';
 import { formatBookingDate, formatBs as bs } from './format';
 
 /** "Resumen de cita" del paso 4 (Figma 269:8773). */
@@ -9,6 +11,8 @@ export function BookingSummary({
   startTime,
   price,
   deposit,
+  coupon = null,
+  extraSlots = [],
 }: {
   serviceName: string;
   barberName: string;
@@ -16,7 +20,12 @@ export function BookingSummary({
   startTime: string;
   price: number;
   deposit: number;
+  /** Cupón aplicado (cupones-y-promociones D6). */
+  coupon?: AppliedCoupon | null;
+  /** 2 personas: bloques siguientes; la hora se muestra como rango. */
+  extraSlots?: string[];
 }) {
+  const note = couponNote(coupon);
   return (
     <section
       aria-labelledby="summary-title"
@@ -29,6 +38,12 @@ export function BookingSummary({
         <h2 id="summary-title" className="font-display text-2xl font-semibold text-on-surface">
           {serviceName}
         </h2>
+        {note && (
+          <p className="mt-1 flex items-center gap-1.5 font-display text-sm font-semibold text-primary">
+            <Ticket aria-hidden className="h-4 w-4" />
+            {note}
+          </p>
+        )}
       </div>
       <dl className="grid grid-cols-2 gap-3">
         <div className="flex gap-2">
@@ -44,6 +59,7 @@ export function BookingSummary({
             <dt className="font-display text-xs text-on-surface-variant">Fecha y Hora</dt>
             <dd className="text-sm font-medium text-on-surface">
               {formatBookingDate(date, startTime)}
+              {extraSlots.length > 0 && ` – ${blockEnd(startTime, extraSlots)}`}
             </dd>
           </div>
         </div>

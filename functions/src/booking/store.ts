@@ -6,17 +6,23 @@ import {
   FieldValue,
   Timestamp,
   type DocumentData,
+  type DocumentReference,
+  type DocumentSnapshot,
   type Firestore,
   type Transaction,
 } from 'firebase-admin/firestore';
 import type { PaymentProvider } from '../payments/provider.js';
+import { resolveCoupon, type AppliedCoupon } from './coupons.js';
 import {
   bookingCode,
   confirmationOutcome,
   depositFor,
   holdDeadline,
   isSlotTaken,
+  nextHour,
+  pairProblem,
   slotId,
+  slotTimes,
   validateBooking,
   type AppointmentStatus,
   type BarberData,
@@ -48,16 +54,35 @@ function toSlot(data: DocumentData | undefined): SlotData | null {
   };
 }
 
-const slotRefOf = (db: Firestore, a: DocumentData) =>
-  db.doc(`slots/${slotId(String(a.barberId), String(a.date), String(a.startTime))}`);
+/** Slots de todos los bloques de una cita (cupones-y-promociones D4). */
+export const slotRefsOf = (db: Firestore, a: DocumentData) =>
+  slotTimes(a).map((t) => db.doc(`slots/${slotId(String(a.barberId), String(a.date), t)}`));
+
+/** Lee los slots de una cita en la transacción. */
+export const readSlots = (tx: Transaction, db: Firestore, a: DocumentData) =>
+  Promise.all(slotRefsOf(db, a).map((ref) => tx.get(ref)));
+
+/** Borra los slots que siguen siendo de la cita (ya leídos en la transacción). */
+export function releaseSlots(
+  tx: Transaction,
+  slots: { ref: { path: string }; get: (field: string) => unknown }[],
+  appointmentId: string,
+  skipPaths: ReadonlySet<string> = new Set(),
+) {
+  for (const slot of slots) {
+    if (slot.get('appointmentId') === appointmentId && !skipPaths.has(slot.ref.path)) {
+      tx.delete(slot.ref as DocumentReference);
+    }
+  }
+}
 
 /** Expira una cita pendiente dentro de una transacción ya leída. */
 function writeExpiry(
   tx: Transaction,
   db: Firestore,
   appointment: { id: string; data: DocumentData },
-  slot: DocumentData | undefined,
-  skipSlotPath?: string,
+  slots: DocumentSnapshot[],
+  skipSlotPaths?: ReadonlySet<string>,
 ) {
   tx.update(db.doc(`appointments/${appointment.id}`), {
     status: 'expired',
@@ -65,8 +90,7 @@ function writeExpiry(
   });
   const orderId = (appointment.data.payment as { orderId?: string } | null)?.orderId;
   if (orderId) tx.set(db.doc(`payments/${orderId}`), { status: 'expired' }, { merge: true });
-  const ref = slotRefOf(db, appointment.data);
-  if (slot?.appointmentId === appointment.id && ref.path !== skipSlotPath) tx.delete(ref);
+  releaseSlots(tx, slots, appointment.id, skipSlotPaths);
 }
 
 export interface CreatedBooking {
@@ -99,6 +123,16 @@ export async function createBooking(
     throw new BookingError('invalid', problem ?? 'Reserva inválida.');
 
   const offering = barber.offerings[request.serviceId]!;
+  // Cupón (cupones-y-promociones D4): upgrade anota la mejora; 2 personas ocupa la hora siguiente.
+  const coupon: AppliedCoupon | null = request.couponCode
+    ? await resolveCoupon(db, uid, request.couponCode, request.serviceId, now)
+    : null;
+  if (coupon?.type === 'pair') {
+    const pairError = pairProblem(barber, request.date, request.startTime);
+    if (pairError) throw new BookingError('invalid', pairError);
+  }
+  const extraSlots = coupon?.type === 'pair' ? [nextHour(request.startTime)] : [];
+  const price = coupon?.type === 'pair' && coupon.price ? coupon.price : offering.price;
   // "1ª vez" para la agenda: sin citas completadas antes (agenda-barbero D2).
   const previous = await db
     .collection('appointments')
@@ -107,10 +141,12 @@ export async function createBooking(
     .limit(1)
     .get();
   const firstVisit = previous.empty;
-  const amount = depositFor(offering.price, shopSnap.get('depositAmount'));
+  const amount = depositFor(price, shopSnap.get('depositAmount'));
   const deadline = holdDeadline(now);
   const appointmentRef = db.collection('appointments').doc();
-  const slotRef = db.doc(`slots/${slotId(request.barberId, request.date, request.startTime)}`);
+  const times = [request.startTime, ...extraSlots];
+  const slotRefs = times.map((t) => db.doc(`slots/${slotId(request.barberId, request.date, t)}`));
+  const newPaths = new Set(slotRefs.map((r) => r.path));
 
   await db.runTransaction(async (tx) => {
     const pending = await tx.get(
@@ -119,19 +155,24 @@ export async function createBooking(
         .where('clientId', '==', uid)
         .where('status', '==', 'awaiting_payment'),
     );
-    const slotSnap = await tx.get(slotRef);
-    const previousSlots = await Promise.all(
-      pending.docs.map((d) => tx.get(slotRefOf(db, d.data()))),
-    );
+    const slotSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+    const previousSlots = await Promise.all(pending.docs.map((d) => readSlots(tx, db, d.data())));
 
     const releasing = new Set(pending.docs.map((d) => d.id));
-    const slot = toSlot(slotSnap.data());
-    if (slot && isSlotTaken(slot, now, releasing)) {
-      throw new BookingError('slot-taken', 'Ese horario acaba de ser tomado. Elige otro.');
-    }
+    slotSnaps.forEach((snap, i) => {
+      const slot = toSlot(snap.data());
+      if (slot && isSlotTaken(slot, now, releasing)) {
+        throw new BookingError(
+          'slot-taken',
+          i === 0
+            ? 'Ese horario acaba de ser tomado. Elige otro.'
+            : 'La hora siguiente acaba de ser tomada. Elige otro horario para 2 personas.',
+        );
+      }
+    });
 
     pending.docs.forEach((d, i) =>
-      writeExpiry(tx, db, { id: d.id, data: d.data() }, previousSlots[i].data(), slotRef.path),
+      writeExpiry(tx, db, { id: d.id, data: d.data() }, previousSlots[i], newPaths),
     );
     tx.create(appointmentRef, {
       code: null,
@@ -144,8 +185,10 @@ export async function createBooking(
       serviceName: service.name,
       date: request.date,
       startTime: request.startTime,
-      price: offering.price,
+      price,
       durationMinutes: offering.durationMinutes,
+      ...(coupon ? { coupon } : {}),
+      ...(extraSlots.length > 0 ? { extraSlots } : {}),
       depositAmount: amount,
       depositStatus: 'pending',
       status: 'awaiting_payment',
@@ -156,14 +199,16 @@ export async function createBooking(
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    tx.set(slotRef, {
-      barberId: request.barberId,
-      date: request.date,
-      startTime: request.startTime,
-      status: 'held',
-      heldUntil: Timestamp.fromDate(deadline),
-      appointmentId: appointmentRef.id,
-    });
+    slotRefs.forEach((ref, i) =>
+      tx.set(ref, {
+        barberId: request.barberId,
+        date: request.date,
+        startTime: times[i],
+        status: 'held',
+        heldUntil: Timestamp.fromDate(deadline),
+        appointmentId: appointmentRef.id,
+      }),
+    );
   });
 
   try {
@@ -212,8 +257,8 @@ export async function expireAppointment(db: Firestore, appointmentId: string): P
     const snap = await tx.get(db.doc(`appointments/${appointmentId}`));
     const data = snap.data();
     if (!data || (data.status as AppointmentStatus) !== 'awaiting_payment') return false;
-    const slot = await tx.get(slotRefOf(db, data));
-    writeExpiry(tx, db, { id: appointmentId, data }, slot.data());
+    const slots = await readSlots(tx, db, data);
+    writeExpiry(tx, db, { id: appointmentId, data }, slots);
     return true;
   });
 }
@@ -250,8 +295,8 @@ export async function confirmPayment(
     const appointmentRef = db.doc(`appointments/${String(payment.appointmentId)}`);
     const appointmentSnap = await tx.get(appointmentRef);
     const appointment = appointmentSnap.data();
-    const slotRef = appointment ? slotRefOf(db, appointment) : null;
-    if (slotRef) await tx.get(slotRef);
+    const slotRefs = appointment ? slotRefsOf(db, appointment) : [];
+    await Promise.all(slotRefs.map((ref) => tx.get(ref)));
 
     const outcome = confirmationOutcome(
       { status: (payment.status as PaymentStatus | undefined) ?? 'pending' },
@@ -264,7 +309,7 @@ export async function confirmPayment(
       now,
     );
 
-    if (outcome === 'confirm' && appointment && slotRef) {
+    if (outcome === 'confirm' && appointment) {
       tx.update(paymentRef, { status: 'paid', paidAt: FieldValue.serverTimestamp() });
       tx.update(appointmentRef, {
         status: 'confirmed',
@@ -273,14 +318,17 @@ export async function confirmPayment(
         confirmedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
-      tx.set(slotRef, {
-        barberId: String(appointment.barberId),
-        date: String(appointment.date),
-        startTime: String(appointment.startTime),
-        status: 'booked',
-        heldUntil: null,
-        appointmentId: appointmentRef.id,
-      });
+      const times = slotTimes(appointment);
+      slotRefs.forEach((ref, i) =>
+        tx.set(ref, {
+          barberId: String(appointment.barberId),
+          date: String(appointment.date),
+          startTime: times[i],
+          status: 'booked',
+          heldUntil: null,
+          appointmentId: appointmentRef.id,
+        }),
+      );
     } else if (outcome === 'late') {
       tx.update(paymentRef, { status: 'late', paidAt: FieldValue.serverTimestamp() });
     }

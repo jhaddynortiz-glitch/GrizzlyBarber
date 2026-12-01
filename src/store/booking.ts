@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import type { AppliedCoupon } from '@/types';
 
 export interface BookingSelection {
   serviceId: string | null;
@@ -16,6 +17,8 @@ export interface BookingSelection {
   barberLocked: boolean;
   /** Cita creada en el paso 4 (pendiente de pago), para retomarla al recargar. */
   appointmentId: string | null;
+  /** Cupón validado en el paso 3 (cupones-y-promociones D5). */
+  coupon: AppliedCoupon | null;
 }
 
 interface BookingState extends BookingSelection {
@@ -27,6 +30,8 @@ interface BookingState extends BookingSelection {
   selectSlot: (date: string, startTime: string) => void;
   clearSlot: () => void;
   setAppointment: (appointmentId: string | null) => void;
+  /** Aplica (o quita con `null`) un cupón ya validado; descarta la cita pendiente. */
+  setCoupon: (coupon: AppliedCoupon | null) => void;
   /** Reserva confirmada: se limpia la reserva en curso. */
   completeBooking: () => void;
   reset: () => void;
@@ -39,6 +44,7 @@ export const EMPTY_BOOKING: BookingSelection = {
   startTime: null,
   barberLocked: false,
   appointmentId: null,
+  coupon: null,
 };
 
 export const useBooking = create<BookingState>()(
@@ -53,6 +59,8 @@ export const useBooking = create<BookingState>()(
             date: null,
             startTime: null,
             appointmentId: null,
+            // El cupón depende del servicio.
+            coupon: null,
             ...(barberOffersIt ? {} : { barberId: null, barberLocked: false }),
           };
         }),
@@ -79,19 +87,29 @@ export const useBooking = create<BookingState>()(
         ),
       clearSlot: () => set({ date: null, startTime: null, appointmentId: null }),
       setAppointment: (appointmentId) => set({ appointmentId }),
+      setCoupon: (coupon) => set({ coupon, appointmentId: null }),
       completeBooking: () => set(EMPTY_BOOKING),
       reset: () => set(EMPTY_BOOKING),
     }),
     {
       name: 'grizzly-booking',
       storage: createJSONStorage(() => sessionStorage),
-      partialize: ({ serviceId, barberId, date, startTime, barberLocked, appointmentId }) => ({
+      partialize: ({
         serviceId,
         barberId,
         date,
         startTime,
         barberLocked,
         appointmentId,
+        coupon,
+      }) => ({
+        serviceId,
+        barberId,
+        date,
+        startTime,
+        barberLocked,
+        appointmentId,
+        coupon,
       }),
     },
   ),

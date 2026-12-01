@@ -3,8 +3,8 @@
  * Diseño: openspec/changes/pago-qr-estatico-bnb/design.md D1–D2.
  */
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
-import { bookingCode, slotId, type AppointmentStatus } from './rules.js';
-import { BookingError } from './store.js';
+import { bookingCode, type AppointmentStatus } from './rules.js';
+import { BookingError, readSlots, releaseSlots } from './store.js';
 
 export interface PaymentReportInput {
   appointmentId: string;
@@ -55,10 +55,7 @@ export async function reportPayment(
     if (deadline && deadline.getTime() < now.getTime()) {
       throw new BookingError('precondition', 'Se acabó el tiempo para pagar. Elige otro horario.');
     }
-    const slotRef = db.doc(
-      `slots/${slotId(String(data.barberId), String(data.date), String(data.startTime))}`,
-    );
-    const slot = await tx.get(slotRef);
+    const slots = await readSlots(tx, db, data);
     const orderId = (data.payment as { orderId?: unknown } | null)?.orderId;
 
     tx.update(ref, {
@@ -70,8 +67,10 @@ export async function reportPayment(
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
-    if (slot.get('appointmentId') === input.appointmentId) {
-      tx.update(slotRef, { status: 'booked', heldUntil: null });
+    for (const slot of slots) {
+      if (slot.get('appointmentId') === input.appointmentId) {
+        tx.update(slot.ref, { status: 'booked', heldUntil: null });
+      }
     }
     if (typeof orderId === 'string' && orderId) {
       tx.set(db.doc(`payments/${orderId}`), { status: 'review' }, { merge: true });
@@ -95,8 +94,7 @@ export async function reviewPayment(
     if ((data.status as AppointmentStatus) !== 'payment_review') {
       throw new BookingError('precondition', 'Este pago ya fue revisado.');
     }
-    const slotRef = db.doc(`slots/${slotId(barberId, String(data.date), String(data.startTime))}`);
-    const slot = await tx.get(slotRef);
+    const slots = await readSlots(tx, db, data);
     const orderId = (data.payment as { orderId?: unknown } | null)?.orderId;
     const paymentRef =
       typeof orderId === 'string' && orderId ? db.doc(`payments/${orderId}`) : null;
@@ -125,7 +123,7 @@ export async function reviewPayment(
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
-    if (slot.get('appointmentId') === appointmentId) tx.delete(slotRef);
+    releaseSlots(tx, slots, appointmentId);
     if (paymentRef) tx.set(paymentRef, { status: 'rejected' }, { merge: true });
   });
 }

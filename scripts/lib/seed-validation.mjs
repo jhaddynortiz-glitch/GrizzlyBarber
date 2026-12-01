@@ -131,6 +131,7 @@ export function validateSeed(data) {
       if (!validDuration(o.durationMinutes)) errors.push(`${at}: la duración debe ser 30–60 min.`);
     }
   }
+  validateCoupons(data?.coupons, serviceIds, errors);
   return errors;
 }
 
@@ -168,5 +169,58 @@ export function servicesToDelete(existingIds, data) {
 export function serviceDocument(service) {
   const doc = { featured: false, active: true, ...service };
   delete doc.id;
+  return doc;
+}
+
+const COUPON_CODE = /^[A-Z0-9-]{4,20}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Cupones (cupones-y-promociones D7). Opcionales. */
+function validateCoupons(coupons, serviceIds, errors) {
+  if (coupons === undefined) return;
+  if (!Array.isArray(coupons)) {
+    errors.push('"coupons" debe ser una lista.');
+    return;
+  }
+  const codes = new Set();
+  for (const c of coupons) {
+    const where = `Cupón "${c?.code}"`;
+    if (!COUPON_CODE.test(c?.code ?? '')) {
+      errors.push(`${where}: código inválido (4 a 20 letras mayúsculas, números o guiones).`);
+    }
+    if (codes.has(c?.code)) errors.push(`${where}: código repetido.`);
+    codes.add(c?.code);
+    if (c?.type !== 'upgrade' && c?.type !== 'pair') {
+      errors.push(`${where}: "type" debe ser "upgrade" o "pair".`);
+    }
+    if (typeof c?.label !== 'string' || !c.label.trim()) errors.push(`${where}: falta "label".`);
+    if (!Array.isArray(c?.serviceIds) || c.serviceIds.length === 0) {
+      errors.push(`${where}: indica en "serviceIds" para qué servicios vale.`);
+    } else {
+      for (const id of c.serviceIds) {
+        if (!serviceIds.has(id)) errors.push(`${where}: el servicio "${id}" no existe.`);
+      }
+    }
+    if (!DAY.test(c?.validFrom ?? '') || !DAY.test(c?.validUntil ?? '')) {
+      errors.push(`${where}: "validFrom" y "validUntil" deben ser fechas AAAA-MM-DD.`);
+    } else if (c.validFrom > c.validUntil) {
+      errors.push(`${where}: "validFrom" debe ser antes de "validUntil".`);
+    }
+    if (c?.active !== undefined && typeof c.active !== 'boolean') {
+      errors.push(`${where}: "active" debe ser true o false.`);
+    }
+    if (c?.type === 'upgrade' && (typeof c.perk !== 'string' || !c.perk.trim())) {
+      errors.push(`${where}: el upgrade necesita "perk" (la mejora gratis).`);
+    }
+    if (c?.type === 'pair' && !(typeof c.price === 'number' && c.price > 0)) {
+      errors.push(`${where}: el cupón para 2 personas necesita "price" mayor a 0.`);
+    }
+  }
+}
+
+/** Documento a escribir para un cupón (sin el código, que es el id). */
+export function couponDocument(coupon) {
+  const doc = { active: true, ...coupon };
+  delete doc.code;
   return doc;
 }

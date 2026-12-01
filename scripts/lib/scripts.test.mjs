@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { barberClaims, parseSetBarberArgs } from './set-barber-args.mjs';
 import {
   barberDocument,
+  couponDocument,
   serviceDocument,
   servicesToDelete,
   validateSeed,
@@ -270,5 +271,58 @@ describe('backfill-reviews (resenas-publicas D5)', () => {
     });
     expect(reviewFromAppointment({ ...appointment, rating: null })).toBeNull();
     expect(reviewFromAppointment({ ...appointment, status: 'cancelled' })).toBeNull();
+  });
+});
+
+describe('cupones en el seed (cupones-y-promociones D7)', () => {
+  const base = () => structuredClone(seed);
+
+  it('los cupones de ejemplo son válidos y el documento no repite el código', () => {
+    expect(seed.coupons.map((c) => c.code)).toEqual(['GRIZZLY2X70', 'UPGRADEMASAJE']);
+    expect(couponDocument(seed.coupons[0])).not.toHaveProperty('code');
+    expect(couponDocument({ code: 'ABCD', type: 'pair' })).toMatchObject({ active: true });
+  });
+
+  it('rechaza cupones mal definidos con mensajes claros', () => {
+    const data = base();
+    data.coupons = [
+      {
+        code: 'ab',
+        type: 'otro',
+        label: '',
+        serviceIds: ['no-existe'],
+        validFrom: '2026-12-31',
+        validUntil: '2026-12-01',
+      },
+      {
+        code: 'UP-1',
+        type: 'upgrade',
+        label: 'x',
+        serviceIds: ['gold-experience'],
+        validFrom: '2026-12-01',
+        validUntil: '2026-12-31',
+      },
+      {
+        code: 'PAIR',
+        type: 'pair',
+        label: 'x',
+        serviceIds: ['gold-experience'],
+        validFrom: '1/12',
+        validUntil: '2026-12-31',
+        price: 0,
+      },
+    ];
+    const errors = validateSeed(data);
+    for (const text of [
+      'Cupón "ab": código inválido',
+      '"type" debe ser "upgrade" o "pair"',
+      'el servicio "no-existe" no existe',
+      '"validFrom" debe ser antes de "validUntil"',
+      'Cupón "UP-1": el upgrade necesita "perk"',
+      'Cupón "PAIR": "validFrom" y "validUntil" deben ser fechas',
+      'Cupón "PAIR": el cupón para 2 personas necesita "price"',
+    ]) {
+      expect(errors.some((e) => e.includes(text))).toBe(true);
+    }
   });
 });

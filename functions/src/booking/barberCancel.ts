@@ -3,8 +3,8 @@
  * Diseño: openspec/changes/cancelar-cita-pendiente/design.md D1.
  */
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
-import { slotId, type AppointmentStatus } from './rules.js';
-import { BookingError } from './store.js';
+import type { AppointmentStatus } from './rules.js';
+import { BookingError, readSlots, releaseSlots } from './store.js';
 import { laPazInstant } from './time.js';
 
 export const BARBER_CANCEL_REASONS = [
@@ -72,8 +72,7 @@ export async function cancelByBarber(
       );
     }
 
-    const slotRef = db.doc(`slots/${slotId(barberId, date, startTime)}`);
-    const slot = await tx.get(slotRef);
+    const slots = await readSlots(tx, db, data);
     const ms = laPazInstant(date, startTime).getTime() - now.getTime();
     const hoursBefore = Math.max(0, Math.round((ms / 3_600_000) * 10) / 10);
     const orderId = (data.payment as { orderId?: unknown } | null)?.orderId;
@@ -96,7 +95,7 @@ export async function cancelByBarber(
         { merge: true },
       );
     }
-    if (slot.get('appointmentId') === input.appointmentId) tx.delete(slotRef);
+    releaseSlots(tx, slots, input.appointmentId);
     return { refundedAmount: refunded ? amount : 0 };
   });
 }

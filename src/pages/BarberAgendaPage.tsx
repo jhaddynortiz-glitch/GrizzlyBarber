@@ -1,4 +1,4 @@
-import { CalendarOff, Hourglass, UserPlus } from 'lucide-react';
+import { CalendarOff, Hourglass, UserPlus, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AgendaAppointmentCard } from '@/components/agenda/AgendaAppointmentCard';
 import { ChargeSheet, type ChargeOutcome } from '@/components/agenda/ChargeSheet';
@@ -116,6 +116,11 @@ function Timeline({
           !block.appointment &&
           !day.workable ? null : block.appointment ? (
             <AgendaAppointmentCard appointment={block.appointment} {...actions} />
+          ) : block.continues ? (
+            <p className="flex items-center gap-2 rounded-xl border border-primary/30 bg-surface-low px-4 py-3 text-sm text-on-surface">
+              <Users aria-hidden className="h-4 w-4 text-primary" />
+              Continúa: {block.continues.clientName || 'Cliente'} (2 personas)
+            </p>
           ) : block.state === 'blocked' ? (
             <p className="rounded-xl border border-dashed border-outline-variant/40 px-4 py-3 text-sm text-on-surface-variant/60 line-through">
               {block.reason ? `Bloqueado · ${block.reason}` : 'Bloqueado'}

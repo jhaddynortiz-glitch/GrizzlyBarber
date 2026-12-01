@@ -5,6 +5,7 @@ import { appointmentEnd, appointmentStart, countdownLabel } from '@/services/app
 import { dateAt } from '@/services/availabilityService';
 import { mapsUrl } from '@/services/shopService';
 import type { Appointment, Barber, ServiceItem, ShopInfo } from '@/types';
+import { CouponNote } from '@/components/booking/CouponNote';
 
 const month = new Intl.DateTimeFormat('es-BO', { month: 'short' });
 const longDate = new Intl.DateTimeFormat('es-BO', {
@@ -104,6 +105,7 @@ export function UpcomingAppointmentCard({
           <p className="font-display text-lg font-semibold text-on-surface">
             {appointment.serviceName}
           </p>
+          <CouponNote appointment={appointment} className="mt-0.5" />
           {service?.description && (
             <p className="text-xs text-on-surface-variant">{service.description}</p>
           )}

@@ -10,6 +10,7 @@ import { confirmProd } from './lib/confirm-prod.mjs';
 import { isProd } from './lib/env.mjs';
 import {
   barberDocument,
+  couponDocument,
   serviceDocument,
   servicesToDelete,
   validateSeed,
@@ -36,6 +37,7 @@ if (DRY_RUN) {
   }
   console.log('  (simulación) se borrarán los servicios de Firestore que no estén en la lista.');
   console.log(`  (simulación) business_config/shop — ${data.shop.address}, ${data.shop.city}`);
+  for (const c of data.coupons ?? []) console.log(`  (simulación) coupons/${c.code} — ${c.label}`);
   console.log('\nEjecuta sin --dry-run para escribir en Firestore.');
   process.exit(0);
 }
@@ -59,6 +61,11 @@ for (const barber of data.barbers) {
   const exists = (await ref.get()).exists;
   batch.set(ref, barberDocument(barber, exists), { merge: true });
   console.log(`  ${exists ? '↻ actualizado' : '＋ creado'}: barbers/${barber.id}`);
+}
+
+for (const coupon of data.coupons ?? []) {
+  batch.set(db.collection('coupons').doc(coupon.code), couponDocument(coupon), { merge: true });
+  console.log(`  ↻ coupons/${coupon.code} — ${coupon.label}`);
 }
 
 batch.set(db.doc('business_config/shop'), data.shop, { merge: true });

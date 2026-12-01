@@ -74,6 +74,8 @@ export default function ConfirmedPage() {
           startTime={appointment.startTime}
           price={appointment.price}
           deposit={appointment.depositAmount}
+          coupon={appointment.coupon}
+          extraSlots={appointment.extraSlots}
         />
         <Link to="/citas" className={buttonVariants({ variant: 'secondary', fullWidth: true })}>
           Ir a Mis Citas

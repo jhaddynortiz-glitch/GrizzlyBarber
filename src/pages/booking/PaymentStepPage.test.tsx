@@ -144,6 +144,32 @@ describe('Paso 4 · Pago del adelanto', () => {
     expect(screen.getByRole('button', { name: /Descargar Código QR/ })).toBeEnabled();
   });
 
+  it('con cupón para 2 personas lo envía y el resumen muestra el rango (cupones-y-promociones)', async () => {
+    const coupon = {
+      code: 'GRIZZLY2X70',
+      type: 'pair' as const,
+      label: '2 personas por 70 Bs',
+      price: 70,
+    };
+    useBooking.setState({ coupon });
+    api.watchAppointment.mockImplementation((_id: string, onChange: typeof emit) => {
+      emit = onChange;
+      queueMicrotask(() => onChange(appointment({ price: 70, coupon, extraSlots: ['17:00'] })));
+      return () => undefined;
+    });
+    renderStep();
+    expect(await screen.findByText('Mar 24 Nov · 16:00 – 18:00')).toBeInTheDocument();
+    expect(api.createBooking).toHaveBeenCalledWith({
+      serviceId: 'fade',
+      barberId: 'mateo',
+      date: '2026-11-24',
+      startTime: '16:00',
+      couponCode: 'GRIZZLY2X70',
+    });
+    expect(screen.getByText('2 personas')).toBeInTheDocument();
+    expect(screen.getByText('Bs 70')).toBeInTheDocument();
+  });
+
   it('"Ya realicé la transferencia" muestra Detectando con el monto real', async () => {
     renderStep();
     await userEvent.click(

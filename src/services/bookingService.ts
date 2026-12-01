@@ -8,6 +8,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db } from '@/config/firestore';
 import { functions } from '@/config/functions';
 import type {
+  AppliedCoupon,
   Appointment,
   AppointmentPayment,
   AppointmentRating,
@@ -22,6 +23,8 @@ export interface BookingSelection {
   barberId: string;
   date: string;
   startTime: string;
+  /** Cupón aplicado en el paso 3 (cupones-y-promociones D4). */
+  couponCode?: string;
 }
 
 export interface CreatedBooking {
@@ -71,10 +74,47 @@ export async function createBooking(selection: BookingSelection): Promise<Create
   }
 }
 
+/** Valida un cupón en el paso 3 sin reservar nada (cupones-y-promociones D3). */
+export async function checkCoupon(code: string, serviceId: string): Promise<AppliedCoupon> {
+  try {
+    const call = httpsCallable<{ code: string; serviceId: string }, AppliedCoupon>(
+      functions,
+      'checkCoupon',
+    );
+    return (await call({ code, serviceId })).data;
+  } catch (error) {
+    if (
+      error instanceof FirebaseError &&
+      [
+        'functions/invalid-argument',
+        'functions/unauthenticated',
+        'functions/permission-denied',
+      ].includes(error.code)
+    ) {
+      throw new Error(error.message);
+    }
+    throw new Error('No pudimos revisar el cupón. Intenta de nuevo.');
+  }
+}
+
 const toDate = (value: unknown): Date | null =>
   value instanceof Timestamp ? value.toDate() : null;
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 const num = (value: unknown) => (typeof value === 'number' ? value : 0);
+
+/** Cupón guardado en la cita (cupones-y-promociones D1). */
+export function toCoupon(value: unknown): AppliedCoupon | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const c = value as Record<string, unknown>;
+  if ((c.type !== 'upgrade' && c.type !== 'pair') || typeof c.code !== 'string') return null;
+  return {
+    code: c.code,
+    type: c.type,
+    label: str(c.label),
+    ...(typeof c.perk === 'string' && c.perk ? { perk: c.perk } : {}),
+    ...(typeof c.price === 'number' ? { price: c.price } : {}),
+  };
+}
 
 function toPaymentReport(value: unknown): PaymentReport | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -141,6 +181,10 @@ export function toAppointment(id: string, data: DocumentData): Appointment {
     source: data.source === 'walk_in' ? 'walk_in' : 'booking',
     firstVisit: data.firstVisit === true,
     slotReleased: data.slotReleased === true,
+    coupon: toCoupon(data.coupon),
+    extraSlots: Array.isArray(data.extraSlots)
+      ? (data.extraSlots as unknown[]).filter((t): t is string => typeof t === 'string')
+      : [],
     rating: toRating(data.rating),
     completedAt: toDate(data.completedAt),
     balancePaymentMethod:

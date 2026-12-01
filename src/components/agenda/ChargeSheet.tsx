@@ -12,6 +12,7 @@ import {
   type BalanceMethod,
 } from '@/services/agendaService';
 import type { Appointment } from '@/types';
+import { CouponNote } from '@/components/booking/CouponNote';
 
 export type ChargeOutcome =
   { kind: 'completed'; rewardEarned: boolean; released: boolean } | { kind: 'no_show' };
@@ -55,6 +56,7 @@ export function ChargeSheet({
       description={`${appointment.clientName || 'Cliente'} · ${appointment.serviceName} · ${appointment.startTime}`}
     >
       <div className="flex flex-col gap-5">
+        <CouponNote appointment={appointment} className="text-sm" />
         <dl className="flex flex-col gap-2 rounded-xl bg-surface-low p-4 text-sm">
           <div className="flex justify-between text-on-surface-variant">
             <dt>Total del servicio</dt>

@@ -53,6 +53,12 @@ vi.mock('@/services/catalogService', async (importOriginal) => ({
   listServices: api.listServices,
   listBarbers: api.listBarbers,
 }));
+const coupons = vi.hoisted(() => ({ checkCoupon: vi.fn() }));
+vi.mock('@/config/functions', () => ({ functions: {} }));
+vi.mock('@/services/bookingService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/bookingService')>()),
+  checkCoupon: coupons.checkCoupon,
+}));
 vi.mock('@/services/availabilityService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/availabilityService')>()),
   watchTakenSlots: api.watchTakenSlots,
@@ -206,6 +212,46 @@ describe('Paso 3 · Selecciona día y hora', () => {
     act(() => emit([slot('2026-11-24', '15:00')]));
     expect(screen.getByRole('status')).toHaveTextContent('ya no está disponible');
     expect(continueButton()).toBeDisabled();
+  });
+
+  it('cupón para 2 personas: solo horas con la siguiente libre (cupones-y-promociones)', async () => {
+    coupons.checkCoupon.mockResolvedValue({
+      code: 'GRIZZLY2X70',
+      type: 'pair',
+      label: '2 personas por 70 Bs',
+      price: 70,
+    });
+    useBooking.setState({ date: '2026-11-24', startTime: '15:00' });
+    renderStep();
+    await screen.findByRole('radio', { name: '15:00' });
+    // Martes 24: 16:00 ocupado → 15:00 ya no sirve para 2 personas; 20:00 es la última.
+    act(() => emit([slot('2026-11-24', '16:00')]));
+    await userEvent.type(screen.getByLabelText(/¿Tienes un cupón\?/), 'grizzly2x70');
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(coupons.checkCoupon).toHaveBeenCalledWith('GRIZZLY2X70', 'fade');
+    const applied = await screen.findByRole('region', { name: 'Cupón aplicado' });
+    expect(applied).toHaveTextContent('GRIZZLY2X70 · 2 personas por 70 Bs');
+    expect(useBooking.getState().coupon).toMatchObject({ code: 'GRIZZLY2X70' });
+    expect(screen.getByRole('radio', { name: '15:00 (ocupado)' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '20:00 (ocupado)' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('la hora siguiente a las 15:00');
+    expect(continueButton()).toBeDisabled();
+    await userEvent.click(screen.getByRole('radio', { name: '17:00' }));
+    expect(applied).toHaveTextContent('17:00 – 19:00 · 2 personas · Bs 70 en total');
+    expect(continueButton()).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar cupón' }));
+    expect(useBooking.getState().coupon).toBeNull();
+    expect(screen.getByRole('radio', { name: '20:00' })).toBeEnabled();
+  });
+
+  it('cupón inválido: muestra el motivo del servidor', async () => {
+    coupons.checkCoupon.mockRejectedValue(new Error('Ese cupón venció.'));
+    renderStep();
+    await screen.findByRole('radio', { name: '16:00' });
+    await userEvent.type(screen.getByLabelText(/¿Tienes un cupón\?/), 'VIEJO');
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ese cupón venció.');
+    expect(useBooking.getState().coupon).toBeNull();
   });
 
   it('el bloque retenido por la propia cita se ve libre', async () => {

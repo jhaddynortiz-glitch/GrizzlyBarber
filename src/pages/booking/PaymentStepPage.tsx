@@ -69,7 +69,7 @@ function SimulationPanel({ appointmentId }: { appointmentId: string }) {
 /** Reserva · Paso 4 "Pago del adelanto" (Figma 269:8773, 269:9288). Diseño pago-qr D8. */
 export default function PaymentStepPage() {
   const navigate = useNavigate();
-  const { serviceId, barberId, date, startTime, appointmentId, setAppointment, clearSlot } =
+  const { serviceId, barberId, date, startTime, appointmentId, coupon, setAppointment, clearSlot } =
     useBooking();
   const [watched, setWatched] = useState<{ id: string; data: Appointment | null } | null>(null);
   const [createError, setCreateError] = useState<BookingRequestError | null>(null);
@@ -96,7 +96,7 @@ export default function PaymentStepPage() {
   // Crea la cita una sola vez por selección e intento (también bajo StrictMode).
   useEffect(() => {
     if (!complete || appointmentId) return;
-    const key = [serviceId, barberId, date, startTime, attempt].join('|');
+    const key = [serviceId, barberId, date, startTime, coupon?.code, attempt].join('|');
     if (requested.current === key) return;
     requested.current = key;
     createBooking({
@@ -104,6 +104,7 @@ export default function PaymentStepPage() {
       barberId: barberId ?? '',
       date: date ?? '',
       startTime: startTime ?? '',
+      ...(coupon ? { couponCode: coupon.code } : {}),
     }).then(
       (created) => setAppointment(created.appointmentId),
       (error: unknown) => {
@@ -120,6 +121,7 @@ export default function PaymentStepPage() {
     barberId,
     date,
     startTime,
+    coupon,
     attempt,
     navigate,
     setAppointment,
@@ -134,7 +136,8 @@ export default function PaymentStepPage() {
         !data ||
         data.date !== selection.date ||
         data.startTime !== selection.startTime ||
-        data.barberId !== selection.barberId;
+        data.barberId !== selection.barberId ||
+        (data.coupon?.code ?? null) !== (selection.coupon?.code ?? null);
       if (stale && data?.status !== 'confirmed' && data?.status !== 'payment_review') {
         setAppointment(null);
         setAttempt((n) => n + 1);
@@ -230,6 +233,8 @@ export default function PaymentStepPage() {
               startTime={appointment.startTime}
               price={appointment.price}
               deposit={appointment.depositAmount}
+              coupon={appointment.coupon}
+              extraSlots={appointment.extraSlots}
             />
             {countdown && (
               <p

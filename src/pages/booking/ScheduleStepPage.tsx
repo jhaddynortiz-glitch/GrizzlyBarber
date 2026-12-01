@@ -2,11 +2,13 @@ import { AlertTriangle, ArrowRight, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { BookingStepLayout } from '@/components/booking/BookingStepLayout';
+import { CouponField } from '@/components/booking/CouponField';
 import { DayPicker } from '@/components/booking/DayPicker';
 import { TimeSlotGrid } from '@/components/booking/TimeSlotGrid';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { useAvailability } from '@/hooks/useAvailability';
 import { useCatalog } from '@/hooks/useCatalog';
+import { forPair } from '@/lib/coupon';
 import type { DayAvailability } from '@/services/availabilityService';
 import { useBooking } from '@/store/booking';
 
@@ -21,7 +23,8 @@ const isFree = (days: DayAvailability[], date: string | null, time: string | nul
 export default function ScheduleStepPage() {
   const navigate = useNavigate();
   const catalog = useCatalog();
-  const { serviceId, barberId, date, startTime, appointmentId, selectSlot } = useBooking();
+  const { serviceId, barberId, date, startTime, appointmentId, selectSlot, coupon, setCoupon } =
+    useBooking();
   const data = catalog.status === 'ready' ? catalog.data : null;
 
   const entry = data?.entries.find((e) => e.service.id === serviceId) ?? null;
@@ -45,7 +48,8 @@ export default function ScheduleStepPage() {
   if (!serviceId || (data && !entry)) return <Navigate to="/reservar/servicio" replace />;
   if (!barberId || (data && !offers)) return <Navigate to="/reservar/barbero" replace />;
 
-  const days = availability.status === 'ready' ? availability.data : [];
+  const loaded = availability.status === 'ready' ? availability.data : [];
+  const days = coupon?.type === 'pair' ? forPair(loaded) : loaded;
   const savedIsFree = isFree(days, date, startTime);
   // La selección guardada se perdió (otro la tomó o ya empezó) mientras sigue dentro de la ventana.
   const lost =
@@ -54,6 +58,8 @@ export default function ScheduleStepPage() {
     startTime !== null &&
     !savedIsFree &&
     days.some((d) => d.date === date);
+  // Con el cupón para 2 personas, la hora elegida está libre pero la siguiente no.
+  const needsNext = lost && coupon?.type === 'pair' && isFree(loaded, date, startTime);
 
   // Día visible: el que tocó el cliente, el de su elección guardada o, por defecto, hoy.
   const viewDay =
@@ -87,7 +93,9 @@ export default function ScheduleStepPage() {
               className="flex items-start gap-2 rounded-lg bg-error/10 px-4 py-3 text-sm text-error"
             >
               <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-              El horario que elegiste ya no está disponible. Elige otro.
+              {needsNext
+                ? `Para 2 personas también necesitas libre la hora siguiente a las ${startTime}. Elige otra hora.`
+                : 'El horario que elegiste ya no está disponible. Elige otro.'}
             </p>
           )}
           {days[0]?.current && (
@@ -146,10 +154,19 @@ export default function ScheduleStepPage() {
               }
             />
           </section>
+          {serviceId && (
+            <CouponField
+              serviceId={serviceId}
+              coupon={coupon}
+              startTime={savedIsFree ? startTime : null}
+              onChange={setCoupon}
+            />
+          )}
           {days.every((d) => d.freeCount === 0) && (
             <p className="text-sm text-on-surface-variant">
-              {barber?.name} no tiene horarios libres en los próximos 5 días. Puedes elegir otro
-              barbero.
+              {barber?.name} no tiene horarios libres
+              {coupon?.type === 'pair' ? ' para 2 personas' : ''} en los próximos 5 días. Puedes
+              elegir otro barbero.
             </p>
           )}
         </>

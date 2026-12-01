@@ -2,6 +2,7 @@ import { formatBookingDate, formatBs } from '@/components/booking/format';
 import { Badge, Button, Tag } from '@/components/ui';
 import type { Appointment } from '@/types';
 import { Stars } from './Stars';
+import { CouponNote } from '@/components/booking/CouponNote';
 
 /** Cita completada con su valoración o "Valorar corte" (Figma 269:10382). */
 export function CompletedAppointmentCard({
@@ -23,6 +24,7 @@ export function CompletedAppointmentCard({
             {appointment.serviceName}
           </p>
           <p className="text-xs text-on-surface-variant">Barbero: {appointment.barberName}</p>
+          <CouponNote appointment={appointment} className="mt-0.5" />
         </div>
         <Badge variant="completed">Completada</Badge>
       </div>

@@ -18,6 +18,24 @@ const appt = (over: Partial<Appointment>): Appointment =>
     ...over,
   }) as Appointment;
 
+describe('agendaDay con cita para 2 personas (cupones-y-promociones)', () => {
+  it('la cita ocupa también la hora siguiente como "continúa"', () => {
+    const pair = appt({
+      id: 'dos',
+      startTime: '15:00',
+      coupon: { code: 'GRIZZLY2X70', type: 'pair', label: '2 personas', price: 70 },
+      extraSlots: ['16:00'],
+    });
+    const day = agendaDay(barber, '2026-11-24', [pair], now);
+    const at = (t: string) => day.blocks.find((b) => b.startTime === t)!;
+    expect(at('15:00')).toMatchObject({ state: 'booked', continues: null });
+    expect(at('15:00').appointment?.id).toBe('dos');
+    expect(at('16:00')).toMatchObject({ state: 'booked', appointment: null });
+    expect(at('16:00').continues?.id).toBe('dos');
+    expect(at('17:00').state).toBe('free');
+  });
+});
+
 describe('agendaDay con horario por día (horario-por-dia)', () => {
   it('bloques del horario de ese día; día de descanso sin bloques libres', () => {
     const weekly = { schedule: { '2': { start: 10, end: 13 }, '0': { start: 14, end: 16 } } };

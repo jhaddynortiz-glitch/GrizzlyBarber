@@ -7,6 +7,7 @@ import { appointmentStart } from '@/services/appointmentService';
 import { PaymentReviewPanel } from './PaymentReviewPanel';
 import { BALANCE_METHOD_LABEL, type BalanceMethod } from '@/services/agendaService';
 import type { Appointment } from '@/types';
+import { CouponNote } from '@/components/booking/CouponNote';
 
 /** Cita en la agenda: pendiente, finalizada o cancelada (Figma 577:7141 / 577:7546 / 577:8353). */
 export function AgendaAppointmentCard({
@@ -62,6 +63,7 @@ export function AgendaAppointmentCard({
       <p className="text-sm text-on-surface-variant">
         {appointment.serviceName} · {appointment.durationMinutes} min
       </p>
+      <CouponNote appointment={appointment} />
 
       {appointment.clientPhone && !cancelled && (
         <a

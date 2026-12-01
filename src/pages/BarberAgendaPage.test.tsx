@@ -431,6 +431,26 @@ describe('Agenda del barbero', () => {
     expect(api.review).toHaveBeenCalledWith('19:00', false);
   });
 
+  it('cita para 2 personas: nota del cupón y bloque siguiente "Continúa" (cupones)', async () => {
+    renderAgenda();
+    await screen.findByRole('article', { name: /17:00 Juan Pérez/ });
+    act(() =>
+      emit([
+        appt({
+          startTime: '19:00',
+          clientName: 'Rosa',
+          price: 70,
+          coupon: { code: 'GRIZZLY2X70', type: 'pair', label: '2 personas', price: 70 },
+          extraSlots: ['20:00'],
+        }),
+      ]),
+    );
+    const card = screen.getByRole('article', { name: /19:00 Rosa/ });
+    expect(within(card).getByText(/2 personas · 19:00 – 21:00/)).toBeInTheDocument();
+    expect(screen.getByText('Continúa: Rosa (2 personas)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Registrar walk-in a las 20:00' })).toBeNull();
+  });
+
   it('cuenta sin barbero vinculado', async () => {
     api.listBarbers.mockResolvedValue([]);
     renderAgenda();

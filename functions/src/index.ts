@@ -27,6 +27,7 @@ import { parseRating, rateAppointment as rateInDb } from './booking/rate.js';
 import { getClientProfile as getClientProfileInDb } from './profile/clientProfile.js';
 import { ensureMemberCode as ensureMemberCodeInDb } from './profile/memberCode.js';
 import { contactChange, syncClientContact } from './profile/syncClientName.js';
+import { resolveCoupon } from './booking/coupons.js';
 import { parseRequest } from './booking/rules.js';
 import { parseWalkIn, registerWalkIn as registerWalkInInDb } from './booking/walkIn.js';
 import {
@@ -39,7 +40,9 @@ import {
 } from './booking/store.js';
 import { MockPaymentProvider, providerFor } from './payments/provider.js';
 
-setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
+// CPU fraccionado (como las Functions de 1.ª gen.) y pocas instancias: al desplegar todas a la vez
+// el proyecto superaba la cuota "total allowable CPU per project per region".
+setGlobalOptions({ region: 'us-central1', maxInstances: 3, cpu: 'gcf_gen1' });
 initializeApp();
 const db = getFirestore();
 
@@ -108,6 +111,20 @@ export const createBooking = onCall(async (request) => {
   if (!booking) throw new HttpsError('invalid-argument', 'Datos de la reserva inválidos.');
   try {
     return await createBookingInDb(db, provider(), uid, booking);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Valida un cupón en el paso 3, sin reservar nada (cupones-y-promociones D3). */
+export const checkCoupon = onCall(async (request) => {
+  const uid = requireClient(request);
+  const { code, serviceId } = (request.data ?? {}) as Record<string, unknown>;
+  if (typeof code !== 'string' || typeof serviceId !== 'string' || !serviceId) {
+    throw new HttpsError('invalid-argument', 'Escribe el código del cupón.');
+  }
+  try {
+    return await resolveCoupon(db, uid, code, serviceId);
   } catch (error) {
     throw toHttps(error);
   }

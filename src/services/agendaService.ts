@@ -52,6 +52,8 @@ export interface AgendaBlock {
   /** Libre, de hoy y sin terminar: admite registrar un walk-in (registrar-walk-in D3). */
   walkInOpen: boolean;
   appointment: Appointment | null;
+  /** Cita para 2 personas que empezó en el bloque anterior y continúa en este (cupones D6). */
+  continues: Appointment | null;
 }
 
 export interface AgendaCounts {
@@ -113,20 +115,26 @@ export function agendaDay(
       (a.status === 'completed' && !a.slotReleased) ||
       isHolding(a, now),
   );
+  // Bloques siguientes de las citas para 2 personas (cupones-y-promociones D4).
+  const continuesAt = (time: string) =>
+    active.find((a) => (a.extraSlots ?? []).includes(time)) ?? null;
   const times = new Set([
     ...(workable ? blockStartsOn(barber, date) : []),
     ...active.map((a) => a.startTime),
+    ...active.flatMap((a) => a.extraSlots ?? []),
     ...cancelled.map((a) => a.startTime),
     ...released.map((a) => a.startTime),
   ]);
   const isToday = date === bookingDays(now)[0];
   const blocks = [...times].sort().map((startTime): AgendaBlock => {
     const appointment = active.find((a) => a.startTime === startTime) ?? null;
+    const continues = appointment ? null : continuesAt(startTime);
     const rule = (barber.blockRules ?? []).find(
       (r) => r.weekdays.includes(weekday) && r.times.includes(startTime),
     );
-    const state: BlockState = appointment
-      ? appointment.status === 'awaiting_payment'
+    const owner = appointment ?? continues;
+    const state: BlockState = owner
+      ? owner.status === 'awaiting_payment'
         ? 'holding'
         : 'booked'
       : blockedTimes.has(startTime) || rule
@@ -143,6 +151,7 @@ export function agendaDay(
       walkInOpen:
         state === 'free' && isToday && (ALLOW_PAST_BOOKINGS || start + 60 * 60_000 > now.getTime()),
       appointment: state === 'holding' ? null : appointment,
+      continues: state === 'holding' ? null : continues,
     };
   });
 

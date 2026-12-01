@@ -3,8 +3,8 @@
  * Diseño: openspec/changes/cobro-de-cita/design.md D1–D3.
  */
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
-import { slotId, type AppointmentStatus } from './rules.js';
-import { BookingError } from './store.js';
+import type { AppointmentStatus } from './rules.js';
+import { BookingError, readSlots } from './store.js';
 import { laPazInstant } from './time.js';
 
 export const BALANCE_METHODS = ['qr', 'caja'] as const;
@@ -84,15 +84,18 @@ export async function completeAppointment(
     const userRef = clientId ? db.doc(`users/${clientId}`) : null;
     const date = String(data.date);
     const startTime = String(data.startTime);
-    const slotRef = db.doc(`slots/${slotId(barberId, date, startTime)}`);
-    const [userSnap, configSnap, slotSnap] = await Promise.all([
+    const [userSnap, configSnap, slotSnaps] = await Promise.all([
       userRef ? tx.get(userRef) : Promise.resolve(null),
       tx.get(db.doc('business_config/loyalty')),
-      tx.get(slotRef),
+      readSlots(tx, db, data),
     ]);
-    const released =
-      slotSnap.get('appointmentId') === appointmentId &&
-      releasesBlock(laPazInstant(date, startTime), now);
+    // Al cobrar antes de tiempo se liberan los bloques que aún no terminaron (2 personas: ambos).
+    const toRelease = slotSnaps.filter(
+      (slot) =>
+        slot.get('appointmentId') === appointmentId &&
+        releasesBlock(laPazInstant(date, String(slot.get('startTime') ?? startTime)), now),
+    );
+    const released = toRelease.length > 0;
     const configured = configSnap.get('cutsRequired') as unknown;
     const cutsRequired =
       typeof configured === 'number' && configured > 0 ? configured : DEFAULT_CUTS_REQUIRED;
@@ -108,7 +111,7 @@ export async function completeAppointment(
       ...(released ? { slotReleased: true } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    if (released) tx.delete(slotRef);
+    for (const slot of toRelease) tx.delete(slot.ref);
     tx.update(db.doc(`barbers/${barberId}`), { cutsCount: FieldValue.increment(1) });
 
     if (!userRef || !userSnap?.exists) {
