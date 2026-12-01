@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextBarberRating, parseRating } from './rate.js';
+import { abbreviateName, nextBarberRating, parseRating, publicReview } from './rate.js';
 
 describe('parseRating', () => {
   it('acepta estrellas, destacados de la lista y comentario recortado', () => {
@@ -31,5 +31,38 @@ describe('nextBarberRating', () => {
   });
   it('ignora un rating previo con conteo 0', () => {
     expect(nextBarberRating(4.9, 0, 3)).toEqual({ rating: 3, ratingCount: 1 });
+  });
+});
+
+describe('reseña pública (resenas-publicas)', () => {
+  it('abrevia el nombre del cliente', () => {
+    expect(abbreviateName('Juan Pablo Pérez')).toBe('Juan P.');
+    expect(abbreviateName('  ana   torrez ')).toBe('ana T.');
+    expect(abbreviateName('Rosa')).toBe('Rosa');
+    expect(abbreviateName('')).toBe('Cliente');
+    expect(abbreviateName(undefined)).toBe('Cliente');
+  });
+  it('solo publica datos no personales', () => {
+    const review = publicReview(
+      {
+        barberId: 'marco-barber',
+        barberName: 'Marco Barber',
+        serviceName: 'Gold Experience',
+        clientName: 'Juan Pablo Pérez',
+        clientPhone: '+59171234567',
+        clientId: 'u1',
+        price: 50,
+      },
+      { stars: 5, highlights: ['Puntualidad'], comment: 'Excelente' },
+    );
+    expect(review).toEqual({
+      barberId: 'marco-barber',
+      barberName: 'Marco Barber',
+      serviceName: 'Gold Experience',
+      stars: 5,
+      highlights: ['Puntualidad'],
+      comment: 'Excelente',
+      clientName: 'Juan P.',
+    });
   });
 });

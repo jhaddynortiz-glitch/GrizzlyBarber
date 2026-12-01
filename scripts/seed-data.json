@@ -80,7 +80,33 @@
       "rank": "Barber",
       "bio": "Barbero de Grizzly Barber. Cortes clásicos y modernos con acabado de detalle.",
       "specialties": ["Corte clásico", "Corte moderno", "Barba"],
-      "workDays": [1, 2, 3, 4, 5, 6],
+      "schedule": {
+        "0": {
+          "start": 14,
+          "end": 19
+        },
+        "1": {
+          "start": 15,
+          "end": 20
+        },
+        "2": null,
+        "3": {
+          "start": 10,
+          "end": 20
+        },
+        "4": {
+          "start": 10,
+          "end": 20
+        },
+        "5": {
+          "start": 10,
+          "end": 20
+        },
+        "6": {
+          "start": 10,
+          "end": 20
+        }
+      },
       "chairNumber": 1,
       "offerings": {
         "ritual-beard": {
@@ -104,10 +130,7 @@
           "active": true
         }
       },
-      "hours": {
-        "start": 9,
-        "end": 21
-      }
+      "imageUrl": "/images/barbers/marco-barber.jpg"
     },
     {
       "id": "luis-barber",
@@ -115,7 +138,30 @@
       "rank": "Barber",
       "bio": "Barbero de Grizzly Barber. Cortes clásicos y modernos con acabado de detalle.",
       "specialties": ["Corte clásico", "Corte moderno", "Barba"],
-      "workDays": [1, 2, 3, 4, 5, 6],
+      "schedule": {
+        "0": null,
+        "1": {
+          "start": 10,
+          "end": 14
+        },
+        "2": {
+          "start": 10,
+          "end": 20
+        },
+        "3": null,
+        "4": {
+          "start": 10,
+          "end": 17
+        },
+        "5": {
+          "start": 10,
+          "end": 17
+        },
+        "6": {
+          "start": 10,
+          "end": 20
+        }
+      },
       "chairNumber": 2,
       "offerings": {
         "ritual-beard": {
@@ -139,10 +185,6 @@
           "active": true
         }
       },
-      "hours": {
-        "start": 9,
-        "end": 21
-      },
       "imageUrl": "/images/barbers/luis-barber.jpg"
     }
   ],
@@ -150,6 +192,15 @@
     "name": "Grizzly Barber",
     "address": "Calle J. Gutiérrez Guerra, entre Av. Argentina y C. Francisco de Miranda",
     "city": "La Paz",
-    "barberSharePercent": 70
+    "barberSharePercent": 70,
+    "depositAmount": 10,
+    "paymentAccount": {
+      "bank": "BNB (Banco Nacional de Bolivia)",
+      "holder": "Pardo Fernandez Luis Gabriel",
+      "accountNumber": "1504370069",
+      "concept": "RESERVA GRIZZLY BARBER",
+      "validUntil": "2027-11-29",
+      "qrImageUrl": "/images/payments/qr-bnb.png"
+    }
   }
 }

@@ -28,6 +28,21 @@ export function validateSeed(data) {
       errors.push(`Barbería: falta "${field}" en "shop".`);
     }
   }
+  const deposit = shop?.depositAmount;
+  if (deposit !== undefined && !(typeof deposit === 'number' && deposit > 0)) {
+    errors.push('Barbería: "depositAmount" debe ser un monto mayor a 0.');
+  }
+  const account = shop?.paymentAccount;
+  if (account !== undefined) {
+    for (const field of ['bank', 'holder', 'accountNumber', 'concept', 'qrImageUrl']) {
+      if (typeof account?.[field] !== 'string' || !account[field].trim()) {
+        errors.push(`Barbería: falta "${field}" en "paymentAccount".`);
+      }
+    }
+    if (account?.qrImageUrl !== undefined && !IMAGE_URL.test(account.qrImageUrl)) {
+      errors.push('Barbería: "paymentAccount.qrImageUrl" debe ser una ruta /images/….');
+    }
+  }
   const share = shop?.barberSharePercent;
   if (share !== undefined && !(Number.isInteger(share) && share >= 1 && share <= 100)) {
     errors.push('Barbería: "barberSharePercent" debe ser un entero de 1 a 100.');
@@ -60,25 +75,46 @@ export function validateSeed(data) {
     barberIds.add(b.id);
     if (!b.name) errors.push(`${where}: falta el nombre.`);
     checkImage(b, where, errors);
-    if (b.hours !== undefined) {
-      const { start, end } = b.hours ?? {};
-      if (!(
-        Number.isInteger(start) &&
-        Number.isInteger(end) &&
-        start >= 6 &&
-        start < end &&
-        end <= 23
-      )) {
-        errors.push(
-          `${where}: horario inválido (hours.start y hours.end enteros, 6 ≤ inicio < fin ≤ 23).`,
-        );
+    const validHours = (h) =>
+      Number.isInteger(h?.start) &&
+      Number.isInteger(h?.end) &&
+      h.start >= 6 &&
+      h.start < h.end &&
+      h.end <= 23;
+    if (b.schedule !== undefined) {
+      // Horario por día (horario-por-dia D4): claves "0" (domingo) … "6" (sábado); null = descansa.
+      const entries =
+        b.schedule && typeof b.schedule === 'object' ? Object.entries(b.schedule) : null;
+      if (!entries) {
+        errors.push(`${where}: "schedule" debe tener el horario de cada día.`);
+      } else {
+        for (const [day, h] of entries) {
+          if (!/^[0-6]$/.test(day)) {
+            errors.push(`${where}: día "${day}" inválido en schedule (0 = domingo … 6 = sábado).`);
+          } else if (h !== null && !validHours(h)) {
+            errors.push(
+              `${where}: horario del día ${day} inválido (start y end enteros, 6 ≤ inicio < fin ≤ 23).`,
+            );
+          }
+        }
+        if (!entries.some(([, h]) => h !== null)) {
+          errors.push(`${where}: "schedule" no tiene ningún día con horario.`);
+        }
       }
-    } else if (!SHIFTS.includes(b.shift)) {
-      errors.push(`${where}: indica "hours" o un turno (morning o afternoon).`);
-    }
-    const days = Array.isArray(b.workDays) ? b.workDays : [];
-    if (days.length === 0 || days.some((d) => !Number.isInteger(d) || d < 1 || d > 6)) {
-      errors.push(`${where}: días laborables deben estar entre 1 (lunes) y 6 (sábado).`);
+    } else {
+      if (b.hours !== undefined) {
+        if (!validHours(b.hours)) {
+          errors.push(
+            `${where}: horario inválido (hours.start y hours.end enteros, 6 ≤ inicio < fin ≤ 23).`,
+          );
+        }
+      } else if (!SHIFTS.includes(b.shift)) {
+        errors.push(`${where}: indica "schedule", "hours" o un turno (morning o afternoon).`);
+      }
+      const days = Array.isArray(b.workDays) ? b.workDays : [];
+      if (days.length === 0 || days.some((d) => !Number.isInteger(d) || d < 1 || d > 6)) {
+        errors.push(`${where}: días laborables deben estar entre 1 (lunes) y 6 (sábado).`);
+      }
     }
     if (b.active !== undefined && typeof b.active !== 'boolean') {
       errors.push(`${where}: "active" debe ser true o false.`);

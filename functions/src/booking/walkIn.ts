@@ -4,8 +4,9 @@
  */
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import {
-  blockStarts,
+  blockStartsOn,
   bookingCode,
+  hoursOnDate,
   isSlotTaken,
   pastBookingsAllowed,
   slotId,
@@ -49,10 +50,10 @@ export function validateWalkIn(
 ): string | null {
   if (request.date !== laPazDateKey(now)) return 'Los walk-ins solo se registran para hoy.';
   const weekday = weekdayOf(request.date);
-  if (weekday === 0 || !barber.workDays.includes(weekday)) return 'Hoy no es tu día de trabajo.';
+  if (hoursOnDate(barber, request.date) === null) return 'Hoy no es tu día de trabajo.';
   if ((barber.blockedDates ?? []).includes(request.date)) return 'Marcaste hoy como inactivo.';
-  if (!blockStarts(barber).includes(request.startTime)) {
-    return 'Ese horario no es de tu turno.';
+  if (!blockStartsOn(barber, request.date).includes(request.startTime)) {
+    return 'Ese horario no es de tu horario.';
   }
   const end = laPazInstant(request.date, request.startTime).getTime() + 60 * 60_000;
   if (end <= now.getTime() && !pastBookingsAllowed()) return 'Ese bloque ya terminó.';

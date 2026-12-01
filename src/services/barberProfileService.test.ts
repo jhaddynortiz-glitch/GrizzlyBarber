@@ -70,6 +70,39 @@ describe('profileDay', () => {
     });
   });
 
+  it('horario por día: domingo con horario y día de descanso (horario-por-dia)', () => {
+    const weekly = { schedule: { '0': { start: 14, end: 19 }, '2': { start: 10, end: 12 } } };
+    expect(profileDay(weekly, '2026-11-29', [], [], now).hours.map((h) => h.startTime)).toEqual([
+      '14:00',
+      '15:00',
+      '16:00',
+      '17:00',
+      '18:00',
+    ]);
+    expect(profileDay(weekly, '2026-11-24', [], [], now).hours).toHaveLength(2);
+    expect(profileDay(weekly, '2026-11-25', [], [], now)).toMatchObject({
+      workable: false,
+      hours: [],
+    });
+  });
+
+  it('día de descanso y día extra (dia-extra-barbero)', () => {
+    const weekly = { schedule: { '2': { start: 10, end: 12 } } };
+    expect(profileDay(weekly, '2026-11-25', [], [], now)).toMatchObject({
+      restDay: true,
+      extra: null,
+      workable: false,
+    });
+    const extra = { ...weekly, extraDays: { '2026-11-25': { start: 15, end: 17 } } };
+    const day = profileDay(extra, '2026-11-25', [], [], now);
+    expect(day).toMatchObject({ restDay: true, extra: { start: 15, end: 17 }, workable: true });
+    expect(day.hours.map((h) => h.startTime)).toEqual(['15:00', '16:00']);
+    expect(profileDay(weekly, '2026-11-24', [], [], now)).toMatchObject({
+      restDay: false,
+      extra: null,
+    });
+  });
+
   it('id de slot', () => {
     expect(slotDocId('mateo-silva', '2026-11-24', '15:00')).toBe('mateo-silva_2026-11-24_1500');
   });

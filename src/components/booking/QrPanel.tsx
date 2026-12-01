@@ -4,10 +4,20 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui';
 
 /** QR del cobro con marco dorado y descarga en PNG (Figma 269:8773). */
-export function QrPanel({ payload, fileName }: { payload: string; fileName: string }) {
+export function QrPanel({
+  payload,
+  fileName,
+  imageUrl,
+}: {
+  payload: string;
+  fileName: string;
+  /** QR estático del banco (pago-qr-estatico-bnb): se muestra tal cual en lugar de generarlo. */
+  imageUrl?: string | null;
+}) {
   const [image, setImage] = useState<{ payload: string; url: string } | null>(null);
 
   useEffect(() => {
+    if (imageUrl) return;
     let active = true;
     QRCode.toDataURL(payload, { margin: 1, width: 480, errorCorrectionLevel: 'M' }).then(
       (url) => active && setImage({ payload, url }),
@@ -16,9 +26,9 @@ export function QrPanel({ payload, fileName }: { payload: string; fileName: stri
     return () => {
       active = false;
     };
-  }, [payload]);
+  }, [payload, imageUrl]);
 
-  const url = image?.payload === payload ? image.url : null;
+  const url = imageUrl ?? (image?.payload === payload ? image.url : null);
 
   return (
     <section
@@ -34,9 +44,19 @@ export function QrPanel({ payload, fileName }: { payload: string; fileName: stri
         ].map((corner) => (
           <span key={corner} aria-hidden className={`absolute h-4 w-4 border-primary ${corner}`} />
         ))}
-        <div className="flex h-52 w-52 items-center justify-center rounded-xl bg-white p-2">
+        <div
+          className={
+            imageUrl
+              ? 'flex w-60 items-center justify-center overflow-hidden rounded-xl bg-white'
+              : 'flex h-52 w-52 items-center justify-center rounded-xl bg-white p-2'
+          }
+        >
           {url ? (
-            <img src={url} alt="Código QR para pagar el adelanto" className="h-full w-full" />
+            <img
+              src={url}
+              alt="Código QR para pagar el adelanto"
+              className={imageUrl ? 'h-auto w-full' : 'h-full w-full'}
+            />
           ) : (
             <div aria-hidden className="h-full w-full animate-pulse rounded bg-neutral-200" />
           )}

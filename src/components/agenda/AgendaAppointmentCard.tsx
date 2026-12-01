@@ -4,6 +4,7 @@ import { balanceOf, formatBs } from '@/components/booking/format';
 import { formatTimeRange } from '@/components/home/format';
 import { Badge, Button } from '@/components/ui';
 import { appointmentStart } from '@/services/appointmentService';
+import { PaymentReviewPanel } from './PaymentReviewPanel';
 import { BALANCE_METHOD_LABEL, type BalanceMethod } from '@/services/agendaService';
 import type { Appointment } from '@/types';
 
@@ -22,6 +23,7 @@ export function AgendaAppointmentCard({
   onCancel: (appointment: Appointment) => void;
 }) {
   const { status } = appointment;
+  const review = status === 'payment_review';
   const cancelled = status === 'cancelled' || status === 'no_show';
   return (
     <article
@@ -39,6 +41,7 @@ export function AgendaAppointmentCard({
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {status === 'confirmed' && <Badge variant="pending">Pendiente</Badge>}
+          {review && <Badge variant="featured">Por verificar</Badge>}
           {appointment.source === 'walk_in' && (
             <span className="font-display text-[10px] font-bold uppercase tracking-[0.06em] text-on-surface-variant">
               Walk-in
@@ -76,6 +79,8 @@ export function AgendaAppointmentCard({
           {appointment.clientNote}
         </p>
       )}
+
+      {review && <PaymentReviewPanel appointment={appointment} />}
 
       {status === 'confirmed' && (
         <>

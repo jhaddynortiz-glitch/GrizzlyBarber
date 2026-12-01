@@ -9,11 +9,12 @@ import { db } from '@/config/firestore';
 import { functions } from '@/config/functions';
 import type {
   Appointment,
-  AppointmentRating,
   AppointmentPayment,
+  AppointmentRating,
   AppointmentStatus,
   Cancellation,
   DepositStatus,
+  PaymentReport,
 } from '@/types';
 
 export interface BookingSelection {
@@ -75,6 +76,16 @@ const toDate = (value: unknown): Date | null =>
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 const num = (value: unknown) => (typeof value === 'number' ? value : 0);
 
+function toPaymentReport(value: unknown): PaymentReport | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const r = value as Record<string, unknown>;
+  return {
+    reference: str(r.reference),
+    receiptPath: typeof r.receiptPath === 'string' && r.receiptPath ? r.receiptPath : null,
+    reportedAt: toDate(r.reportedAt),
+  };
+}
+
 function toPayment(value: unknown): AppointmentPayment | null {
   if (typeof value !== 'object' || value === null) return null;
   const p = value as Record<string, unknown>;
@@ -125,6 +136,7 @@ export function toAppointment(id: string, data: DocumentData): Appointment {
     status: data.status as AppointmentStatus,
     paymentDeadline: toDate(data.paymentDeadline),
     payment: toPayment(data.payment),
+    paymentReport: toPaymentReport(data.paymentReport),
     cancellation: toCancellation(data.cancellation),
     source: data.source === 'walk_in' ? 'walk_in' : 'booking',
     firstVisit: data.firstVisit === true,
@@ -150,6 +162,76 @@ export function watchAppointment(
     (snap) => onChange(snap.exists() ? toAppointment(snap.id, snap.data()) : null),
     () => onChange(null),
   );
+}
+
+/** Ruta del comprobante de una cita (la validan Storage y `reportPayment`). */
+export const receiptPathFor = (uid: string, appointmentId: string) =>
+  `receipts/${uid}/${appointmentId}`;
+
+export const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
+
+/**
+ * "Ya pagué" (pago-qr-estatico-bnb D3): sube el comprobante opcional y deja la cita
+ * "Por verificar".
+ */
+export async function reportPayment(input: {
+  uid: string;
+  appointmentId: string;
+  reference: string;
+  receipt: File | null;
+}): Promise<void> {
+  let receiptPath: string | null = null;
+  if (input.receipt) {
+    if (!input.receipt.type.startsWith('image/')) {
+      throw new Error('El comprobante debe ser una imagen (foto o captura).');
+    }
+    if (input.receipt.size > MAX_RECEIPT_BYTES) {
+      throw new Error('El comprobante pesa más de 5 MB. Envía una captura más liviana.');
+    }
+    receiptPath = receiptPathFor(input.uid, input.appointmentId);
+    try {
+      const [{ ref, uploadBytes }, { storage }] = await Promise.all([
+        import('firebase/storage'),
+        import('@/config/storage'),
+      ]);
+      await uploadBytes(ref(storage, receiptPath), input.receipt, {
+        contentType: input.receipt.type,
+      });
+    } catch {
+      throw new Error('No pudimos subir el comprobante. Intenta de nuevo o envíalo sin foto.');
+    }
+  }
+  try {
+    await httpsCallable(
+      functions,
+      'reportPayment',
+    )({
+      appointmentId: input.appointmentId,
+      reference: input.reference.trim(),
+      receiptPath,
+    });
+  } catch (error) {
+    if (
+      error instanceof FirebaseError &&
+      [
+        'functions/failed-precondition',
+        'functions/invalid-argument',
+        'functions/not-found',
+      ].includes(error.code)
+    ) {
+      throw new Error(error.message);
+    }
+    throw new Error('No pudimos registrar tu pago. Intenta de nuevo.');
+  }
+}
+
+/** URL para ver un comprobante (Storage valida que sea del cliente o del barbero de la cita). */
+export async function receiptUrl(path: string): Promise<string> {
+  const [{ ref, getDownloadURL }, { storage }] = await Promise.all([
+    import('firebase/storage'),
+    import('@/config/storage'),
+  ]);
+  return getDownloadURL(ref(storage, path));
 }
 
 /** Solo proyecto de prueba (proveedor simulado). */

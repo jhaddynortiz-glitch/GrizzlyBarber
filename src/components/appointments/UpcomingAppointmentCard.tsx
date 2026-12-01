@@ -32,6 +32,7 @@ export function UpcomingAppointmentCard({
 }) {
   const date = dateAt(appointment.date);
   const countdown = countdownLabel(appointmentStart(appointment), appointmentEnd(appointment), now);
+  const review = appointment.status === 'payment_review';
 
   return (
     <article
@@ -57,6 +58,11 @@ export function UpcomingAppointmentCard({
             <Hourglass aria-hidden className="h-3.5 w-3.5" />
             {countdown}
           </p>
+          {review && (
+            <p className="mt-1 w-fit rounded-full bg-primary-muted px-2 py-0.5 font-display text-[10px] font-semibold uppercase tracking-[0.06em] text-on-primary-muted">
+              Pago por verificar
+            </p>
+          )}
         </div>
       </div>
 
@@ -154,7 +160,12 @@ export function UpcomingAppointmentCard({
       </p>
 
       {/* Desde la hora de inicio el cliente ya no cancela; la cierra el barbero (D2). */}
-      {now.getTime() < appointmentStart(appointment).getTime() ? (
+      {review ? (
+        <p className="flex items-center justify-center gap-2 rounded-lg bg-surface-low px-3 py-2.5 text-center text-xs text-on-surface-variant">
+          <Clock aria-hidden className="h-4 w-4 shrink-0 text-primary" />
+          Tu barbero está verificando tu pago. Te confirmamos aquí mismo.
+        </p>
+      ) : now.getTime() < appointmentStart(appointment).getTime() ? (
         <Button variant="secondary" fullWidth onClick={onCancel}>
           Cancelar cita
         </Button>

@@ -19,6 +19,10 @@ const service = (id: string, name: string): ServiceItem => ({
 
 const offer = (price: number, durationMinutes = 45) => ({ price, durationMinutes, active: true });
 
+const EVERY_DAY = Object.fromEntries(
+  ['0', '1', '2', '3', '4', '5', '6'].map((d) => [d, { start: 14, end: 21 }]),
+);
+
 const barber = (over: Partial<Barber> & Pick<Barber, 'id' | 'name'>): Barber => ({
   userId: null,
   rank: 'Master Barber',
@@ -26,6 +30,8 @@ const barber = (over: Partial<Barber> & Pick<Barber, 'id' | 'name'>): Barber => 
   specialties: ['Taper Fade', 'Degradado'],
   shift: 'afternoon',
   workDays: [1, 2, 3, 4, 5, 6],
+  // Atiende todos los días de 14 a 21: la etiqueta no depende de la fecha (horario-por-dia D3).
+  schedule: EVERY_DAY,
   chairNumber: 1,
   rating: 4.5,
   ratingCount: 3,
@@ -36,10 +42,16 @@ const barber = (over: Partial<Barber> & Pick<Barber, 'id' | 'name'>): Barber => 
 });
 
 const api = vi.hoisted(() => ({ listServices: vi.fn(), listBarbers: vi.fn() }));
+const reviews = vi.hoisted(() => ({ listBarberReviews: vi.fn() }));
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/services/catalogService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/catalogService')>()),
   ...api,
+}));
+
+vi.mock('@/services/reviewService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/reviewService')>()),
+  ...reviews,
 }));
 
 const { default: BarberStepPage } = await import('./BarberStepPage');
@@ -71,6 +83,8 @@ beforeEach(() => {
       id: 'lucas',
       name: 'Lucas Navarro',
       shift: 'morning',
+      // Descansa todos los días: la etiqueta no depende de la fecha (horario-por-dia D3).
+      schedule: { '1': null },
       chairNumber: 2,
       ratingCount: 0,
       offerings: { fade: offer(60) },
@@ -87,7 +101,7 @@ describe('Paso 2 · Selecciona a tu Barbero', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
     const mateo = radio('Mateo Silva').closest('label')!;
     expect(within(mateo).getByText('70 Bs · 50 min')).toBeInTheDocument();
-    expect(within(mateo).getByText('Turno tarde · Sillón 1')).toBeInTheDocument();
+    expect(within(mateo).getByText('Hoy 14:00 – 21:00 · Sillón 1')).toBeInTheDocument();
     expect(within(mateo).getByText('4.9')).toBeInTheDocument();
     expect(within(mateo).getByText('Taper Fade')).toBeInTheDocument();
     const lucas = radio('Lucas Navarro').closest('label')!;
@@ -96,6 +110,32 @@ describe('Paso 2 · Selecciona a tu Barbero', () => {
     // Mejor rating primero; sin valoraciones al final.
     const names = screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).value);
     expect(names).toEqual(['mateo', 'lucas']);
+  });
+
+  it('"Ver reseñas" abre las reseñas del barbero sin elegirlo (resenas-publicas)', async () => {
+    reviews.listBarberReviews.mockResolvedValue([
+      {
+        id: 'r1',
+        barberId: 'mateo',
+        barberName: 'Mateo Silva',
+        serviceName: 'Fade Signature',
+        stars: 5,
+        highlights: [],
+        comment: 'Muy bueno',
+        clientName: 'Juan P.',
+        createdAt: null,
+      },
+    ]);
+    renderStep();
+    await screen.findAllByRole('radio');
+    // Lucas no tiene valoraciones: sin botón.
+    expect(screen.getAllByRole('button', { name: /Ver reseñas/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Ver reseñas (3)' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Reseñas de Mateo Silva' });
+    expect(reviews.listBarberReviews).toHaveBeenCalledWith('mateo');
+    expect(await within(sheet).findByText('“Muy bueno”')).toBeInTheDocument();
+    expect(within(sheet).getByText('Juan P. · Fade Signature')).toBeInTheDocument();
+    expect(useBooking.getState().barberId).not.toBe('mateo');
   });
 
   it('selección única; Continuar lleva al paso 3', async () => {

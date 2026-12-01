@@ -99,6 +99,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Reseñas públicas (resenas-publicas D1): las escribe solo el servidor al valorar.
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Servicios gratis (fidelizacion): los crea el servidor; el cliente lee los suyos.
     match /rewards/{rewardId} {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;

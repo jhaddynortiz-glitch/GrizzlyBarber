@@ -83,10 +83,11 @@ export async function createBooking(
   request: BookingRequest,
   now = new Date(),
 ): Promise<CreatedBooking> {
-  const [serviceSnap, barberSnap, userSnap] = await Promise.all([
+  const [serviceSnap, barberSnap, userSnap, shopSnap] = await Promise.all([
     db.doc(`services/${request.serviceId}`).get(),
     db.doc(`barbers/${request.barberId}`).get(),
     db.doc(`users/${uid}`).get(),
+    db.doc('business_config/shop').get(),
   ]);
   const service = (serviceSnap.data() as ServiceData | undefined) ?? null;
   const barber = (barberSnap.data() as BarberData | undefined) ?? null;
@@ -106,7 +107,7 @@ export async function createBooking(
     .limit(1)
     .get();
   const firstVisit = previous.empty;
-  const amount = depositFor(offering.price);
+  const amount = depositFor(offering.price, shopSnap.get('depositAmount'));
   const deadline = holdDeadline(now);
   const appointmentRef = db.collection('appointments').doc();
   const slotRef = db.doc(`slots/${slotId(request.barberId, request.date, request.startTime)}`);

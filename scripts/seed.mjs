@@ -6,6 +6,8 @@
  * Borra los servicios que ya no estén en seed-data.json (catalogo-servicios-v2).
  */
 import fs from 'node:fs';
+import { confirmProd } from './lib/confirm-prod.mjs';
+import { isProd } from './lib/env.mjs';
 import {
   barberDocument,
   serviceDocument,
@@ -38,6 +40,7 @@ if (DRY_RUN) {
   process.exit(0);
 }
 
+if (isProd()) await confirmProd('cargar el catálogo (y borrar servicios que no estén en la lista)');
 const { initAdmin } = await import('./admin.mjs');
 const { db, projectId } = initAdmin();
 const batch = db.batch();

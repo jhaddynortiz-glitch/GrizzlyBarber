@@ -57,7 +57,7 @@ export function BookingSummary({
         </div>
         <div className="flex flex-col items-end gap-1">
           <span className="rounded-full bg-primary-muted px-2 py-0.5 font-display text-[10px] font-semibold text-on-primary-muted">
-            Reserva (20%)
+            Adelanto
           </span>
           <p className="font-display text-lg font-bold text-primary">{bs(deposit)}</p>
         </div>

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   bookingCode,
   confirmationOutcome,
+  blockStarts,
   depositFor,
+  hoursOn,
   isSlotTaken,
   parseRequest,
   slotId,
@@ -96,8 +98,59 @@ describe('validateBooking', () => {
     const withHours = { ...barber, hours: { start: 9, end: 21 } };
     expect(validateBooking({ ...request, startTime: '20:00' }, service, withHours, now)).toBeNull();
     expect(validateBooking({ ...request, startTime: '21:00' }, service, withHours, now)).toMatch(
-      /turno/,
+      /horario/,
     );
+  });
+
+  it('usa el horario del día y abre el domingo según el barbero (horario-por-dia)', () => {
+    // Jueves 26: 10–20; domingo 29: 14–19; lunes 30 descansa.
+    const weekly = {
+      ...barber,
+      schedule: { '0': { start: 14, end: 19 }, '4': { start: 10, end: 20 }, '1': null },
+    };
+    const at = new Date(Date.UTC(2026, 10, 26, 12, 0)); // jueves 08:00
+    const thursday = { ...request, date: '2026-11-26', startTime: '10:00' };
+    const sunday = { ...request, date: '2026-11-29', startTime: '14:00' };
+    expect(validateBooking(thursday, service, weekly, at)).toBeNull();
+    expect(validateBooking(sunday, service, weekly, at)).toBeNull();
+    expect(validateBooking({ ...sunday, startTime: '19:00' }, service, weekly, at)).toMatch(
+      /horario/,
+    );
+    expect(validateBooking({ ...request, date: '2026-11-30' }, service, weekly, at)).toMatch(
+      /no atiende/,
+    );
+    // Sin schedule, el domingo sigue cerrado.
+    expect(validateBooking(sunday, service, barber, at)).toMatch(/no atiende/);
+  });
+
+  it('día extra: habilita una fecha de descanso solo ese día (dia-extra-barbero)', () => {
+    const weekly = {
+      ...barber,
+      schedule: { '4': { start: 10, end: 20 } },
+      extraDays: { '2026-11-27': { start: 12, end: 15 } },
+    };
+    const at = new Date(Date.UTC(2026, 10, 26, 12, 0)); // jueves 08:00
+    const friday = { ...request, date: '2026-11-27', startTime: '12:00' };
+    expect(validateBooking(friday, service, weekly, at)).toBeNull();
+    expect(validateBooking({ ...friday, startTime: '15:00' }, service, weekly, at)).toMatch(
+      /horario/,
+    );
+    expect(validateBooking({ ...friday, date: '2026-11-28' }, service, weekly, at)).toMatch(
+      /no atiende/,
+    );
+  });
+
+  it('hoursOn y blockStarts por día, con compatibilidad', () => {
+    const weekly = { schedule: { '1': { start: 10, end: 14 }, '3': null } };
+    expect(hoursOn(weekly, 1)).toEqual({ start: 10, end: 14 });
+    expect(hoursOn(weekly, 3)).toBeNull();
+    expect(hoursOn(weekly, 0)).toBeNull();
+    expect(blockStarts(weekly, 1)).toEqual(['10:00', '11:00', '12:00', '13:00']);
+    expect(blockStarts(weekly, 3)).toEqual([]);
+    expect(hoursOn(barber, 0)).toBeNull();
+    expect(hoursOn(barber, 2)).toEqual({ start: 14, end: 21 });
+    expect(hoursOn({ ...barber, hours: { start: 9, end: 12 } }, 6)).toEqual({ start: 9, end: 12 });
+    expect(blockStarts('morning')).toHaveLength(5);
   });
 
   it('rechaza horas con bloqueo recurrente', () => {
@@ -110,7 +163,7 @@ describe('validateBooking', () => {
   });
   it('rechaza bloques fuera del turno o que ya terminaron', () => {
     expect(validateBooking({ ...request, startTime: '10:00' }, service, barber, now)).toMatch(
-      /turno/,
+      /horario/,
     );
     expect(
       validateBooking({ ...request, date: '2026-11-23', startTime: '14:00' }, service, barber, now),
@@ -124,8 +177,10 @@ describe('validateBooking', () => {
 describe('montos y códigos', () => {
   it('adelanto del 20% a 2 decimales', () => {
     expect(depositFor(50)).toBe(10);
-    expect(depositFor(62.5)).toBe(12.5);
-    expect(depositFor(33)).toBe(6.6);
+    expect(depositFor(70)).toBe(10);
+    expect(depositFor(8)).toBe(8);
+    expect(depositFor(70, 15)).toBe(15);
+    expect(depositFor(70, 'x')).toBe(10);
   });
   it('código #GB-XXXXX sin caracteres ambiguos', () => {
     expect(bookingCode(() => 0)).toBe('#GB-AAAAA');

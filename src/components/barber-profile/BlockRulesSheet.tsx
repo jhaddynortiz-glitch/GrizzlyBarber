@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { BottomSheet, Button, TextField } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { cn } from '@/lib/cn';
-import { blockStarts } from '@/services/availabilityService';
+import { blockStarts, workingWeekdays, type ScheduleSource } from '@/services/availabilityService';
 import { PRESET_REASONS, saveBlockRule } from '@/services/blockRules';
 import type { Barber, BlockRule } from '@/types';
 
@@ -32,12 +32,12 @@ export function BlockRulesSheet({
   onOpenChange,
   onSaved,
 }: {
-  barber: Pick<Barber, 'shift' | 'hours' | 'workDays' | 'blockRules'>;
+  barber: ScheduleSource & Pick<Barber, 'blockRules'>;
   onOpenChange: (open: boolean) => void;
   onSaved: (result: BlockRuleSaved) => void;
 }) {
   const rules = barber.blockRules ?? [];
-  const workDays = barber.workDays.filter((d) => d >= 1 && d <= 6);
+  const workDays = workingWeekdays(barber);
   const [extra, setExtra] = useState<string[]>([]);
   const reasons = [
     ...rules.map((r) => r.reason),
@@ -62,6 +62,14 @@ export function BlockRulesSheet({
   const changed =
     key(draft.weekdays) !== key(saved?.weekdays ?? workDays) ||
     key(draft.times) !== key(saved?.times ?? []);
+  // Horas de los días elegidos, o de todos sus días si no eligió ninguno (horario-por-dia D2).
+  const offered = [
+    ...new Set(
+      (draft.weekdays.length > 0 ? draft.weekdays : workDays).flatMap((d) =>
+        blockStarts(barber, d),
+      ),
+    ),
+  ].sort();
   const others = rules.filter((r) => !same(r.reason, draft.reason));
   const usedBy = (time: string) =>
     others.find(
@@ -91,11 +99,12 @@ export function BlockRulesSheet({
   const save = () => {
     setSending(true);
     setError(null);
-    const removed = draft.times.length === 0 || draft.weekdays.length === 0;
+    const times = draft.times.filter((t) => offered.includes(t));
+    const removed = times.length === 0 || draft.weekdays.length === 0;
     saveBlockRule({
       reason: draft.reason,
       weekdays: [...draft.weekdays].sort(),
-      times: [...draft.times].sort(),
+      times: [...times].sort(),
     }).then(
       ({ conflicts }) => {
         setSending(false);
@@ -214,7 +223,7 @@ export function BlockRulesSheet({
         </fieldset>
 
         <ul aria-label="Horas a bloquear" className="grid grid-cols-3 gap-2.5">
-          {blockStarts(barber).map((time) => {
+          {offered.map((time) => {
             const owner = usedBy(time);
             const checked = draft.times.includes(time);
             return (

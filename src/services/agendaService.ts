@@ -8,7 +8,14 @@ import { db } from '@/config/firestore';
 import { functions } from '@/config/functions';
 import type { Appointment, Barber, HaircutProfile } from '@/types';
 import { appointmentStart } from './appointmentService';
-import { ALLOW_PAST_BOOKINGS, blockStarts, bookingDays, dateAt } from './availabilityService';
+import {
+  ALLOW_PAST_BOOKINGS,
+  blockStartsOn,
+  bookingDays,
+  dateAt,
+  hoursOnDate,
+  type ScheduleSource,
+} from './availabilityService';
 import { toAppointment } from './bookingService';
 
 /** Citas del barbero en los días dados (igualdad + `in`: índices simples). */
@@ -76,7 +83,7 @@ const byStart = (a: Appointment, b: Appointment) =>
 
 /** Arma la jornada de un día: bloques del turno con su cita, listas por estado y contadores. */
 export function agendaDay(
-  barber: Pick<Barber, 'shift' | 'hours' | 'workDays' | 'blockedDates' | 'blockRules'>,
+  barber: ScheduleSource & Pick<Barber, 'blockedDates' | 'blockRules'>,
   date: string,
   appointments: Appointment[],
   now: Date,
@@ -84,7 +91,9 @@ export function agendaDay(
   blockedTimes: ReadonlySet<string> = new Set(),
 ): AgendaDay {
   const day = appointments.filter((a) => a.date === date);
-  const pending = day.filter((a) => a.status === 'confirmed').sort(byStart);
+  const pending = day
+    .filter((a) => a.status === 'confirmed' || a.status === 'payment_review')
+    .sort(byStart);
   const finished = day.filter((a) => a.status === 'completed').sort(byStart);
   const cancelled = day
     .filter((a) => a.status === 'cancelled' || a.status === 'no_show')
@@ -92,9 +101,7 @@ export function agendaDay(
 
   const weekday = dateAt(date).getDay();
   const workable =
-    weekday !== 0 &&
-    barber.workDays.includes(weekday) &&
-    !(barber.blockedDates ?? []).includes(date);
+    hoursOnDate(barber, date) !== null && !(barber.blockedDates ?? []).includes(date);
 
   // Una cita activa por bloque; las canceladas no ocupan el bloque.
   // Una finalizada que liberó su bloque ya no lo ocupa: se muestra aparte y el bloque queda libre.
@@ -102,11 +109,12 @@ export function agendaDay(
   const active = day.filter(
     (a) =>
       a.status === 'confirmed' ||
+      a.status === 'payment_review' ||
       (a.status === 'completed' && !a.slotReleased) ||
       isHolding(a, now),
   );
   const times = new Set([
-    ...(workable ? blockStarts(barber) : []),
+    ...(workable ? blockStartsOn(barber, date) : []),
     ...active.map((a) => a.startTime),
     ...cancelled.map((a) => a.startTime),
     ...released.map((a) => a.startTime),
@@ -269,5 +277,14 @@ export async function cancelByBarber(input: {
     return (await call(input)).data;
   } catch (error) {
     throw toMessage(error, 'No pudimos cancelar la cita. Intenta de nuevo.');
+  }
+}
+
+/** El barbero confirma o rechaza un pago "Por verificar" (pago-qr-estatico-bnb D4). */
+export async function reviewPayment(appointmentId: string, approve: boolean): Promise<void> {
+  try {
+    await httpsCallable(functions, 'reviewPayment')({ appointmentId, approve });
+  } catch (error) {
+    throw toMessage(error, 'No pudimos registrar la verificación. Intenta de nuevo.');
   }
 }

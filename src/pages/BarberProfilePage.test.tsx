@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   blockHour: vi.fn(() => Promise.resolve()),
   unblockHour: vi.fn(() => Promise.resolve()),
   setDayInactive: vi.fn(() => Promise.resolve()),
+  setExtraDay: vi.fn(() => Promise.resolve()),
   saveOffering: vi.fn(() => Promise.resolve()),
   saveBlockRule: vi.fn(),
 }));
@@ -38,6 +39,7 @@ vi.mock('@/services/barberProfileService', async (importOriginal) => ({
   blockHour: api.blockHour,
   unblockHour: api.unblockHour,
   setDayInactive: api.setDayInactive,
+  setExtraDay: api.setExtraDay,
   saveOffering: api.saveOffering,
 }));
 
@@ -199,6 +201,91 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     );
   });
 
+  it('horario por día: el domingo se habilita y las horas son las de los días elegidos', async () => {
+    const weekly: Barber = {
+      ...barber,
+      blockRules: [],
+      schedule: {
+        '0': { start: 14, end: 19 },
+        '1': { start: 10, end: 14 },
+        '2': { start: 10, end: 20 },
+      },
+    };
+    api.listBarbers.mockResolvedValue([weekly]);
+    api.watchBarber.mockImplementation((_id: string, onChange: (b: Barber) => void) => {
+      queueMicrotask(() => onChange(weekly));
+      return () => undefined;
+    });
+    api.saveBlockRule.mockResolvedValue({ conflicts: 0 });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Bloquear hora' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Bloquear hora' });
+    expect(within(sheet).getByRole('button', { name: 'Domingo' })).toBeEnabled();
+    expect(within(sheet).getByRole('button', { name: 'Miércoles' })).toBeDisabled();
+    const hours = within(sheet).getByRole('list', { name: 'Horas a bloquear' });
+    // Lunes, martes y domingo elegidos: de 10:00 a 19:00.
+    expect(within(hours).getAllByRole('button')).toHaveLength(10);
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Martes' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Domingo' }));
+    // Solo lunes: de 10:00 a 13:00.
+    expect(
+      within(hours)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([
+      expect.stringContaining('10:00'),
+      expect.stringContaining('11:00'),
+      expect.stringContaining('12:00'),
+      expect.stringContaining('13:00'),
+    ]);
+    await userEvent.click(within(sheet).getByRole('button', { name: '13:00' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: /Guardar cambios/ }));
+    expect(api.saveBlockRule).toHaveBeenCalledWith({
+      reason: 'Almuerzo',
+      weekdays: [1],
+      times: ['13:00'],
+    });
+  });
+
+  it('día de descanso: desactivado por defecto y se habilita para una eventualidad', async () => {
+    // Descansa los miércoles (25).
+    const weekly: Barber = {
+      ...barber,
+      schedule: { '2': { start: 14, end: 21 }, '3': null, '4': { start: 14, end: 21 } },
+    };
+    let emitBarber: (b: Barber) => void = () => undefined;
+    api.watchBarber.mockImplementation((_id: string, onChange: (b: Barber) => void) => {
+      emitBarber = onChange;
+      queueMicrotask(() => onChange(weekly));
+      return () => undefined;
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Miércoles 25/ }));
+    const work = screen.getByRole('switch', { name: 'Trabajar este día' });
+    expect(work).not.toBeChecked();
+    expect(screen.queryByRole('switch', { name: 'Inactivo todo el día' })).toBeNull();
+    expect(screen.getByText('No trabajas este día.')).toBeInTheDocument();
+
+    await userEvent.click(work);
+    const form = screen.getByRole('form', { name: 'Horario del día extra' });
+    await userEvent.selectOptions(within(form).getByLabelText('Desde'), '10');
+    await userEvent.selectOptions(within(form).getByLabelText('Hasta'), '18');
+    await userEvent.click(within(form).getByRole('button', { name: 'Habilitar día' }));
+    expect(api.setExtraDay).toHaveBeenCalledWith('2026-11-25', { start: 10, end: 18 });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Habilitaste este día de 10:00 a 18:00.',
+    );
+
+    act(() => emitBarber({ ...weekly, extraDays: { '2026-11-25': { start: 10, end: 18 } } }));
+    expect(screen.getByText('Atiendes de 10:00 a 18:00 solo este día.')).toBeInTheDocument();
+    const hours = screen.getByRole('list', { name: 'Horas' });
+    expect(within(hours).getAllByRole('button')).toHaveLength(8);
+    expect(screen.getByRole('button', { name: /^Miércoles 25, 8 cupos/ })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Trabajar este día' }));
+    expect(api.setExtraDay).toHaveBeenLastCalledWith('2026-11-25', null);
+  });
+
   it('motivo propio y horas ocupadas por otro motivo', async () => {
     api.saveBlockRule.mockResolvedValue({ conflicts: 0 });
     api.watchBarber.mockImplementation((_id: string, onChange: (b: Barber) => void) => {
@@ -232,6 +319,16 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     expect(api.saveBlockRule).toHaveBeenCalledWith(
       expect.objectContaining({ reason: 'Gimnasio', times: ['19:00'] }),
     );
+  });
+
+  it('con todos los servicios ofrecidos, "Agregar servicio" se deshabilita y lo explica', async () => {
+    api.listServices.mockResolvedValue([
+      service('fade', 'Fade Signature'),
+      service('barba', 'Ritual de Barba'),
+    ]);
+    renderPage();
+    expect(await screen.findByRole('button', { name: /Agregar servicio/ })).toBeDisabled();
+    expect(screen.getByText(/Ya ofreces todos los servicios del catálogo/)).toBeInTheDocument();
   });
 
   it('día con cita: avisa antes de marcarlo inactivo', async () => {

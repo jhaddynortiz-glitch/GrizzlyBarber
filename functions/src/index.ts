@@ -10,9 +10,15 @@ import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { cancelAppointment as cancelInDb } from './booking/cancel.js';
+import {
+  parsePaymentReport,
+  reportPayment as reportPaymentInDb,
+  reviewPayment as reviewPaymentInDb,
+} from './booking/paymentReview.js';
 import { cancelByBarber as cancelByBarberInDb, parseBarberCancel } from './booking/barberCancel.js';
 import { parseOffering, setOffering as setOfferingInDb } from './catalog/offering.js';
 import { parseBlockRule, setBlockRule as setBlockRuleInDb } from './barber/blockRules.js';
+import { parseExtraDay, setExtraDay as setExtraDayInDb } from './barber/extraDays.js';
 import {
   completeAppointment as completeInDb,
   markNoShow as markNoShowInDb,
@@ -95,7 +101,7 @@ function requireMock(): MockPaymentProvider {
   return current;
 }
 
-/** Crea la cita, retiene el bloque 5 min y genera el cobro del 20%. */
+/** Crea la cita, retiene el bloque 15 min y genera el cobro del adelanto (Bs 10 por defecto). */
 export const createBooking = onCall(async (request) => {
   const uid = requireClient(request);
   const booking = parseRequest(request.data);
@@ -277,11 +283,25 @@ export const setBlockRule = onCall(async (request) => {
   if (!input) {
     throw new HttpsError(
       'invalid-argument',
-      'Revisa los datos: motivo de 3 a 30 caracteres, días de lunes a sábado y horas en punto.',
+      'Revisa los datos: motivo de 3 a 30 caracteres, días de la semana y horas en punto.',
     );
   }
   try {
     return await setBlockRuleInDb(db, barberId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero habilita (o desactiva) un día de descanso para una eventualidad (dia-extra-barbero D2). */
+export const setExtraDay = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  const input = parseExtraDay(request.data);
+  if (!input) {
+    throw new HttpsError('invalid-argument', 'Revisa el horario: horas en punto entre 6 y 23.');
+  }
+  try {
+    return await setExtraDayInDb(db, barberId, input);
   } catch (error) {
     throw toHttps(error);
   }
@@ -295,6 +315,35 @@ export const cancelByBarber = onCall(async (request) => {
     throw new HttpsError('invalid-argument', 'Elige un motivo de la lista para cancelar.');
   try {
     return await cancelByBarberInDb(db, barberId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El cliente informa que pagó con el QR: la cita pasa a "Por verificar" (pago-qr-estatico-bnb). */
+export const reportPayment = onCall(async (request) => {
+  const uid = requireClient(request);
+  const input = parsePaymentReport(request.data, uid);
+  if (!input) throw new HttpsError('invalid-argument', 'Revisa los datos del pago.');
+  try {
+    await reportPaymentInDb(db, uid, input);
+    return { ok: true };
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero confirma o rechaza un pago "Por verificar" (pago-qr-estatico-bnb). */
+export const reviewPayment = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  try {
+    const appointmentId = appointmentIdOf(request.data);
+    const approve = (request.data as { approve?: unknown } | null)?.approve;
+    if (typeof approve !== 'boolean') {
+      throw new HttpsError('invalid-argument', 'Indica si confirmas o rechazas el pago.');
+    }
+    await reviewPaymentInDb(db, barberId, appointmentId, approve);
+    return { ok: true };
   } catch (error) {
     throw toHttps(error);
   }

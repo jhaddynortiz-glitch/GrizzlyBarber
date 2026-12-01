@@ -4,8 +4,10 @@
  */
 import { addDays, laPazDateKey, laPazInstant, weekdayOf } from './time.js';
 
-export const DEPOSIT_RATE = 0.2;
-export const HOLD_MINUTES = 5;
+/** Adelanto fijo por defecto (pago-qr-estatico-bnb); se configura en `business_config/shop`. */
+export const DEFAULT_DEPOSIT = 10;
+/** Minutos para pagar con el QR y tocar "Ya pagué". */
+export const HOLD_MINUTES = 15;
 export const BOOKING_DAYS = 5;
 
 /**
@@ -24,18 +26,62 @@ export interface WorkHours {
   end: number;
 }
 
-/** Horas de inicio de los bloques: del horario del barbero o, si no tiene, de su turno. */
-export function blockStarts(source: Shift | { shift?: Shift; hours?: WorkHours | null }): string[] {
-  const [from, to] =
-    typeof source === 'string'
-      ? SHIFT_HOURS[source]
-      : source.hours
-        ? [source.hours.start, source.hours.end]
-        : SHIFT_HOURS[source.shift ?? 'morning'];
-  return Array.from(
+/** Horario semanal: claves "0" (domingo) … "6" (sábado); ausente o `null` = descanso (horario-por-dia D1). */
+export type WeeklySchedule = Partial<Record<string, WorkHours | null>>;
+
+export interface ScheduleSource {
+  shift?: Shift;
+  hours?: WorkHours | null;
+  workDays?: number[];
+  schedule?: WeeklySchedule | null;
+  /** Días de descanso habilitados para una eventualidad: "YYYY-MM-DD" → horario (dia-extra-barbero D1). */
+  extraDays?: Record<string, WorkHours> | null;
+}
+
+/**
+ * Horario de un día de la semana (0 = domingo), o `null` si descansa (horario-por-dia D1).
+ * Sin `schedule` (datos anteriores): `hours` o el turno en sus `workDays`, con el domingo cerrado.
+ */
+export function hoursOn(barber: ScheduleSource, weekday: number): WorkHours | null {
+  if (barber.schedule) return barber.schedule[String(weekday)] ?? null;
+  if (weekday === 0 || !(barber.workDays ?? []).includes(weekday)) return null;
+  if (barber.hours) return barber.hours;
+  const [start, end] = SHIFT_HOURS[barber.shift ?? 'morning'];
+  return { start, end };
+}
+
+/** Horario de una fecha "YYYY-MM-DD": el día extra si lo habilitó, si no el de su día de la semana. */
+export function hoursOnDate(barber: ScheduleSource, date: string): WorkHours | null {
+  return barber.extraDays?.[date] ?? hoursOn(barber, weekdayOf(date));
+}
+
+/** Horas de inicio de los bloques de una fecha (vacío si descansa). */
+export function blockStartsOn(barber: ScheduleSource, date: string): string[] {
+  const hours = hoursOnDate(barber, date);
+  return hours ? startsOf(hours.start, hours.end) : [];
+}
+
+/** Días de la semana con horario. */
+export function workingWeekdays(barber: ScheduleSource): number[] {
+  return [0, 1, 2, 3, 4, 5, 6].filter((d) => hoursOn(barber, d) !== null);
+}
+
+const startsOf = (from: number, to: number) =>
+  Array.from(
     { length: Math.max(0, to - from) },
     (_, i) => `${String(from + i).padStart(2, '0')}:00`,
   );
+
+/**
+ * Horas de inicio de los bloques de 1 h: de un turno, o del barbero ese día de la semana
+ * (vacío si descansa).
+ */
+export function blockStarts(source: Shift): string[];
+export function blockStarts(source: ScheduleSource, weekday: number): string[];
+export function blockStarts(source: Shift | ScheduleSource, weekday?: number): string[] {
+  if (typeof source === 'string') return startsOf(...SHIFT_HOURS[source]);
+  const hours = hoursOn(source, weekday ?? 1);
+  return hours ? startsOf(hours.start, hours.end) : [];
 }
 
 export interface ServiceData {
@@ -54,7 +100,9 @@ export interface BarberData {
   active: boolean;
   shift?: Shift;
   hours?: WorkHours | null;
-  workDays: number[];
+  workDays?: number[];
+  schedule?: WeeklySchedule | null;
+  extraDays?: Record<string, WorkHours> | null;
   blockedDates?: string[];
   /** Bloqueos recurrentes (bloquear-horas-recurrentes D1). */
   blockRules?: { reason: string; weekdays: number[]; times: string[] }[];
@@ -108,14 +156,13 @@ export function validateBooking(
   }
   const weekday = weekdayOf(request.date);
   if (
-    weekday === 0 ||
-    !barber.workDays.includes(weekday) ||
+    hoursOnDate(barber, request.date) === null ||
     (barber.blockedDates ?? []).includes(request.date)
   ) {
     return 'El barbero no atiende ese día.';
   }
-  if (!blockStarts(barber).includes(request.startTime)) {
-    return 'Ese horario no es del turno del barbero.';
+  if (!blockStartsOn(barber, request.date).includes(request.startTime)) {
+    return 'Ese horario no es del horario del barbero.';
   }
   // El bloque en curso se puede reservar ("Reservar ahora"); los que ya terminaron, no.
   if (
@@ -135,8 +182,9 @@ export function validateBooking(
 }
 
 /** 20% redondeado a 2 decimales. */
-export function depositFor(price: number): number {
-  return Math.round(price * DEPOSIT_RATE * 100) / 100;
+export function depositFor(price: number, deposit: unknown = DEFAULT_DEPOSIT): number {
+  const fixed = typeof deposit === 'number' && deposit > 0 ? deposit : DEFAULT_DEPOSIT;
+  return Math.round(Math.min(fixed, price) * 100) / 100;
 }
 
 export function holdDeadline(now: Date): Date {
@@ -175,9 +223,15 @@ export function isSlotTaken(slot: SlotData, now: Date, releasing: ReadonlySet<st
   return slot.heldUntil !== null && slot.heldUntil.getTime() > now.getTime();
 }
 
-export type PaymentStatus = 'pending' | 'paid' | 'late' | 'expired';
+export type PaymentStatus = 'pending' | 'paid' | 'late' | 'expired' | 'review' | 'rejected';
 export type AppointmentStatus =
-  'awaiting_payment' | 'confirmed' | 'completed' | 'cancelled' | 'expired' | 'no_show';
+  | 'awaiting_payment'
+  | 'payment_review'
+  | 'confirmed'
+  | 'completed'
+  | 'cancelled'
+  | 'expired'
+  | 'no_show';
 
 /** Qué hacer al recibir un pago confirmado por el proveedor (idempotente). */
 export function confirmationOutcome(

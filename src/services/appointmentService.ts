@@ -58,7 +58,7 @@ export async function nextAppointment(uid: string, now = new Date()): Promise<Ap
  */
 export function upcomingFrom(list: Appointment[]): Appointment[] {
   return list
-    .filter((a) => a.status === 'confirmed')
+    .filter((a) => a.status === 'confirmed' || a.status === 'payment_review')
     .sort((a, b) => appointmentStart(a).getTime() - appointmentStart(b).getTime());
 }
 
@@ -90,7 +90,7 @@ export function watchClientConfirmed(
     query(
       collection(db, 'appointments'),
       where('clientId', '==', uid),
-      where('status', '==', 'confirmed'),
+      where('status', 'in', ['confirmed', 'payment_review']),
     ),
     (snapshot) => onChange(snapshot.docs.map((d) => toAppointment(d.id, d.data()))),
     onError,

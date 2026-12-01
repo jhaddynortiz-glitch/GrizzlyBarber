@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBooking } from '@/store/booking';
+import { useSession } from '@/store/session';
 import type { Appointment } from '@/types';
 
 const api = vi.hoisted(() => ({
@@ -10,6 +11,12 @@ const api = vi.hoisted(() => ({
   watchAppointment: vi.fn(),
   simulatePayment: vi.fn(() => Promise.resolve()),
   simulateExpiry: vi.fn(() => Promise.resolve()),
+  reportPayment: vi.fn(() => Promise.resolve()),
+  getShop: vi.fn(),
+}));
+vi.mock('@/services/shopService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/shopService')>()),
+  getShop: api.getShop,
 }));
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/config/functions', () => ({ functions: {} }));
@@ -74,6 +81,26 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.clearAllMocks();
+  api.getShop.mockResolvedValue({
+    name: 'Grizzly',
+    address: 'x',
+    city: 'La Paz',
+    barberSharePercent: 70,
+    depositAmount: 10,
+    paymentAccount: {
+      bank: 'BNB (Banco Nacional de Bolivia)',
+      holder: 'Pardo Fernandez Luis Gabriel',
+      accountNumber: '1504370069',
+      concept: 'RESERVA GRIZZLY BARBER',
+      validUntil: '2027-11-29',
+      qrImageUrl: '/images/payments/qr-bnb.png',
+    },
+  });
+  useSession.setState({
+    status: 'signed-in',
+    user: { uid: 'u1', displayName: 'Juan', email: null },
+    role: 'client',
+  });
   sessionStorage.clear();
   useBooking.getState().reset();
   useBooking.setState({
@@ -173,6 +200,44 @@ describe('Paso 4 · Pago del adelanto', () => {
     expect(api.simulatePayment).toHaveBeenCalledWith('cita-1');
     await userEvent.click(screen.getByRole('button', { name: 'Simular vencimiento' }));
     expect(api.simulateExpiry).toHaveBeenCalledWith('cita-1');
+  });
+
+  it('QR estático: muestra el QR del banco, los datos y "Ya pagué" informa el pago', async () => {
+    api.createBooking.mockResolvedValue({ appointmentId: 'cita-1' });
+    const router = renderStep();
+    await act(async () => {});
+    act(() =>
+      emit(
+        appointment({
+          payment: {
+            orderId: 'qr_cita-1',
+            qrPayload: '',
+            amount: 10,
+            deadline: new Date(NOW.getTime() + 15 * 60_000),
+          },
+          paymentDeadline: new Date(NOW.getTime() + 15 * 60_000),
+        }),
+      ),
+    );
+    expect(await screen.findByAltText('Código QR para pagar el adelanto')).toHaveAttribute(
+      'src',
+      '/images/payments/qr-bnb.png',
+    );
+    const data = screen.getByLabelText('Datos para el pago');
+    expect(data).toHaveTextContent('1504370069');
+    expect(data).toHaveTextContent('RESERVA GRIZZLY BARBER');
+    expect(screen.queryByRole('region', { name: 'Pago simulado' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Ya pagué/ }));
+    await userEvent.type(screen.getByLabelText(/N.º de operación/), 'OP-123');
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar y esperar verificación' }));
+    expect(api.reportPayment).toHaveBeenCalledWith({
+      uid: 'u1',
+      appointmentId: 'cita-1',
+      reference: 'OP-123',
+      receipt: null,
+    });
+    act(() => emit(appointment({ status: 'payment_review' })));
+    expect(router.state.location.pathname).toBe('/reservar/confirmado');
   });
 
   it('sin horario elegido vuelve al paso 3', async () => {

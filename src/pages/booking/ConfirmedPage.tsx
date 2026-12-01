@@ -1,4 +1,5 @@
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Hourglass } from 'lucide-react';
+import { BookingSummary } from '@/components/booking/BookingSummary';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookingPass } from '@/components/booking/BookingPass';
@@ -45,6 +46,38 @@ export default function ConfirmedPage() {
       <div aria-busy="true" className="flex flex-col gap-4">
         <Skeleton className="h-[120px]" />
         <Skeleton className="h-[420px]" />
+      </div>
+    );
+  }
+
+  // "Ya pagué": espera la verificación del barbero; pasa al pase solo cuando confirma.
+  if (appointment?.status === 'payment_review') {
+    return (
+      <div className="flex flex-col gap-5">
+        <section
+          role="status"
+          className="flex flex-col items-center gap-3 rounded-2xl bg-surface-low px-5 py-8 text-center"
+        >
+          <Hourglass aria-hidden className="h-8 w-8 text-primary" />
+          <h1 className="font-display text-xl font-semibold text-on-surface">
+            Pago en verificación
+          </h1>
+          <p className="text-sm text-on-surface-variant">
+            {appointment.barberName} revisará tu depósito y tu cita quedará confirmada. Tu horario
+            ya está apartado; esta pantalla se actualiza sola.
+          </p>
+        </section>
+        <BookingSummary
+          serviceName={appointment.serviceName}
+          barberName={appointment.barberName}
+          date={appointment.date}
+          startTime={appointment.startTime}
+          price={appointment.price}
+          deposit={appointment.depositAmount}
+        />
+        <Link to="/citas" className={buttonVariants({ variant: 'secondary', fullWidth: true })}>
+          Ir a Mis Citas
+        </Link>
       </div>
     );
   }

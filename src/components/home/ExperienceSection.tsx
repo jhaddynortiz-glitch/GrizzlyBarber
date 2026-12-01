@@ -1,21 +1,31 @@
-import { Martini, QrCode, ShieldCheck } from 'lucide-react';
+import { Music, QrCode, ShieldCheck, UserCheck, Wifi } from 'lucide-react';
 import { SectionHeading } from './SectionHeading';
 
+/** Los 5 pilares del documento de especificaciones (experiencia-5-pilares). */
 const ITEMS = [
   {
-    icon: Martini,
-    title: 'Cerveza Artesanal o Café de Cortesía',
-    text: 'Degusta nuestra selección exclusiva de cervezas de barril locales o café espresso italiano al sentarte en el Lounge.',
+    icon: UserCheck,
+    title: 'Atención personalizada',
+    text: 'Cada sesión comienza con una asesoría para conocer tu estilo y ofrecerte un resultado que se adapte a ti.',
   },
   {
     icon: ShieldCheck,
-    title: 'Herramientas Esterilizadas UV Grado Clínico',
-    text: 'Cada navaja, cabezal y peine pasa por protocolo hospitalario y autoclave sellado individual antes de tocar tu piel.',
+    title: 'Higiene y cuidado personal',
+    text: 'Herramientas debidamente desinfectadas y protocolos de higiene en cada servicio, porque tu seguridad y bienestar son parte fundamental de nuestra experiencia.',
+  },
+  {
+    icon: Music,
+    title: 'Música y ambientación',
+    text: 'Una atmósfera cuidadosamente diseñada, con música seleccionada, iluminación acorde y una esencia propia que invita a desconectarte de tu rutina.',
+  },
+  {
+    icon: Wifi,
+    title: 'Wi-Fi y comodidad',
+    text: 'Conéctate, carga tu celular y disfruta de un espacio pensado para tu comodidad, desde tu llegada hasta el final de tu sesión.',
   },
   {
     icon: QrCode,
     title: 'Reserva Inmediata con Pase QR',
-    // Sin Apple/Google Wallet: fuera de alcance (proposal).
     text: 'Confirmación sin registros extensos. Reserva en pocos pasos y llega exactamente a tu turno.',
   },
 ] as const;

@@ -34,6 +34,7 @@ export function depositLabel(
     };
   }
   if (a.depositStatus === 'waived') return { text: 'Sin adelanto', tone: 'none' };
+  if (a.depositStatus === 'rejected') return { text: 'Pago no verificado', tone: 'lost' };
   return { text: `Adelanto perdido · ${amount}`, tone: 'lost' };
 }
 

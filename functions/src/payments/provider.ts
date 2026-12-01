@@ -14,7 +14,7 @@ export interface CreateOrderInput {
 }
 
 export interface PaymentProvider {
-  readonly name: 'mock' | 'libelula';
+  readonly name: 'mock' | 'libelula' | 'static_qr';
   createOrder(input: CreateOrderInput): Promise<{ orderId: string; qrPayload: string }>;
   getStatus(orderId: string): Promise<ProviderOrderStatus>;
   refund(orderId: string): Promise<void>;
@@ -61,12 +61,39 @@ export class MockPaymentProvider implements PaymentProvider {
   }
 }
 
+/**
+ * QR estático del banco (pago-qr-estatico-bnb D2): no hay orden ni aviso del banco. La imagen
+ * del QR vive en el frontend y el barbero verifica el pago (`reviewPayment`).
+ */
+export class StaticQrProvider implements PaymentProvider {
+  readonly name = 'static_qr' as const;
+
+  createOrder({ appointmentId }: CreateOrderInput) {
+    return Promise.resolve({ orderId: `qr_${appointmentId}`, qrPayload: '' });
+  }
+
+  getStatus(): Promise<ProviderOrderStatus> {
+    return Promise.resolve('pending');
+  }
+
+  refund(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  parseNotification(): string | null {
+    return null;
+  }
+}
+
 export function providerFor(name: string | undefined, db: Firestore): PaymentProvider {
+  if (name === 'static_qr') return new StaticQrProvider();
   if (name === 'mock') return new MockPaymentProvider(db);
   if (name === 'libelula') {
     throw new Error(
       'El proveedor Libélula aún no está implementado ([pagos] integracion-libelula).',
     );
   }
-  throw new Error('Falta PAYMENT_PROVIDER en functions/.env.<proyecto> (mock | libelula).');
+  throw new Error(
+    'Falta PAYMENT_PROVIDER en functions/.env.<proyecto> (static_qr | mock | libelula).',
+  );
 }

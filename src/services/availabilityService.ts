@@ -4,7 +4,18 @@
  */
 import { collection, onSnapshot, query, Timestamp, where } from 'firebase/firestore';
 import { db } from '@/config/firestore';
-import type { Barber, Shift, Slot, SlotStatus, WorkHours } from '@/types';
+import type { Barber, Slot, SlotStatus } from '@/types';
+import { blockStartsOn, hoursOnDate, type ScheduleSource } from './schedule';
+
+export {
+  blockStarts,
+  blockStartsOn,
+  hoursOn,
+  hoursOnDate,
+  workHours,
+  workingWeekdays,
+  type ScheduleSource,
+} from './schedule';
 import { localDateKey } from './appointmentService';
 
 /**
@@ -16,32 +27,11 @@ export const ALLOW_PAST_BOOKINGS = import.meta.env.VITE_ALLOW_PAST_BOOKINGS === 
 /** Días reservables: hoy y los 4 siguientes (§6.3 A4). */
 export const BOOKING_DAYS = 5;
 
-const SHIFT_HOURS: Record<Shift, [number, number]> = {
-  morning: [9, 14],
-  afternoon: [14, 21],
-};
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
 /** Fechas "YYYY-MM-DD" de hoy y los 4 días siguientes, en hora local. */
 export function bookingDays(now: Date): string[] {
   return Array.from({ length: BOOKING_DAYS }, (_, i) =>
     localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)),
   );
-}
-
-/** Horario del barbero, o el de su turno si no tiene uno propio (horario-por-barbero D1). */
-export function workHours(barber: { shift?: Shift; hours?: WorkHours | null }): WorkHours {
-  if (barber.hours) return barber.hours;
-  const [start, end] = SHIFT_HOURS[barber.shift ?? 'morning'];
-  return { start, end };
-}
-
-/** Horas de inicio de los bloques de 1 h: del horario del barbero o de un turno (mañana 09–13, tarde 14–20). */
-export function blockStarts(source: Shift | { shift?: Shift; hours?: WorkHours | null }): string[] {
-  const { start, end } =
-    typeof source === 'string' ? workHours({ shift: source }) : workHours(source);
-  return Array.from({ length: Math.max(0, end - start) }, (_, i) => `${pad(start + i)}:00`);
 }
 
 /** Fecha local de un "YYYY-MM-DD" a una hora "HH:mm". */
@@ -72,16 +62,14 @@ export interface DayAvailability {
 
 /** Bloques de un día para un barbero. `takenTimes`: horas de inicio ocupadas ese día. */
 export function dayAvailability(
-  barber: Pick<Barber, 'shift' | 'hours' | 'workDays' | 'blockedDates' | 'blockRules'>,
+  barber: ScheduleSource & Pick<Barber, 'blockedDates' | 'blockRules'>,
   date: string,
   takenTimes: ReadonlySet<string>,
   now: Date,
 ): DayAvailability {
   const weekday = dateAt(date).getDay(); // 0 = domingo
   const workable =
-    weekday !== 0 &&
-    barber.workDays.includes(weekday) &&
-    !(barber.blockedDates ?? []).includes(date);
+    hoursOnDate(barber, date) !== null && !(barber.blockedDates ?? []).includes(date);
   if (!workable) return { date, workable, blocks: [], freeCount: 0, current: null };
 
   // Bloqueo recurrente del barbero = ocupado (bloquear-horas-recurrentes D3).
@@ -92,7 +80,7 @@ export function dayAvailability(
     )
       ? 'taken'
       : 'free';
-  const starts = blockStarts(barber);
+  const starts = blockStartsOn(barber, date);
   // Las horas que ya empezaron se muestran deshabilitadas; el bloque en curso se toma con "Reservar ahora".
   const blocks = starts.map((startTime) => ({
     startTime,
@@ -115,7 +103,7 @@ export function dayAvailability(
 
 /** Disponibilidad de los 5 días a partir de los slots leídos. */
 export function weekAvailability(
-  barber: Pick<Barber, 'shift' | 'hours' | 'workDays' | 'blockedDates' | 'blockRules'>,
+  barber: ScheduleSource & Pick<Barber, 'blockedDates' | 'blockRules'>,
   slots: Pick<Slot, 'date' | 'startTime' | 'status' | 'heldUntil'>[],
   now: Date,
 ): DayAvailability[] {

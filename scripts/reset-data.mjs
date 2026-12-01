@@ -1,6 +1,7 @@
 /**
  * Borra los datos de prueba (limpiar-datos-anteriores):
- *   - todas las citas (`appointments`) y los horarios ocupados o bloqueados (`slots`);
+ *   - todas las citas (`appointments`), sus reseñas (`reviews`) y los horarios ocupados o
+ *     bloqueados (`slots`);
  *   - los barberos que ya no están en scripts/seed-data.json, quitando el rol de barbero
  *     a la cuenta que tenían vinculada.
  * Conserva cuentas de usuario, perfiles, pagos y recompensas.
@@ -9,17 +10,23 @@
  *   npm run reset-data -- --confirm # borra (no se puede deshacer)
  */
 import fs from 'node:fs';
+import { isProd } from './lib/env.mjs';
 import { barberClaims } from './lib/set-barber-args.mjs';
 import { barbersToDelete, chunks, parseResetArgs } from './lib/reset-plan.mjs';
 
 const { confirm } = parseResetArgs(process.argv.slice(2));
+if (isProd()) {
+  console.error('❌ reset-data solo funciona en dev: nunca borra datos de producción.');
+  process.exit(1);
+}
 const data = JSON.parse(fs.readFileSync(new URL('./seed-data.json', import.meta.url), 'utf8'));
 
 const { initAdmin } = await import('./admin.mjs');
 const { auth, db, projectId } = initAdmin();
 
-const [appointments, slots, barbers] = await Promise.all([
+const [appointments, reviews, slots, barbers] = await Promise.all([
   db.collection('appointments').get(),
+  db.collection('reviews').get(),
   db.collection('slots').get(),
   db.collection('barbers').get(),
 ]);
@@ -30,6 +37,7 @@ const oldBarbers = barbersToDelete(
 
 console.log(`Proyecto: ${projectId}`);
 console.log(`  citas (appointments): ${appointments.size}`);
+console.log(`  reseñas (reviews):    ${reviews.size}`);
 console.log(`  horarios (slots):     ${slots.size}`);
 console.log(
   `  barberos a borrar:    ${oldBarbers.length ? oldBarbers.map((b) => b.id).join(', ') : 'ninguno'}`,
@@ -43,6 +51,7 @@ if (!confirm) {
 
 const refs = [
   ...appointments.docs.map((d) => d.ref),
+  ...reviews.docs.map((d) => d.ref),
   ...slots.docs.map((d) => d.ref),
   ...oldBarbers.map((d) => d.ref),
 ];
@@ -67,6 +76,6 @@ for (const barber of oldBarbers) {
 }
 
 console.log(
-  `\n✅ Borrado: ${appointments.size} citas, ${slots.size} horarios y ${oldBarbers.length} barberos.`,
+  `\n✅ Borrado: ${appointments.size} citas, ${reviews.size} reseñas, ${slots.size} horarios y ${oldBarbers.length} barberos.`,
 );
 console.log('ℹ️  Quien perdió el rol de barbero debe cerrar sesión y volver a entrar.');

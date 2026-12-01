@@ -100,6 +100,21 @@ describe('Pase de turno', () => {
     expect(await screen.findByText('No encontramos un turno confirmado')).toBeInTheDocument();
   });
 
+  it('pago en verificación: aviso, resumen y Mis Citas', async () => {
+    api.watchAppointment.mockImplementation(
+      (_id: string, onChange: (a: Appointment | null) => void) => {
+        queueMicrotask(() => onChange(confirmed({ status: 'payment_review', code: undefined })));
+        return () => undefined;
+      },
+    );
+    renderAt();
+    expect(
+      await screen.findByRole('heading', { name: 'Pago en verificación' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Mateo Silva revisará tu depósito/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a Mis Citas' })).toHaveAttribute('href', '/citas');
+  });
+
   it('sin id de cita: aviso', () => {
     renderAt('/reservar/confirmado');
     expect(screen.getByText('No encontramos un turno confirmado')).toBeInTheDocument();

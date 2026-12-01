@@ -28,5 +28,8 @@
       ],
       "predeploy": ["npm --prefix functions run check"]
     }
-  ]
+  ],
+  "storage": {
+    "rules": "storage.rules"
+  }
 }

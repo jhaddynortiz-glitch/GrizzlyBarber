@@ -116,9 +116,27 @@ firebase deploy --only hosting
 firebase deploy --only firestore:rules
 ```
 
-## 🚀 Deploys rápidos
+## 🌎 Entornos: dev y producción
 
-- `npm run deploy:hosting`: compila con Vite y publica el frontend. No revisa tipos ni corre tests.
-- `npm run deploy:hosting:full`: corre `npm run check` (lint, formato, tipos, tests y build) y publica. Úsalo antes de cerrar una tarjeta.
-- `npm run deploy:backend`: reglas, índices y **todas** las Functions (lento: Cloud Build por cada Function).
-- `npm run deploy:functions -- functions:createBooking,functions:cancelByBarber`: publica solo las Functions indicadas.
+|                     | Dev (pruebas)                                                  | Producción                                                           |
+| ------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Proyecto Firebase   | `prueba-435d6` (alias `dev`)                                   | `grizzly-barber-prod` (alias `prod`)                                 |
+| Config del frontend | `.env`                                                         | `.env` + `.env.prod` (`vite build --mode prod`)                      |
+| Config de Functions | `functions/.env.prueba-435d6` (pago simulado, modo de pruebas) | `functions/.env.grizzly-barber-prod` (Libélula, sin modo de pruebas) |
+| Cuenta de servicio  | `.secrets/service-account.json`                                | `.secrets/service-account.prod.json`                                 |
+
+**Dev** (todos los comandos de siempre van a dev):
+
+- `npm run deploy:hosting`: compila y publica el frontend. No revisa tipos ni corre tests.
+- `npm run deploy:hosting:full`: corre `npm run check` y publica.
+- `npm run deploy:backend`: reglas, índices y todas las Functions.
+- `npm run deploy:functions -- functions:createBooking,functions:cancelByBarber`: solo esas Functions.
+- `npm run seed`, `npm run set-barber -- <correo> <barbero>`, `npm run reset-data`.
+
+**Producción** (piden escribir `grizzly-barber-prod` para confirmar):
+
+- `npm run deploy:prod`: check completo + frontend, reglas, índices y Functions.
+- `npm run deploy:prod:hosting`: solo el frontend.
+- `npm run seed:prod`: carga el catálogo en producción.
+- `npm run set-barber:prod -- <correo> <barbero>`: vincula un barbero en producción.
+- `reset-data` **no funciona en producción**.

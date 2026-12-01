@@ -1,6 +1,7 @@
 import { AlertTriangle, Check, Lock, Scissors, Star, Unlock, User } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { BlockRulesSheet, type BlockRuleSaved } from '@/components/barber-profile/BlockRulesSheet';
+import { ExtraDayPanel } from '@/components/barber-profile/ExtraDayPanel';
 import { OfferingSheet } from '@/components/barber-profile/OfferingSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { SignOutButton } from '@/components/layout/SignOutButton';
@@ -16,6 +17,7 @@ import {
   profileDay,
   saveOffering,
   setDayInactive,
+  setExtraDay,
   unblockHour,
   watchBarber,
   type ProfileHour,
@@ -25,6 +27,7 @@ import type { Appointment, Barber, ServiceItem, Slot } from '@/types';
 
 const weekday = new Intl.DateTimeFormat('es-BO', { weekday: 'long' });
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const pad = (n: number) => String(n).padStart(2, '0');
 
 function SectionTitle({ id, children }: { id: string; children: string }) {
   return (
@@ -200,15 +203,29 @@ export default function BarberProfilePage() {
 
       <section aria-labelledby="days-title" className="flex flex-col gap-4">
         <SectionTitle id="days-title">Disponibilidad de días</SectionTitle>
-        <Toggle
-          label="Inactivo todo el día"
-          description={
-            day.workable ? 'Los clientes no podrán reservar este día.' : 'No trabajas este día.'
-          }
-          checked={day.inactive}
-          disabled={busy || !day.workable}
-          onCheckedChange={toggleInactive}
-        />
+        {day.restDay ? (
+          <ExtraDayPanel
+            key={day.date}
+            day={day}
+            busy={busy}
+            onSave={(hours) =>
+              run(
+                () => setExtraDay(day.date, hours),
+                hours
+                  ? `Habilitaste este día de ${pad(hours.start)}:00 a ${pad(hours.end)}:00.`
+                  : 'Desactivaste el día extra.',
+              )
+            }
+          />
+        ) : (
+          <Toggle
+            label="Inactivo todo el día"
+            description="Los clientes no podrán reservar este día."
+            checked={day.inactive}
+            disabled={busy}
+            onCheckedChange={toggleInactive}
+          />
+        )}
         {confirmInactive && (
           <div role="alert" className="flex flex-col gap-2 rounded-xl bg-error/10 p-4 text-sm">
             <p className="flex items-center gap-2 font-semibold text-on-surface">
@@ -476,6 +493,11 @@ export default function BarberProfilePage() {
           <Scissors aria-hidden className="h-4 w-4" />
           Agregar servicio
         </Button>
+        {notOffered.length === 0 && (
+          <p className="-mt-2 text-center text-xs text-on-surface-variant">
+            Ya ofreces todos los servicios del catálogo. Toca uno para cambiar su precio o pausarlo.
+          </p>
+        )}
       </section>
 
       <SignOutButton />

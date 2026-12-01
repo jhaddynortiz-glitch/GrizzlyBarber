@@ -27,7 +27,7 @@ describe('parseBlockRule', () => {
   });
   it('rechaza datos inválidos', () => {
     expect(parseBlockRule({ reason: 'Al', weekdays: [1], times: ['14:00'] })).toBeNull();
-    expect(parseBlockRule({ reason: 'Almuerzo', weekdays: [0], times: ['14:00'] })).toBeNull();
+    expect(parseBlockRule({ reason: 'Almuerzo', weekdays: [7], times: ['14:00'] })).toBeNull();
     expect(parseBlockRule({ reason: 'Almuerzo', weekdays: [1], times: ['14:30'] })).toBeNull();
     expect(parseBlockRule(null)).toBeNull();
   });
@@ -61,6 +61,24 @@ describe('applyBlockRule', () => {
       ),
     ).toEqual({ rules: [{ reason: 'Comida', weekdays: [1, 2, 3, 4, 5], times: ['14:00'] }] });
   });
+  it('con horario por día: domingo permitido y horas de alguno de los días elegidos', () => {
+    const weekly = {
+      schedule: {
+        '0': { start: 14, end: 19 },
+        '1': { start: 10, end: 14 },
+        '2': { start: 10, end: 20 },
+      },
+    };
+    expect(applyBlockRule(weekly, input({ weekdays: [0, 1], times: ['10:00', '18:00'] }))).toEqual({
+      rules: [{ reason: 'Almuerzo', weekdays: [0, 1], times: ['10:00', '18:00'] }],
+    });
+    expect(applyBlockRule(weekly, input({ weekdays: [1], times: ['18:00'] }))).toEqual({
+      error: 'Esa hora no es de tu horario.',
+    });
+    expect(applyBlockRule(weekly, input({ weekdays: [3], times: ['14:00'] }))).toEqual({
+      error: 'Elegiste un día que no trabajas.',
+    });
+  });
   it('rechaza cruces, días no trabajados, horas fuera de turno y más de 10', () => {
     const blockRules = [{ reason: 'Médico', weekdays: [3], times: ['14:00'] }];
     expect(applyBlockRule({ ...barber, blockRules }, input())).toEqual({
@@ -69,7 +87,9 @@ describe('applyBlockRule', () => {
     expect(applyBlockRule({ ...barber, workDays: [1, 2] }, input())).toMatchObject({
       error: /no trabajas/,
     });
-    expect(applyBlockRule(barber, input({ times: ['10:00'] }))).toMatchObject({ error: /turno/ });
+    expect(applyBlockRule(barber, input({ times: ['10:00'] }))).toEqual({
+      error: 'Esa hora no es de tu horario.',
+    });
     const many = Array.from({ length: 10 }, (_, i) => ({
       reason: `Motivo ${i}`,
       weekdays: [i < 7 ? 6 : 5],

@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { BookingSummary } from '@/components/booking/BookingSummary';
 import { formatBs } from '@/components/booking/format';
 import { QrPanel } from '@/components/booking/QrPanel';
+import { ReportPaymentForm } from '@/components/booking/ReportPaymentForm';
 import { Skeleton } from '@/components/home/SectionError';
 import { Button, StepProgress } from '@/components/ui';
 import { useNow } from '@/hooks/useNow';
@@ -16,8 +17,10 @@ import {
   toBookingError,
   watchAppointment,
 } from '@/services/bookingService';
+import { getShop } from '@/services/shopService';
 import { useBooking } from '@/store/booking';
-import type { Appointment } from '@/types';
+import { useSession } from '@/store/session';
+import type { Appointment, PaymentAccount } from '@/types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -72,9 +75,23 @@ export default function PaymentStepPage() {
   const [createError, setCreateError] = useState<BookingRequestError | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [verifying, setVerifying] = useState(false);
+  const uid = useSession((s) => s.user?.uid ?? null);
+  const [account, setAccount] = useState<PaymentAccount | null>(null);
   const requested = useRef<string | null>(null);
   const now = useNow(1000);
   const complete = Boolean(serviceId && barberId && date && startTime);
+
+  // Datos del QR estático del banco (pago-qr-estatico-bnb D3).
+  useEffect(() => {
+    let active = true;
+    getShop().then(
+      (shop) => active && setAccount(shop?.paymentAccount ?? null),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Crea la cita una sola vez por selección e intento (también bajo StrictMode).
   useEffect(() => {
@@ -118,7 +135,7 @@ export default function PaymentStepPage() {
         data.date !== selection.date ||
         data.startTime !== selection.startTime ||
         data.barberId !== selection.barberId;
-      if (stale && data?.status !== 'confirmed') {
+      if (stale && data?.status !== 'confirmed' && data?.status !== 'payment_review') {
         setAppointment(null);
         setAttempt((n) => n + 1);
         return;
@@ -130,7 +147,7 @@ export default function PaymentStepPage() {
   const appointment = watched?.id === appointmentId ? watched.data : null;
 
   useEffect(() => {
-    if (appointment?.status === 'confirmed') {
+    if (appointment?.status === 'confirmed' || appointment?.status === 'payment_review') {
       void navigate(`/reservar/confirmado?cita=${appointment.id}`, { replace: true });
     }
   }, [appointment, navigate]);
@@ -194,7 +211,8 @@ export default function PaymentStepPage() {
           <TimerOff aria-hidden className="h-8 w-8 text-error" />
           <h1 className="font-display text-xl font-semibold text-on-surface">Se acabó el tiempo</h1>
           <p className="text-sm text-on-surface-variant">
-            No recibimos el pago en 5 minutos y liberamos el horario. Puedes elegir otro.
+            No recibimos la confirmación de tu pago a tiempo y liberamos el horario. Puedes elegir
+            otro.
           </p>
           <Button onClick={chooseAnotherTime}>Elegir otro horario</Button>
         </section>
@@ -224,31 +242,75 @@ export default function PaymentStepPage() {
                 <span className="font-bold tabular-nums text-primary">{countdown.text}</span>
               </p>
             )}
-            <QrPanel
-              payload={appointment.payment.qrPayload}
-              fileName={`grizzly-qr-${appointment.id}.png`}
-            />
-            {verifying ? (
-              <p
-                role="status"
-                className="flex flex-col items-center gap-2 rounded-xl bg-surface-low px-4 py-5 text-center"
-              >
-                <Loader2 aria-hidden className="h-6 w-6 animate-spin text-primary" />
-                <span className="font-display text-base font-semibold text-on-surface">
-                  Detectando transferencia…
-                </span>
-                <span className="text-sm text-on-surface-variant">
-                  Esperando la confirmación de {formatBs(appointment.depositAmount)}. Esta pantalla
-                  se actualiza sola.
-                </span>
-              </p>
+            {appointment.payment.qrPayload === '' ? (
+              <>
+                <QrPanel
+                  payload=""
+                  imageUrl={account?.qrImageUrl ?? null}
+                  fileName="grizzly-qr-bnb.png"
+                />
+                {account && (
+                  <dl
+                    aria-label="Datos para el pago"
+                    className="-mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-surface-low px-4 py-3 text-sm"
+                  >
+                    <dt className="text-on-surface-variant">Banco</dt>
+                    <dd className="text-on-surface">{account.bank}</dd>
+                    <dt className="text-on-surface-variant">Titular</dt>
+                    <dd className="text-on-surface">{account.holder}</dd>
+                    <dt className="text-on-surface-variant">Cuenta</dt>
+                    <dd className="font-display tabular-nums text-on-surface">
+                      {account.accountNumber}
+                    </dd>
+                    <dt className="text-on-surface-variant">Monto</dt>
+                    <dd className="font-display font-bold text-primary">
+                      {formatBs(appointment.depositAmount)}
+                    </dd>
+                    <dt className="text-on-surface-variant">Concepto</dt>
+                    <dd className="text-on-surface">{account.concept}</dd>
+                  </dl>
+                )}
+                <p className="-mt-2 text-center text-xs text-on-surface-variant">
+                  Paga desde la app de tu banco escaneando o subiendo el QR, y luego toca{' '}
+                  <strong className="text-on-surface">Ya pagué</strong>.
+                </p>
+                {uid && (
+                  <ReportPaymentForm
+                    uid={uid}
+                    appointmentId={appointment.id}
+                    amount={appointment.depositAmount}
+                  />
+                )}
+              </>
             ) : (
-              <Button fullWidth onClick={() => setVerifying(true)}>
-                Ya realicé la transferencia
-                <ArrowRight aria-hidden className="h-4 w-4" />
-              </Button>
+              <>
+                <QrPanel
+                  payload={appointment.payment.qrPayload}
+                  fileName={`grizzly-qr-${appointment.id}.png`}
+                />
+                {verifying ? (
+                  <p
+                    role="status"
+                    className="flex flex-col items-center gap-2 rounded-xl bg-surface-low px-4 py-5 text-center"
+                  >
+                    <Loader2 aria-hidden className="h-6 w-6 animate-spin text-primary" />
+                    <span className="font-display text-base font-semibold text-on-surface">
+                      Detectando transferencia…
+                    </span>
+                    <span className="text-sm text-on-surface-variant">
+                      Esperando la confirmación de {formatBs(appointment.depositAmount)}. Esta
+                      pantalla se actualiza sola.
+                    </span>
+                  </p>
+                ) : (
+                  <Button fullWidth onClick={() => setVerifying(true)}>
+                    Ya realicé la transferencia
+                    <ArrowRight aria-hidden className="h-4 w-4" />
+                  </Button>
+                )}
+                {PAYMENT_SIMULATION && <SimulationPanel appointmentId={appointment.id} />}
+              </>
             )}
-            {PAYMENT_SIMULATION && <SimulationPanel appointmentId={appointment.id} />}
           </>
         )}
     </div>

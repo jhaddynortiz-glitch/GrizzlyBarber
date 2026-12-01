@@ -226,6 +226,8 @@ export default function BarberAgendaPage() {
           return offering?.active ? [{ id: s.id, name: s.name, offering }] : [];
         })
       : [];
+  const toVerify =
+    state?.status === 'ready' ? state.list.filter((a) => a.status === 'payment_review').length : 0;
   const selected = agenda.find((d) => d.date === picked) ?? agenda[0] ?? null;
 
   if (catalog.status === 'error') {
@@ -256,6 +258,17 @@ export default function BarberAgendaPage() {
         )}
       </header>
 
+      {toVerify > 0 && (
+        <p
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-sm text-on-surface"
+        >
+          <Hourglass aria-hidden className="h-4 w-4 shrink-0 text-primary" />
+          {toVerify === 1
+            ? 'Tienes 1 pago por verificar.'
+            : `Tienes ${toVerify} pagos por verificar.`}
+        </p>
+      )}
       {notice && (
         <p role="status" className="rounded-xl bg-surface-high px-4 py-3 text-sm text-on-surface">
           {notice}
@@ -347,7 +360,10 @@ export default function BarberAgendaPage() {
       {viewing && (
         <ClientFileSheet
           key={viewing.id}
-          appointment={viewing}
+          // Versión en vivo: si el cliente califica con la ficha abierta, se ve al instante.
+          appointment={
+            (state?.status === 'ready' && state.list.find((a) => a.id === viewing.id)) || viewing
+          }
           onOpenChange={(open) => !open && setViewing(null)}
         />
       )}

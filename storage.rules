@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Comprobantes de pago del QR estático (pago-qr-estatico-bnb D1).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /receipts/{uid}/{appointmentId} {
+      // Sube solo el dueño de la carpeta: una imagen de hasta 5 MB.
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      // Lo ven el cliente y el barbero de la cita.
+      allow read: if request.auth != null && (
+        request.auth.uid == uid ||
+        (request.auth.token.role == 'barber' &&
+          firestore.get(/databases/(default)/documents/appointments/$(appointmentId)).data.barberId
+            == request.auth.token.barberId)
+      );
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

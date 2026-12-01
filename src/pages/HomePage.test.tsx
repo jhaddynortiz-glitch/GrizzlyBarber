@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from '@/store/session';
-import type { Appointment, Barber, ServiceItem } from '@/types';
+import type { Appointment, Barber, Review, ServiceItem } from '@/types';
 
 const service = (over: Partial<ServiceItem>): ServiceItem => ({
   id: 'fade-signature',
@@ -19,6 +19,10 @@ const service = (over: Partial<ServiceItem>): ServiceItem => ({
   ...over,
 });
 
+const EVERY_DAY = Object.fromEntries(
+  ['0', '1', '2', '3', '4', '5', '6'].map((d) => [d, { start: 14, end: 21 }]),
+);
+
 const barber = (over: Partial<Barber>): Barber => ({
   id: 'mateo-silva',
   userId: null,
@@ -28,6 +32,8 @@ const barber = (over: Partial<Barber>): Barber => ({
   specialties: ['Taper Fade', 'Navaja'],
   shift: 'afternoon',
   workDays: [1, 2, 3, 4, 5, 6],
+  // Atiende todos los días de 14 a 21: la etiqueta no depende de la fecha (horario-por-dia D3).
+  schedule: EVERY_DAY,
   chairNumber: 1,
   rating: 4.9,
   ratingCount: 10,
@@ -43,6 +49,7 @@ const api = vi.hoisted(() => ({
   listBarbers: vi.fn<() => Promise<Barber[]>>(),
   nextAppointment: vi.fn<() => Promise<Appointment | null>>(),
   getProfile: vi.fn(),
+  listRecentReviews: vi.fn(() => Promise.resolve([] as Review[])),
 }));
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/services/catalogService', async (importOriginal) => ({
@@ -55,6 +62,10 @@ vi.mock('@/services/appointmentService', async (importOriginal) => ({
   nextAppointment: api.nextAppointment,
 }));
 vi.mock('@/services/userProfileService', () => ({ getProfile: api.getProfile }));
+vi.mock('@/services/reviewService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/reviewService')>()),
+  listRecentReviews: api.listRecentReviews,
+}));
 
 const { default: HomePage } = await import('./HomePage');
 
@@ -100,6 +111,8 @@ beforeEach(() => {
       id: 'lucas',
       name: 'Lucas Navarro',
       shift: 'morning',
+      // Descansa todos los días: la etiqueta no depende de la fecha (horario-por-dia D3).
+      schedule: { '1': null },
       chairNumber: 2,
       ratingCount: 0,
     }),
@@ -124,8 +137,8 @@ describe('HomePage', () => {
       'href',
       '/reservar?barbero=mateo-silva',
     );
-    expect(screen.getByText('Turno tarde · Sillón 1')).toBeInTheDocument();
-    expect(screen.getByText('Turno mañana · Sillón 2')).toBeInTheDocument();
+    expect(screen.getByText('Hoy 14:00 – 21:00 · Sillón 1')).toBeInTheDocument();
+    expect(screen.getByText('Hoy descansa · Sillón 2')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Agenda tu cita/ })).toHaveAttribute(
       'href',
       '/reservar',
@@ -168,6 +181,47 @@ describe('HomePage', () => {
     expect(api.nextAppointment).toHaveBeenCalled();
     expect(screen.queryByText('Tu Próximo Turno Confirmado')).not.toBeInTheDocument();
     expect(screen.queryByText('No tienes turnos próximos.')).not.toBeInTheDocument();
+  });
+
+  it('reseñas: promedio general y las más recientes con nombre abreviado (resenas-publicas)', async () => {
+    api.listRecentReviews.mockResolvedValueOnce([
+      {
+        id: 'r1',
+        barberId: 'mateo-silva',
+        barberName: 'Mateo Silva',
+        serviceName: 'Fade Signature',
+        stars: 5,
+        highlights: [],
+        comment: 'Excelente corte',
+        clientName: 'Juan P.',
+        createdAt: new Date(),
+      },
+      {
+        id: 'r2',
+        barberId: 'mateo-silva',
+        barberName: 'Mateo Silva',
+        serviceName: 'Barba',
+        stars: 4,
+        highlights: ['Puntualidad'],
+        comment: '',
+        clientName: 'Rosa',
+        createdAt: null,
+      },
+    ]);
+    renderHome();
+    const section = await screen.findByRole('region', { name: /Lo que dicen nuestros clientes/ });
+    expect(within(section).getAllByRole('article')).toHaveLength(2);
+    expect(within(section).getByText('“Excelente corte”')).toBeInTheDocument();
+    expect(within(section).getByText('Juan P. · con Mateo · Fade Signature')).toBeInTheDocument();
+    expect(within(section).getByText('Puntualidad')).toBeInTheDocument();
+    expect(within(section).getByText('hoy')).toBeInTheDocument();
+  });
+
+  it('sin reseñas no muestra la sección', async () => {
+    renderHome();
+    await screen.findByText('Hoy 14:00 – 21:00 · Sillón 1');
+    expect(api.listRecentReviews).toHaveBeenCalled();
+    expect(screen.queryByText('Lo que dicen nuestros clientes')).toBeNull();
   });
 
   it('si falla el catálogo muestra Reintentar y el resto sigue visible', async () => {

@@ -1,11 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { BarberOption } from '@/components/booking/BarberOption';
+import { BarberReviewsSheet } from '@/components/booking/BarberReviewsSheet';
 import { BookingStepLayout } from '@/components/booking/BookingStepLayout';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { useCatalog } from '@/hooks/useCatalog';
 import { barbersForService, type BarberOffer } from '@/services/catalogService';
 import { useBooking } from '@/store/booking';
+import type { Barber } from '@/types';
 
 /** Mejor rating primero; sin valoraciones al final; luego por nombre (D4). */
 function byRating(a: BarberOffer, b: BarberOffer): number {
@@ -19,6 +21,7 @@ export default function BarberStepPage() {
   const navigate = useNavigate();
   const section = useCatalog();
   const { serviceId, barberId, selectBarber } = useBooking();
+  const [reviewsOf, setReviewsOf] = useState<Barber | null>(null);
   const catalog = section.status === 'ready' ? section.data : null;
 
   const entry = catalog?.entries.find((e) => e.service.id === serviceId) ?? null;
@@ -59,6 +62,7 @@ export default function BarberStepPage() {
                 offering={offering}
                 checked={selected === barber.id}
                 onSelect={() => selectBarber(barber.id)}
+                onShowReviews={() => setReviewsOf(barber)}
               />
             ))}
           </ul>
@@ -67,6 +71,7 @@ export default function BarberStepPage() {
             Ningún barbero ofrece este servicio por ahora.
           </p>
         ))}
+      {reviewsOf && <BarberReviewsSheet barber={reviewsOf} onClose={() => setReviewsOf(null)} />}
     </BookingStepLayout>
   );
 }

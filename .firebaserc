@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "prueba-435d6"
+    "default": "prueba-435d6",
+    "dev": "prueba-435d6",
+    "prod": "grizzly-barber-prod"
   }
 }

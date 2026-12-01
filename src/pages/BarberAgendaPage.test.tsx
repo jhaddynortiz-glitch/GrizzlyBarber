@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   listBarbers: vi.fn(),
   walkIn: vi.fn(),
   cancel: vi.fn(),
+  review: vi.fn(),
 }));
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/config/functions', () => ({ functions: {} }));
@@ -33,6 +34,7 @@ vi.mock('@/services/agendaService', async (importOriginal) => ({
   getClientFile: api.file,
   registerWalkIn: api.walkIn,
   cancelByBarber: api.cancel,
+  reviewPayment: api.review,
 }));
 vi.mock('@/services/availabilityService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/availabilityService')>()),
@@ -247,6 +249,33 @@ describe('Agenda del barbero', () => {
     ).toBeInTheDocument();
   });
 
+  it('"Ver ficha" de una finalizada muestra la calificación del cliente', async () => {
+    renderAgenda();
+    await screen.findByRole('tab', { name: 'Todos 3' });
+    act(() =>
+      emit([
+        appt({
+          startTime: '14:00',
+          status: 'completed',
+          rating: { stars: 4, highlights: ['Puntualidad'], comment: 'Muy buen corte' },
+        }),
+        appt({ startTime: '16:00', status: 'completed', clientName: 'Ana' }),
+      ]),
+    );
+    const rated = screen.getByRole('article', { name: /14:00 Juan Pérez/ });
+    await userEvent.click(within(rated).getByRole('button', { name: 'Ver ficha' }));
+    let sheet = await screen.findByRole('dialog', { name: 'Ficha del cliente' });
+    const rating = within(sheet).getByRole('region', { name: 'Calificación del cliente' });
+    expect(within(rating).getByRole('img', { name: '4 de 5 estrellas' })).toBeInTheDocument();
+    expect(within(rating).getByText('Puntualidad')).toBeInTheDocument();
+    expect(within(rating).getByText(/Muy buen corte/)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    const pending = screen.getByRole('article', { name: /16:00 Ana/ });
+    await userEvent.click(within(pending).getByRole('button', { name: 'Ver ficha' }));
+    sheet = await screen.findByRole('dialog', { name: 'Ficha del cliente' });
+    expect(within(sheet).getByText('El cliente aún no calificó este corte.')).toBeInTheDocument();
+  });
+
   it('marca "no se presentó" con confirmación', async () => {
     api.noShow.mockResolvedValue(undefined);
     renderAgenda();
@@ -372,6 +401,34 @@ describe('Agenda del barbero', () => {
     await userEvent.click(within(sheet).getByRole('radio', { name: 'Cierre de la barbería' }));
     await userEvent.click(within(sheet).getByRole('button', { name: 'Confirmar cancelación' }));
     expect(await screen.findByRole('status')).toHaveTextContent('El horario quedó libre');
+  });
+
+  it('pago por verificar: aviso, referencia y Confirmar / Rechazar', async () => {
+    api.review.mockResolvedValue(undefined);
+    renderAgenda();
+    await screen.findByRole('article', { name: /17:00 Juan Pérez/ });
+    act(() =>
+      emit([
+        appt({
+          startTime: '19:00',
+          status: 'payment_review',
+          depositStatus: 'pending',
+          clientName: 'Rosa',
+          paymentReport: { reference: 'OP-77', receiptPath: null, reportedAt: null },
+        }),
+      ]),
+    );
+    expect(screen.getByText('Tienes 1 pago por verificar.')).toBeInTheDocument();
+    const card = screen.getByRole('article', { name: /19:00 Rosa/ });
+    expect(within(card).getByText('Por verificar')).toBeInTheDocument();
+    const panel = within(card).getByRole('region', { name: 'Pago por verificar' });
+    expect(panel).toHaveTextContent('OP-77');
+    expect(panel).toHaveTextContent('Sin foto del comprobante.');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Confirmar pago' }));
+    expect(api.review).toHaveBeenCalledWith('19:00', true);
+    await userEvent.click(within(panel).getByRole('button', { name: 'Rechazar' }));
+    await userEvent.click(within(panel).getByRole('button', { name: 'Sí, rechazar' }));
+    expect(api.review).toHaveBeenCalledWith('19:00', false);
   });
 
   it('cuenta sin barbero vinculado', async () => {

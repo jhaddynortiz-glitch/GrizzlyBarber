@@ -35,6 +35,29 @@ export function parseRating(data: unknown): RatingInput | null {
   return { stars, highlights: [...new Set(highlights as string[])], comment: text };
 }
 
+/** "Juan Pablo Pérez" → "Juan P."; un solo nombre queda igual; vacío → "Cliente" (resenas-publicas D1). */
+export function abbreviateName(name: unknown): string {
+  const parts = typeof name === 'string' ? name.trim().split(/\s+/).filter(Boolean) : [];
+  if (parts.length === 0) return 'Cliente';
+  const [first, ...rest] = parts;
+  const last = rest.at(-1);
+  return last ? `${first} ${last.charAt(0).toUpperCase()}.` : first;
+}
+
+/** Datos públicos de la reseña de una cita: sin apellido, celular ni correo (resenas-publicas D1). */
+export function publicReview(appointment: Record<string, unknown>, input: RatingInput) {
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  return {
+    barberId: text(appointment.barberId),
+    barberName: text(appointment.barberName),
+    serviceName: text(appointment.serviceName),
+    stars: input.stars,
+    highlights: input.highlights,
+    comment: input.comment,
+    clientName: abbreviateName(appointment.clientName),
+  };
+}
+
 /** Promedio incremental redondeado a 2 decimales. */
 export function nextBarberRating(rating: number, count: number, stars: number) {
   const safeCount = Number.isInteger(count) && count > 0 ? count : 0;
@@ -71,6 +94,11 @@ export async function rateAppointment(
       updatedAt: FieldValue.serverTimestamp(),
     });
     if (barber.exists) tx.update(barberRef, next);
+    // Reseña pública, con el mismo id que la cita: una por cita (resenas-publicas D2).
+    tx.set(db.doc(`reviews/${appointmentId}`), {
+      ...publicReview(data, input),
+      createdAt: FieldValue.serverTimestamp(),
+    });
     return next;
   });
 }

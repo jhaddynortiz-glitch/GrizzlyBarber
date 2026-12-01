@@ -20,6 +20,21 @@ const req = {
   phone: '+59171234567',
 };
 
+describe('validateWalkIn por día (horario-por-dia)', () => {
+  it('domingo con horario permite walk-in; día de descanso no', () => {
+    const sunday = new Date(Date.UTC(2026, 10, 29, 19, 30)); // domingo 15:30
+    const weekly = { ...barber, schedule: { '0': { start: 14, end: 19 } } };
+    const sundayReq = { ...req, date: '2026-11-29', startTime: '16:00' };
+    expect(validateWalkIn(sundayReq, weekly, service, sunday)).toBeNull();
+    expect(validateWalkIn({ ...sundayReq, startTime: '19:00' }, weekly, service, sunday)).toMatch(
+      /horario/,
+    );
+    expect(validateWalkIn(req, weekly, service, now)).toMatch(/no es tu día/);
+    const extra = { ...weekly, extraDays: { '2026-11-24': { start: 15, end: 17 } } };
+    expect(validateWalkIn(req, extra, service, now)).toBeNull();
+  });
+});
+
 describe('parseWalkIn', () => {
   it('normaliza el celular y el nombre', () => {
     expect(parseWalkIn({ ...req, phone: '71234567', clientName: '  Juan Pepe ' })).toEqual(req);
@@ -39,7 +54,7 @@ describe('validateWalkIn', () => {
   it('rechaza otro día, bloque terminado, fuera de turno, día inactivo o servicio no ofrecido', () => {
     expect(validateWalkIn({ ...req, date: '2026-11-25' }, barber, service, now)).toMatch(/hoy/);
     expect(validateWalkIn({ ...req, startTime: '14:00' }, barber, service, now)).toMatch(/terminó/);
-    expect(validateWalkIn({ ...req, startTime: '10:00' }, barber, service, now)).toMatch(/turno/);
+    expect(validateWalkIn({ ...req, startTime: '10:00' }, barber, service, now)).toMatch(/horario/);
     expect(validateWalkIn(req, { ...barber, blockedDates: ['2026-11-24'] }, service, now)).toMatch(
       /inactivo/,
     );

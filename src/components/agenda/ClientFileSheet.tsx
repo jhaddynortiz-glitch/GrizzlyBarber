@@ -1,11 +1,15 @@
 import { Phone, StickyNote } from 'lucide-react';
+import { Stars } from '@/components/appointments/Stars';
 import { Skeleton } from '@/components/home/SectionError';
 import { HaircutProfileView } from '@/components/profile/HaircutProfileView';
-import { BottomSheet } from '@/components/ui';
+import { BottomSheet, Tag } from '@/components/ui';
 import { useClientFile } from '@/hooks/useClientFile';
 import type { Appointment } from '@/types';
 
-/** "Ver ficha" del barbero: ficha técnica y nota del cliente (perfil-cliente-pantalla D6). */
+/**
+ * "Ver ficha" del barbero: ficha técnica y nota del cliente (perfil-cliente-pantalla D6) y, en una
+ * cita finalizada, la calificación que dejó el cliente.
+ */
 export function ClientFileSheet({
   appointment,
   onOpenChange,
@@ -22,6 +26,37 @@ export function ClientFileSheet({
       description={`${appointment.serviceName} · ${appointment.startTime}`}
     >
       <div className="flex flex-col gap-4">
+        {appointment.status === 'completed' && (
+          <section
+            aria-label="Calificación del cliente"
+            className="flex flex-col gap-2 rounded-xl bg-surface-low p-4"
+          >
+            <p className="font-display text-xs font-bold uppercase tracking-[0.06em] text-on-surface-variant">
+              Calificación del cliente
+            </p>
+            {appointment.rating ? (
+              <>
+                <Stars value={appointment.rating.stars} />
+                {appointment.rating.highlights.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {appointment.rating.highlights.map((h) => (
+                      <Tag key={h}>{h}</Tag>
+                    ))}
+                  </div>
+                )}
+                {appointment.rating.comment && (
+                  <p className="text-sm italic text-on-surface-variant">
+                    “{appointment.rating.comment}”
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-on-surface-variant">
+                El cliente aún no calificó este corte.
+              </p>
+            )}
+          </section>
+        )}
         {!state && <Skeleton className="h-[140px]" />}
         {state && 'error' in state && (
           <p role="alert" className="text-sm text-error">

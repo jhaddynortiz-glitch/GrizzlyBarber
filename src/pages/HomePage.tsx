@@ -4,6 +4,7 @@ import { ExperienceSection } from '@/components/home/ExperienceSection';
 import { HeroSection } from '@/components/home/HeroSection';
 import { LoyaltyCard } from '@/components/home/LoyaltyCard';
 import { NextAppointmentCard } from '@/components/home/NextAppointmentCard';
+import { ReviewsSection } from '@/components/home/ReviewsSection';
 import { ServicesMenu } from '@/components/home/ServicesMenu';
 import { useHomeData } from '@/components/home/useHomeData';
 import { useSession } from '@/store/session';
@@ -19,6 +20,7 @@ export default function HomePage() {
       {appointment && <NextAppointmentCard section={appointment} />}
       <ServicesMenu section={catalog} />
       <BarbersCarousel section={catalog} />
+      <ReviewsSection barbers={catalog.status === 'ready' ? catalog.data.barbers : []} />
       <ExperienceSection />
       {stamps && <LoyaltyCard section={stamps} />}
       {/* Fijo sobre la barra inferior para encontrarlo siempre (pedido del responsable, 2026-11-27). */}

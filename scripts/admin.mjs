@@ -28,5 +28,10 @@ export function initAdmin() {
     );
   }
   const app = initializeApp({ credential: cert(serviceAccount), projectId: expected });
+  console.log(
+    expected === 'grizzly-barber-prod'
+      ? `🔴 Proyecto: ${expected} (PRODUCCIÓN)`
+      : `🟢 Proyecto: ${expected} (dev)`,
+  );
   return { db: getFirestore(app), auth: getAuth(app), projectId: expected };
 }

@@ -1,6 +1,8 @@
-import { Star, User } from 'lucide-react';
+import { MessageSquareQuote, Star, User } from 'lucide-react';
 import { scheduleLabel } from '@/components/home/format';
 import { Tag } from '@/components/ui';
+import { focusRing } from '@/components/ui/focus';
+import { cn } from '@/lib/cn';
 import type { Barber, Offering } from '@/types';
 import { OptionCard } from './OptionCard';
 
@@ -9,10 +11,18 @@ export interface BarberOptionProps {
   offering: Offering;
   checked: boolean;
   onSelect: () => void;
+  /** Abre sus reseñas (resenas-publicas D4); solo si tiene valoraciones. */
+  onShowReviews?: () => void;
 }
 
 /** Barbero seleccionable del paso 2 (Figma 269:7085) con su precio y duración (§9.7). */
-export function BarberOption({ barber, offering, checked, onSelect }: BarberOptionProps) {
+export function BarberOption({
+  barber,
+  offering,
+  checked,
+  onSelect,
+  onShowReviews,
+}: BarberOptionProps) {
   return (
     <OptionCard
       name="barber"
@@ -22,6 +32,21 @@ export function BarberOption({ barber, offering, checked, onSelect }: BarberOpti
       imageUrl={barber.imageUrl}
       imageAlt={`Foto de ${barber.name}`}
       fallbackIcon={User}
+      footer={
+        onShowReviews && barber.ratingCount > 0 ? (
+          <button
+            type="button"
+            onClick={onShowReviews}
+            className={cn(
+              'ml-auto mt-1.5 flex items-center gap-1.5 rounded-md px-2 py-1 font-display text-xs font-semibold text-primary hover:text-tertiary',
+              focusRing,
+            )}
+          >
+            <MessageSquareQuote aria-hidden className="h-3.5 w-3.5" />
+            Ver reseñas ({barber.ratingCount})
+          </button>
+        ) : null
+      }
     >
       <p className="flex flex-wrap items-baseline gap-x-2 font-display">
         <span className="text-xl font-medium leading-7 text-on-surface">{barber.name}</span>

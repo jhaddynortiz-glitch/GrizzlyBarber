@@ -3,7 +3,7 @@
  * Diseño: openspec/changes/bloquear-horas-recurrentes/design.md D1–D2.
  */
 import type { Firestore } from 'firebase-admin/firestore';
-import { blockStarts, type BarberData } from '../booking/rules.js';
+import { blockStarts, hoursOn, type BarberData } from '../booking/rules.js';
 import { BookingError } from '../booking/store.js';
 import { laPazDateKey, weekdayOf } from '../booking/time.js';
 
@@ -11,7 +11,7 @@ export const MAX_BLOCK_RULES = 10;
 
 export interface BlockRule {
   reason: string;
-  /** 1 = lunes … 6 = sábado. */
+  /** 0 = domingo … 6 = sábado. */
   weekdays: number[];
   /** "HH:00" */
   times: string[];
@@ -49,7 +49,7 @@ export function parseBlockRule(data: unknown): BlockRuleInput | null {
   const name = reason.trim().replace(/\s+/g, ' ');
   if (name.length < 3 || name.length > 30) return null;
   if (!Array.isArray(weekdays) || !Array.isArray(times)) return null;
-  if (!weekdays.every((d) => Number.isInteger(d) && d >= 1 && d <= 6)) return null;
+  if (!weekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) return null;
   if (!times.every((t) => typeof t === 'string' && /^\d{2}:00$/.test(t))) return null;
   if (
     previousReason !== undefined &&
@@ -68,7 +68,9 @@ export function parseBlockRule(data: unknown): BlockRuleInput | null {
 
 /** Lista de bloqueos resultante, o un mensaje de error. Días u horas vacíos eliminan el motivo. */
 export function applyBlockRule(
-  barber: Pick<BarberData, 'shift' | 'hours' | 'workDays'> & { blockRules?: BlockRule[] },
+  barber: Pick<BarberData, 'shift' | 'hours' | 'workDays' | 'schedule'> & {
+    blockRules?: BlockRule[];
+  },
   input: BlockRuleInput,
 ): { rules: BlockRule[] } | { error: string } {
   const current = barber.blockRules ?? [];
@@ -79,11 +81,11 @@ export function applyBlockRule(
   );
   if (input.weekdays.length === 0 || input.times.length === 0) return { rules: others };
 
-  const notWorked = input.weekdays.find((d) => !barber.workDays.includes(d));
+  const notWorked = input.weekdays.find((d) => hoursOn(barber, d) === null);
   if (notWorked !== undefined) return { error: 'Elegiste un día que no trabajas.' };
-  const starts = blockStarts(barber);
-  if (input.times.some((t) => !starts.includes(t)))
-    return { error: 'Esa hora no es de tu horario.' };
+  // Cada hora debe ser del horario de al menos uno de los días elegidos (horario-por-dia D2).
+  const starts = new Set(input.weekdays.flatMap((d) => blockStarts(barber, d)));
+  if (input.times.some((t) => !starts.has(t))) return { error: 'Esa hora no es de tu horario.' };
   for (const day of input.weekdays) {
     for (const time of input.times) {
       const clash = ruleFor(others, day, time);

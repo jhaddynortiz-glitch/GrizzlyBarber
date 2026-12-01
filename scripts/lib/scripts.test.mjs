@@ -1,6 +1,7 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import { barbersToDelete, chunks, parseResetArgs } from './reset-plan.mjs';
+import { abbreviateName, reviewFromAppointment } from './reviews.mjs';
 import { describe, expect, it } from 'vitest';
 import { barberClaims, parseSetBarberArgs } from './set-barber-args.mjs';
 import {
@@ -52,13 +53,39 @@ describe('validateSeed', () => {
     );
   });
 
-  it('horario por barbero: válido o con error claro', () => {
+  it('horario por día (horario-por-dia): Luis y Marco, y errores claros', () => {
+    const luis = seed.barbers.find((b) => b.id === 'luis-barber');
+    const marco = seed.barbers.find((b) => b.id === 'marco-barber');
+    expect(luis.schedule).toEqual({
+      0: null,
+      1: { start: 10, end: 14 },
+      2: { start: 10, end: 20 },
+      3: null,
+      4: { start: 10, end: 17 },
+      5: { start: 10, end: 17 },
+      6: { start: 10, end: 20 },
+    });
+    expect(marco.schedule[0]).toEqual({ start: 14, end: 19 });
+    expect(marco.schedule[2]).toBeNull();
     const data = base();
-    expect(data.barbers[0].hours).toEqual({ start: 9, end: 21 });
+    data.barbers[0].schedule = { 1: { start: 20, end: 9 }, 7: null };
+    const errors = validateSeed(data);
+    expect(errors.some((e) => e.includes('horario del día 1 inválido'))).toBe(true);
+    expect(errors.some((e) => e.includes('día "7" inválido'))).toBe(true);
+    data.barbers[0].schedule = { 0: null, 1: null };
+    expect(validateSeed(data).some((e) => e.includes('ningún día con horario'))).toBe(true);
+  });
+
+  it('sin schedule: horario único o turno con días laborables (compatibilidad)', () => {
+    const data = base();
+    delete data.barbers[0].schedule;
     data.barbers[0].hours = { start: 20, end: 9 };
+    data.barbers[0].workDays = [1, 2];
     expect(validateSeed(data).some((e) => e.includes('horario inválido'))).toBe(true);
     delete data.barbers[0].hours;
-    expect(validateSeed(data).some((e) => e.includes('indica "hours"'))).toBe(true);
+    expect(validateSeed(data).some((e) => e.includes('indica "schedule"'))).toBe(true);
+    data.barbers[0].hours = { start: 9, end: 21 };
+    expect(validateSeed(data)).toEqual([]);
   });
 
   it('servicios a borrar: los de Firestore que ya no están en la lista', () => {
@@ -77,6 +104,8 @@ describe('validateSeed', () => {
   it('rechaza ofertas de servicios que no existen y días fuera de rango', () => {
     const data = base();
     data.barbers[0].offerings['no-existe'] = { price: 10, durationMinutes: 45, active: true };
+    delete data.barbers[0].schedule;
+    data.barbers[0].hours = { start: 9, end: 21 };
     data.barbers[0].workDays = [0, 7];
     const errors = validateSeed(data);
     expect(errors.some((e) => e.includes('"no-existe": el servicio no existe'))).toBe(true);
@@ -186,5 +215,60 @@ describe('reset-data', () => {
     expect(chunks([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
     expect(parseResetArgs([]).confirm).toBe(false);
     expect(parseResetArgs(['--confirm']).confirm).toBe(true);
+  });
+});
+
+describe('entornos dev / prod', () => {
+  it('con --prod carga .env.prod encima de .env', async () => {
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { loadEnv, isProd } = await import('./env.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-'));
+    fs.writeFileSync(path.join(dir, '.env'), 'GRIZZLY_TEST_ID=dev-x\nOTRA=1\n');
+    expect(isProd(['node', 'seed.mjs'])).toBe(false);
+    expect(isProd(['node', 'seed.mjs', '--prod'])).toBe(true);
+    expect(loadEnv(dir, false).GRIZZLY_TEST_ID).toBe('dev-x');
+    expect(() => loadEnv(dir, true)).toThrow(/Falta .env.prod/);
+    fs.writeFileSync(path.join(dir, '.env.prod'), 'GRIZZLY_TEST_ID=prod-x\n');
+    expect(loadEnv(dir, true)).toMatchObject({ GRIZZLY_TEST_ID: 'prod-x', OTRA: '1' });
+  });
+
+  it('.env.prod apunta al proyecto y a la llave de producción, sin simulaciones', () => {
+    const env = fs.readFileSync(new URL('../../.env.prod', import.meta.url), 'utf8');
+    expect(env).toMatch(/VITE_FIREBASE_PROJECT_ID=grizzly-barber-prod/);
+    expect(env).toMatch(/VITE_PAYMENT_PROVIDER=static_qr/);
+    expect(env).toMatch(/VITE_ALLOW_PAST_BOOKINGS=false/);
+    expect(env).toMatch(/FIREBASE_SERVICE_ACCOUNT=.secrets\/service-account.prod.json/);
+  });
+});
+
+describe('backfill-reviews (resenas-publicas D5)', () => {
+  it('abrevia el nombre como la Function', () => {
+    expect(abbreviateName('Juan Pablo Pérez')).toBe('Juan P.');
+    expect(abbreviateName('Rosa')).toBe('Rosa');
+    expect(abbreviateName(null)).toBe('Cliente');
+  });
+  it('reseña de una cita valorada, sin datos personales', () => {
+    const appointment = {
+      status: 'completed',
+      barberId: 'marco-barber',
+      barberName: 'Marco Barber',
+      serviceName: 'Gold Experience',
+      clientName: 'Juan Pérez',
+      clientPhone: '+59171234567',
+      rating: { stars: 4, highlights: ['Puntualidad'], comment: 'Bien', createdAt: 'T' },
+    };
+    expect(reviewFromAppointment(appointment)).toEqual({
+      barberId: 'marco-barber',
+      barberName: 'Marco Barber',
+      serviceName: 'Gold Experience',
+      stars: 4,
+      highlights: ['Puntualidad'],
+      comment: 'Bien',
+      clientName: 'Juan P.',
+      createdAt: 'T',
+    });
+    expect(reviewFromAppointment({ ...appointment, rating: null })).toBeNull();
+    expect(reviewFromAppointment({ ...appointment, status: 'cancelled' })).toBeNull();
   });
 });

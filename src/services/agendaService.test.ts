@@ -18,6 +18,23 @@ const appt = (over: Partial<Appointment>): Appointment =>
     ...over,
   }) as Appointment;
 
+describe('agendaDay con horario por día (horario-por-dia)', () => {
+  it('bloques del horario de ese día; día de descanso sin bloques libres', () => {
+    const weekly = { schedule: { '2': { start: 10, end: 13 }, '0': { start: 14, end: 16 } } };
+    const tuesday = agendaDay(weekly, '2026-11-24', [], now);
+    expect(tuesday.blocks.map((b) => `${b.startTime}:${b.state}`)).toEqual([
+      '10:00:free',
+      '11:00:free',
+      '12:00:free',
+    ]);
+    expect(tuesday.workable).toBe(true);
+    expect(agendaDay(weekly, '2026-11-29', [], now).blocks).toHaveLength(2);
+    const wednesday = agendaDay(weekly, '2026-11-25', [], now);
+    expect(wednesday.workable).toBe(false);
+    expect(wednesday.blocks).toEqual([]);
+  });
+});
+
 describe('agendaDay', () => {
   const list = [
     appt({ id: 'p', startTime: '17:00' }),

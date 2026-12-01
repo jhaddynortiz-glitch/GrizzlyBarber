@@ -79,6 +79,9 @@ export interface WorkHours {
   end: number;
 }
 
+/** Claves "0" (domingo) … "6" (sábado); ausente o `null` = descansa (horario-por-dia D1). */
+export type WeeklySchedule = Partial<Record<string, WorkHours | null>>;
+
 /** Barbero: `barbers/{id}` (oferta dentro del documento, D2). */
 export interface Barber {
   id: string;
@@ -93,8 +96,12 @@ export interface Barber {
   shift: Shift;
   /** Horario de atención: horas en punto, `end` exclusivo (horario-por-barbero D1). */
   hours?: WorkHours | null;
-  /** 1 = lunes … 6 = sábado. */
-  workDays: number[];
+  /** 1 = lunes … 6 = sábado (datos anteriores; si hay `schedule`, manda el horario por día). */
+  workDays?: number[];
+  /** Horario por día de la semana (horario-por-dia D1). */
+  schedule?: WeeklySchedule | null;
+  /** Días de descanso habilitados para una eventualidad: "YYYY-MM-DD" → horario (dia-extra-barbero D1). */
+  extraDays?: Record<string, WorkHours> | null;
   chairNumber: number;
   rating: number;
   ratingCount: number;
@@ -121,16 +128,55 @@ export interface BlockRule {
 }
 
 export type AppointmentStatus =
-  'awaiting_payment' | 'confirmed' | 'completed' | 'cancelled' | 'expired' | 'no_show';
+  | 'awaiting_payment'
+  /** El cliente tocó "Ya pagué"; el barbero verifica el depósito (pago-qr-estatico-bnb). */
+  | 'payment_review'
+  | 'confirmed'
+  | 'completed'
+  | 'cancelled'
+  | 'expired'
+  | 'no_show';
 
 export type DepositStatus =
-  'pending' | 'paid' | 'refund_pending' | 'refunded' | 'forfeited' | 'waived';
+  'pending' | 'paid' | 'refund_pending' | 'refunded' | 'forfeited' | 'waived' | 'rejected';
 
 /** Valoración del cliente (mis-citas-completadas D2). */
 export interface AppointmentRating {
   stars: number;
   highlights: string[];
   comment: string;
+}
+
+/** Reseña pública de una cita valorada (resenas-publicas D1). */
+export interface Review {
+  id: string;
+  barberId: string;
+  barberName: string;
+  serviceName: string;
+  stars: number;
+  highlights: string[];
+  comment: string;
+  /** Nombre abreviado: "Juan P.". */
+  clientName: string;
+  createdAt: Date | null;
+}
+
+/** "Ya pagué": referencia y comprobante opcionales (pago-qr-estatico-bnb D1). */
+export interface PaymentReport {
+  reference: string;
+  /** Ruta en Storage o `null`. */
+  receiptPath: string | null;
+  reportedAt: Date | null;
+}
+
+/** Cuenta y QR estático para el adelanto: `business_config/shop.paymentAccount`. */
+export interface PaymentAccount {
+  bank: string;
+  holder: string;
+  accountNumber: string;
+  concept: string;
+  validUntil: string;
+  qrImageUrl: string;
 }
 
 /** Datos de una cancelación (cancelar-cita D2). */
@@ -172,7 +218,7 @@ export interface Appointment {
   depositAmount: number;
   depositStatus: DepositStatus;
   status: AppointmentStatus;
-  /** Fin de la retención de 5 min mientras está `awaiting_payment`. */
+  /** Fin de la retención de 15 min mientras está `awaiting_payment`. */
   paymentDeadline: Date | null;
   payment: AppointmentPayment | null;
   cancellation?: Cancellation | null;
@@ -180,6 +226,8 @@ export interface Appointment {
   source?: 'booking' | 'walk_in';
   /** El cliente no tenía citas completadas al reservar (agenda-barbero D2). */
   firstVisit?: boolean;
+  /** Lo que informó el cliente al tocar "Ya pagué" (pago-qr-estatico-bnb). */
+  paymentReport?: PaymentReport | null;
   /** Se cobró antes de que terminara su bloque y el resto quedó libre (liberar-bloque-al-cobrar). */
   slotReleased?: boolean;
   /** Método con que se cobró el saldo (`[barbero] cobro-de-cita`). */
@@ -202,7 +250,7 @@ export interface Slot {
   /** "15:00" */
   startTime: string;
   status: SlotStatus;
-  /** Fin de la retención de 5 min (solo `held`). */
+  /** Fin de la retención de 15 min (solo `held`). */
   heldUntil: Date | null;
   appointmentId: string;
 }
@@ -214,4 +262,7 @@ export interface ShopInfo {
   city: string;
   /** % de lo cobrado que le toca al barbero (caja-y-cuentas D4); 70 si falta. */
   barberSharePercent: number;
+  /** Adelanto fijo en Bs (pago-qr-estatico-bnb); 10 si falta. */
+  depositAmount: number;
+  paymentAccount: PaymentAccount | null;
 }

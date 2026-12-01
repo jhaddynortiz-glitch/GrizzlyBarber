@@ -1,6 +1,6 @@
 /** Textos del Inicio (inicio-cliente D4, D7). */
 import { appointmentEnd, appointmentStart } from '@/services/appointmentService';
-import type { Appointment, Shift, WorkHours } from '@/types';
+import type { Appointment } from '@/types';
 
 /** Cortes necesarios para un servicio gratis (§6.6 F3); pasará a `business_config/loyalty`. */
 export const CUTS_REQUIRED = 5;
@@ -26,11 +26,8 @@ export function formatTimeRange(
   return `${appointment.startTime} - ${pad(end.getHours())}:${pad(end.getMinutes())}`;
 }
 
-/** "9:00 – 21:00" con horario propio; si no, "Turno mañana" / "Turno tarde" (horario-por-barbero D3). */
-export function scheduleLabel(barber: { shift?: Shift; hours?: WorkHours | null }): string {
-  if (barber.hours) return `${barber.hours.start}:00 – ${barber.hours.end}:00`;
-  return barber.shift === 'afternoon' ? 'Turno tarde' : 'Turno mañana';
-}
+/** Etiqueta del horario de hoy en las tarjetas de barbero (horario-por-dia D3). */
+export { scheduleLabel } from '@/services/schedule';
 
 /** "3 de 5 cortes · te faltan 2 para tu servicio gratis" (fidelizacion: Progreso). */
 export function stampsLabel(stamps: number): string {

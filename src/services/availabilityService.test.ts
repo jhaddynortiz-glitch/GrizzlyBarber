@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/config/firestore', () => ({ db: {} }));
-const { blockStarts, bookingDays, dayAvailability, isSlotTaken, weekAvailability, workHours } =
-  await import('./availabilityService');
+const {
+  blockStarts,
+  bookingDays,
+  dayAvailability,
+  hoursOn,
+  hoursOnDate,
+  isSlotTaken,
+  weekAvailability,
+  workHours,
+  workingWeekdays,
+} = await import('./availabilityService');
 
 // Lunes 23 nov 2026, 15:30 local.
 const now = new Date(2026, 10, 23, 15, 30);
@@ -35,15 +44,59 @@ describe('blockStarts', () => {
   });
 });
 
-describe('horario por barbero', () => {
-  it('bloques desde el inicio hasta una hora antes del fin; sin horario, el turno', () => {
-    expect(blockStarts({ shift: 'afternoon', hours: { start: 9, end: 12 } })).toEqual([
-      '09:00',
-      '10:00',
-      '11:00',
-    ]);
-    expect(blockStarts({ shift: 'morning' })).toHaveLength(5);
+describe('horario por día (horario-por-dia)', () => {
+  const luis = {
+    schedule: {
+      '0': null,
+      '1': { start: 10, end: 14 },
+      '2': { start: 10, end: 20 },
+      '3': null,
+    },
+  };
+
+  it('bloques del día; un día sin horario descansa', () => {
+    expect(blockStarts(luis, 1)).toEqual(['10:00', '11:00', '12:00', '13:00']);
+    expect(blockStarts(luis, 2)).toHaveLength(10);
+    expect(blockStarts(luis, 3)).toEqual([]);
+    expect(blockStarts(luis, 5)).toEqual([]);
+    expect(workingWeekdays(luis)).toEqual([1, 2]);
+    expect(workingWeekdays({ schedule: { '0': { start: 14, end: 19 } } })).toEqual([0]);
+  });
+
+  it('sin schedule: horario único o turno en sus días, domingo cerrado', () => {
+    const old = { shift: 'afternoon' as const, hours: { start: 9, end: 12 }, workDays: [1, 6] };
+    expect(blockStarts(old, 6)).toEqual(['09:00', '10:00', '11:00']);
+    expect(blockStarts(old, 2)).toEqual([]);
+    expect(hoursOn(old, 0)).toBeNull();
+    expect(blockStarts({ shift: 'morning', workDays: [1] }, 1)).toHaveLength(5);
     expect(workHours({ hours: { start: 9, end: 21 } })).toEqual({ start: 9, end: 21 });
+  });
+
+  it('día extra: una fecha de descanso habilitada usa su horario (dia-extra-barbero)', () => {
+    const tuesday = new Date(2026, 10, 24, 8, 0);
+    const extra = { ...luis, extraDays: { '2026-11-25': { start: 12, end: 14 } } };
+    const day = dayAvailability(extra, '2026-11-25', new Set(), tuesday);
+    expect(day.workable).toBe(true);
+    expect(day.blocks.map((b) => b.startTime)).toEqual(['12:00', '13:00']);
+    expect(hoursOnDate(extra, '2026-12-02')).toBeNull();
+    expect(dayAvailability(luis, '2026-11-25', new Set(), tuesday).workable).toBe(false);
+  });
+
+  it('domingo reservable si el barbero atiende ese día', () => {
+    // Domingo 29 nov 2026, 10:00.
+    const sunday = new Date(2026, 10, 29, 10, 0);
+    const marco = { schedule: { '0': { start: 14, end: 19 } } };
+    const day = dayAvailability(marco, '2026-11-29', new Set(['15:00']), sunday);
+    expect(day.workable).toBe(true);
+    expect(day.blocks.map((b) => b.startTime)).toEqual([
+      '14:00',
+      '15:00',
+      '16:00',
+      '17:00',
+      '18:00',
+    ]);
+    expect(day.freeCount).toBe(4);
+    expect(dayAvailability(luis, '2026-11-29', new Set(), sunday).workable).toBe(false);
   });
 });
 

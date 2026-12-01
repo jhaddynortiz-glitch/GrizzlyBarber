@@ -13,6 +13,8 @@ export interface OptionCardProps {
   /** Ícono cuando no hay foto. */
   fallbackIcon: LucideIcon;
   children: ReactNode;
+  /** Contenido debajo de la tarjeta, fuera del radio (p. ej. "Ver reseñas"). */
+  footer?: ReactNode;
 }
 
 /**
@@ -28,6 +30,7 @@ export function OptionCard({
   imageAlt = '',
   fallbackIcon: FallbackIcon,
   children,
+  footer,
 }: OptionCardProps) {
   return (
     <li>
@@ -72,6 +75,7 @@ export function OptionCard({
           {checked && <span className="h-2.5 w-2.5 rounded-full bg-on-primary" />}
         </span>
       </label>
+      {footer}
     </li>
   );
 }

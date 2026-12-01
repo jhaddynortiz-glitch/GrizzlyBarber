@@ -327,6 +327,16 @@ describe('Mis Citas · Próximas', () => {
     }
   });
 
+  it('pago por verificar: sin Cancelar, con aviso de verificación', async () => {
+    renderAt();
+    await screen.findAllByRole('article');
+    act(() => emit([appt({ id: 'rev', status: 'payment_review', depositStatus: 'pending' })]));
+    const card = screen.getByRole('article');
+    expect(within(card).getByText('Pago por verificar')).toBeInTheDocument();
+    expect(within(card).getByText(/está verificando tu pago/)).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Cancelar cita' })).toBeNull();
+  });
+
   it('sin citas: estado vacío con Reservar', async () => {
     renderAt();
     await screen.findAllByRole('article');
