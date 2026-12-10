@@ -21,7 +21,12 @@ export function AppHeader({ showBack = false }: AppHeaderProps) {
         {showBack ? (
           <button
             type="button"
-            onClick={() => void navigate(-1)}
+            onClick={() =>
+              // Abierta en una pestaña nueva (sin historial): vuelve al Inicio.
+              void ((window.history.state as { idx?: number } | null)?.idx
+                ? navigate(-1)
+                : navigate('/'))
+            }
             aria-label="Volver"
             className={cn('-ml-2.5 rounded-lg p-2.5 text-primary hover:bg-surface-low', focusRing)}
           >

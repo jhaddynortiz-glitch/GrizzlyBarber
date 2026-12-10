@@ -4,6 +4,7 @@
  */
 import { ArrowRight, Lock, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, PasswordField, TextField } from '@/components/ui';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
@@ -207,11 +208,7 @@ export default function LoginPage() {
             Regístrate aquí
           </Link>
         </p>
-        <p className="flex items-center gap-3 text-xs text-outline">
-          <span>Términos de Servicio</span>
-          <span aria-hidden className="h-1 w-1 rounded-full bg-outline" />
-          <span>Política de Privacidad</span>
-        </p>
+        <LegalLinks />
       </footer>
     </div>
   );

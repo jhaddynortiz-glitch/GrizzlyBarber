@@ -1,6 +1,6 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { ProfileGate, RouteGuard } from './guards';
-import { BarberLayout, ClientLayout, PublicLayout } from './layouts';
+import { BarberLayout, ClientLayout, LegalLayout, PublicLayout } from './layouts';
 import { SplashScreen } from './SplashScreen';
 
 /** Carga diferida: cada página en su propio archivo JS (D1). */
@@ -21,6 +21,14 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/login', lazy: page(() => import('@/pages/LoginPage')) },
           { path: '/registro', lazy: page(() => import('@/pages/RegisterPage')) },
+        ],
+      },
+      {
+        // Términos y privacidad: sin guardia, para visitantes, clientes y barberos.
+        element: <LegalLayout />,
+        children: [
+          { path: '/terminos', lazy: page(() => import('@/pages/TermsPage')) },
+          { path: '/privacidad', lazy: page(() => import('@/pages/PrivacyPage')) },
         ],
       },
       {

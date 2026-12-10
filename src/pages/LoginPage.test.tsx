@@ -40,6 +40,14 @@ describe('LoginPage', () => {
       'href',
       '/registro',
     );
+    expect(screen.getByRole('link', { name: 'Términos de Servicio' })).toHaveAttribute(
+      'href',
+      '/terminos',
+    );
+    expect(screen.getByRole('link', { name: 'Política de Privacidad' })).toHaveAttribute(
+      'href',
+      '/privacidad',
+    );
   });
 
   it('valida los campos sin contactar a Firebase', async () => {

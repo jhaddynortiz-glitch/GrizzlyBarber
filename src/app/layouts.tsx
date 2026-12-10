@@ -33,3 +33,15 @@ export function PublicLayout() {
     </div>
   );
 }
+
+/** Páginas legales: header con "Volver" y sin barra inferior; visibles para todos (terminos-y-privacidad). */
+export function LegalLayout() {
+  return (
+    <div className="min-h-dvh bg-background">
+      <AppHeader showBack />
+      <main className="mx-auto max-w-md px-5 pt-6">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

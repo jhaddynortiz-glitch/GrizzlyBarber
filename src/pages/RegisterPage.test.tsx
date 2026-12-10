@@ -64,6 +64,14 @@ describe('RegisterPage', () => {
     expect(screen.getByText('Grizzly Barber • Atelier')).toBeInTheDocument();
     expect(screen.getByText('BO +591')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Iniciar Sesión' })).toHaveAttribute('href', '/login');
+    // Términos y privacidad en una pestaña nueva, sin perder el formulario.
+    const terms = screen.getByRole('link', { name: 'Términos de Servicio' });
+    expect(terms).toHaveAttribute('href', '/terminos');
+    expect(terms).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('link', { name: 'Política de Privacidad' })).toHaveAttribute(
+      'href',
+      '/privacidad',
+    );
   });
 
   it('valida todos los campos y no crea la cuenta', async () => {

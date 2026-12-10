@@ -5,6 +5,7 @@ import { ExtraDayPanel } from '@/components/barber-profile/ExtraDayPanel';
 import { OfferingSheet } from '@/components/barber-profile/OfferingSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { SignOutButton } from '@/components/layout/SignOutButton';
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { Button, Toggle } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { useCatalog } from '@/hooks/useCatalog';
@@ -501,6 +502,7 @@ export default function BarberProfilePage() {
       </section>
 
       <SignOutButton />
+      <LegalLinks />
 
       {rulesOpen && (
         <BlockRulesSheet

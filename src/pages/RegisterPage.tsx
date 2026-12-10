@@ -175,12 +175,20 @@ export default function RegisterPage() {
     />
   );
 
+  const legalLink = cn('rounded text-primary underline', focusRing);
   const termsField = (
     <Checkbox
       label={
         <span className="text-xs text-on-surface-variant">
-          Acepto los <span className="text-primary underline">Términos de Servicio</span> y la{' '}
-          <span className="text-primary underline">Política de Privacidad</span> del Club.
+          Acepto los {/* Pestaña nueva: no se pierde lo que ya escribió en el formulario. */}
+          <a href="/terminos" target="_blank" rel="noreferrer" className={legalLink}>
+            Términos de Servicio
+          </a>{' '}
+          y la{' '}
+          <a href="/privacidad" target="_blank" rel="noreferrer" className={legalLink}>
+            Política de Privacidad
+          </a>{' '}
+          del Club.
         </span>
       }
       checked={terms}

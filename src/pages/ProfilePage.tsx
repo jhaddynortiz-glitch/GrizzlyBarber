@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LoyaltyCard } from '@/components/home/LoyaltyCard';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { SignOutButton } from '@/components/layout/SignOutButton';
+import { LegalLinks } from '@/components/legal/LegalLinks';
 import { CompleteProfileCard } from '@/components/profile/CompleteProfileCard';
 import { EditContactSheet } from '@/components/profile/EditContactSheet';
 import { EditHaircutSheet } from '@/components/profile/EditHaircutSheet';
@@ -209,6 +210,7 @@ export default function ProfilePage() {
       </section>
 
       <SignOutButton />
+      <LegalLinks />
 
       {editing === 'contact' && (
         <EditContactSheet
