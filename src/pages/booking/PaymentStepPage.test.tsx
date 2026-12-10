@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   simulatePayment: vi.fn(() => Promise.resolve()),
   simulateExpiry: vi.fn(() => Promise.resolve()),
   reportPayment: vi.fn(() => Promise.resolve()),
+  releaseHold: vi.fn(() => Promise.resolve()),
   getShop: vi.fn(),
 }));
 vi.mock('@/services/shopService', async (importOriginal) => ({
@@ -70,6 +71,7 @@ function renderStep() {
       { path: '/reservar/horario', element: <h1>Paso 3</h1> },
       { path: '/reservar/pago', element: <PaymentStepPage /> },
       { path: '/reservar/confirmado', element: <h1>Confirmado</h1> },
+      { path: '/perfil', element: <h1>Perfil</h1> },
     ],
     { initialEntries: ['/reservar/pago'] },
   );
@@ -271,5 +273,113 @@ describe('Paso 4 · Pago del adelanto', () => {
     renderStep();
     expect(await screen.findByText('Paso 3')).toBeInTheDocument();
     expect(api.createBooking).not.toHaveBeenCalled();
+  });
+
+  describe('salir del paso con el horario retenido (liberar-horario-al-salir-del-pago)', () => {
+    const leaveSheet = () => screen.queryByRole('dialog', { name: '¿Salir del pago?' });
+
+    it('cambiar de ruta muestra el aviso y no navega', async () => {
+      const router = renderStep();
+      await screen.findByText('Corte Completo');
+      await act(() => router.navigate('/perfil'));
+      expect(leaveSheet()).toBeInTheDocument();
+      expect(
+        screen.getByText('Si sales de este paso, perderás el horario reservado.'),
+      ).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/reservar/pago');
+    });
+
+    it('la flecha atrás también muestra el aviso', async () => {
+      const router = createMemoryRouter(
+        [
+          { path: '/reservar/horario', element: <h1>Paso 3</h1> },
+          { path: '/reservar/pago', element: <PaymentStepPage /> },
+        ],
+        { initialEntries: ['/reservar/horario', '/reservar/pago'], initialIndex: 1 },
+      );
+      render(<RouterProvider router={router} />);
+      await screen.findByText('Corte Completo');
+      await act(() => router.navigate(-1));
+      expect(leaveSheet()).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/reservar/pago');
+    });
+
+    it('"Quedarme" cierra el aviso sin liberar', async () => {
+      const router = renderStep();
+      await screen.findByText('Corte Completo');
+      await act(() => router.navigate('/perfil'));
+      await userEvent.click(screen.getByRole('button', { name: 'Quedarme' }));
+      expect(leaveSheet()).toBeNull();
+      expect(api.releaseHold).not.toHaveBeenCalled();
+      expect(router.state.location.pathname).toBe('/reservar/pago');
+      expect(useBooking.getState().appointmentId).toBe('cita-1');
+    });
+
+    it('"Salir y liberar horario" libera y luego navega a la ruta elegida', async () => {
+      const router = renderStep();
+      await screen.findByText('Corte Completo');
+      await act(() => router.navigate('/perfil'));
+      await userEvent.click(screen.getByRole('button', { name: 'Salir y liberar horario' }));
+      expect(api.releaseHold).toHaveBeenCalledWith('cita-1');
+      expect(await screen.findByText('Perfil')).toBeInTheDocument();
+      expect(useBooking.getState()).toMatchObject({
+        startTime: null,
+        appointmentId: null,
+        serviceId: 'fade',
+        barberId: 'mateo',
+      });
+    });
+
+    it('si falla la liberación se queda en el paso con un mensaje', async () => {
+      api.releaseHold.mockRejectedValueOnce(new Error('red'));
+      const router = renderStep();
+      await screen.findByText('Corte Completo');
+      await act(() => router.navigate('/perfil'));
+      await userEvent.click(screen.getByRole('button', { name: 'Salir y liberar horario' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos liberar el horario');
+      expect(router.state.location.pathname).toBe('/reservar/pago');
+    });
+
+    it('con el pago informado no muestra el aviso', async () => {
+      const router = renderStep();
+      await screen.findByText('Corte Completo');
+      act(() =>
+        emit(
+          appointment({
+            paymentReport: { reference: 'OP-1', receiptPath: null, reportedAt: null },
+          }),
+        ),
+      );
+      await act(() => router.navigate('/perfil'));
+      expect(leaveSheet()).toBeNull();
+      expect(screen.getByText('Perfil')).toBeInTheDocument();
+      expect(api.releaseHold).not.toHaveBeenCalled();
+    });
+
+    it('con la cita vencida no muestra el aviso', async () => {
+      const router = renderStep();
+      await screen.findByText('Corte Completo');
+      act(() => emit(appointment({ status: 'expired' })));
+      await act(() => router.navigate('/perfil'));
+      expect(leaveSheet()).toBeNull();
+      expect(screen.getByText('Perfil')).toBeInTheDocument();
+    });
+
+    it('recargar avisa solo con el horario retenido; cambiar de app no libera', async () => {
+      renderStep();
+      await screen.findByText('Corte Completo');
+      const unload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unload);
+      expect(unload.defaultPrevented).toBe(true);
+
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(api.releaseHold).not.toHaveBeenCalled();
+      expect(leaveSheet()).toBeNull();
+
+      act(() => emit(appointment({ status: 'expired' })));
+      const later = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(later);
+      expect(later.defaultPrevented).toBe(false);
+    });
   });
 });

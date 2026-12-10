@@ -55,3 +55,11 @@ The barber SHALL manage their shift (morning 09:00–14:00 or afternoon 14:00–
 #### Scenario: Bloquear un día con citas
 - **WHEN** el barbero intenta bloquear una fecha que tiene citas confirmadas
 - **THEN** el sistema MUST advertirle y NO SHALL cancelar esas citas automáticamente
+
+### Requirement: Citas liberadas fuera de la agenda
+Appointments released by the client before paying SHALL NOT appear in the barber's schedule, and their block SHALL show as free.
+
+#### Scenario: Cliente libera el horario
+- **WHEN** un cliente libera su cita al salir del paso 4
+- **THEN** la agenda del barbero MUST NOT mostrar esa cita en ninguna pestaña ni en los contadores
+- **AND** el bloque MUST mostrarse libre

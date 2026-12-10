@@ -105,6 +105,8 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 3. Se genera una orden de pago en **Libélula** por el adelanto (20%) y se muestra su QR.
 4. Libélula notifica el pago a un **endpoint propio (Cloud Function)**. La cita pasa a `confirmed` y se genera el pase.
 5. Si vence el tiempo sin pago, la cita pasa a `expired` y se libera el horario.
+   - Si el cliente sale del paso 4 **dentro de la app** (paso anterior, atrás, navegación inferior) con el horario retenido, se le avisa: "Si sales de este paso, perderás el horario reservado". Si confirma, la cita pasa a `cancelled` ("Liberada por ti") y el horario se libera al instante.
+   - Salir a la app del banco, cambiar de pestaña o bloquear el teléfono **no** libera el horario; recargar o cerrar la pestaña solo muestra el aviso del navegador.
 6. Si el cliente tiene un **servicio gratis** y decide usarlo, se omite el pago y la cita se confirma directamente (§6.6).
 
 ### 5.3 Cancelación (cliente) ✅
@@ -218,16 +220,16 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 ## 8. Entidades de datos (cambios sobre AGENTS.md)
 
-| Entidad                   | Cambios                                                                                                                                                                                                                                                                                                                                                                |
-| :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                   | Login por email. `phone` obligatorio. `authProvider` (password/google). `memberCode` (#GZ-XXXX). `haircutProfile` { estiloHabitual, laterales, barba, acabado }. `reminders` { push2h }. `loyalty` { stamps: 0–4, totalCompletedCuts }. **Se eliminan** `tier` y `points`.                                                                                             |
-| `barbers`                 | `rating`, `cutsCount`, `chairNumber`, `shift`, `workDays`, `blockedDates`, `vipAlerts`, `currentStatus`, `chairPreferences`.                                                                                                                                                                                                                                           |
-| `services`                | Catálogo base: `basePrice` y `baseDuration` (sugeridos).                                                                                                                                                                                                                                                                                                               |
-| `barbers/{id}.offerings`  | Mapa por `serviceId`: `price`, `durationMinutes`, `active`. Precio y duración por barbero (dentro del documento del barbero, decisión 2026-11-22).                                                                                                                                                                                                                     |
-| `appointments`            | `code` (#GB-XXXXX), copia de `price` y `durationMinutes`, `depositAmount`, `depositStatus` (pending/paid/refunded/forfeited/waived), `paymentDeadline`, `paymentRef`, `balancePaymentMethod`, `rewardId?`, `cancellation` { reason, hoursBefore }, `rating` { stars, highlights[], comment }, `barberNotes`. Estados nuevos: `awaiting_payment`, `expired`, `no_show`. |
-| `payments` (nueva)        | Orden e historial de Libélula: `appointmentId`, monto, estado, referencia, payload de la notificación. Escritura solo desde el servidor.                                                                                                                                                                                                                               |
-| `rewards` (nueva)         | `userId`, `status` (available/reserved/used/expired), `createdAt`, `expiresAt`, `appointmentId?`.                                                                                                                                                                                                                                                                      |
-| `business_config/loyalty` | `cutsRequired: 5`, `maxRewardValue`, `rewardValidityDays: 90`.                                                                                                                                                                                                                                                                                                         |
+| Entidad                   | Cambios                                                                                                                                                                                                                                                                                                                                                                               |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`                   | Login por email. `phone` obligatorio. `authProvider` (password/google). `memberCode` (#GZ-XXXX). `haircutProfile` { estiloHabitual, laterales, barba, acabado }. `reminders` { push2h }. `loyalty` { stamps: 0–4, totalCompletedCuts }. **Se eliminan** `tier` y `points`.                                                                                                            |
+| `barbers`                 | `rating`, `cutsCount`, `chairNumber`, `shift`, `workDays`, `blockedDates`, `vipAlerts`, `currentStatus`, `chairPreferences`.                                                                                                                                                                                                                                                          |
+| `services`                | Catálogo base: `basePrice` y `baseDuration` (sugeridos).                                                                                                                                                                                                                                                                                                                              |
+| `barbers/{id}.offerings`  | Mapa por `serviceId`: `price`, `durationMinutes`, `active`. Precio y duración por barbero (dentro del documento del barbero, decisión 2026-11-22).                                                                                                                                                                                                                                    |
+| `appointments`            | `code` (#GB-XXXXX), copia de `price` y `durationMinutes`, `depositAmount`, `depositStatus` (pending/paid/refunded/forfeited/waived), `paymentDeadline`, `paymentRef`, `balancePaymentMethod`, `rewardId?`, `cancellation` { reason, hoursBefore, by, released? }, `rating` { stars, highlights[], comment }, `barberNotes`. Estados nuevos: `awaiting_payment`, `expired`, `no_show`. |
+| `payments` (nueva)        | Orden e historial de Libélula: `appointmentId`, monto, estado, referencia, payload de la notificación. Escritura solo desde el servidor.                                                                                                                                                                                                                                              |
+| `rewards` (nueva)         | `userId`, `status` (available/reserved/used/expired), `createdAt`, `expiresAt`, `appointmentId?`.                                                                                                                                                                                                                                                                                     |
+| `business_config/loyalty` | `cutsRequired: 5`, `maxRewardValue`, `rewardValidityDays: 90`.                                                                                                                                                                                                                                                                                                                        |
 
 ---
 
@@ -250,23 +252,25 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 ## 10. Registro de decisiones
 
-| Fecha      | Decisión                                                                                                                                                   |
-| :--------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-18 | Pasarela de pago: **Libélula** (detalles de integración por definir).                                                                                      |
-| 2026-11-18 | Precio y duración de los servicios **modificables por barbero**.                                                                                           |
-| 2026-11-18 | Auth: Firebase **email + contraseña** y **Google**.                                                                                                        |
-| 2026-11-18 | **Sin rol Admin** en el alcance actual.                                                                                                                    |
-| 2026-11-18 | **Mi Sillón** y **Caja** quedan fuera hasta que se aprueben sus diseños.                                                                                   |
-| 2026-11-18 | Fidelización v1: **5 cortes completados = 1 servicio gratis** (reglas en §6.6, ajustables en un requerimiento futuro).                                     |
-| 2026-11-18 | Aún **no hay cuenta en Libélula**: se desarrolla con un proveedor de pago simulado.                                                                        |
-| 2026-11-18 | Agenda en **bloques de 1 hora**; reservas para **hoy y los 4 días siguientes**.                                                                            |
-| 2026-11-18 | Los servicios duran **45–60 min** (1 bloque). Se elimina "Walk-ins express" de 20 min.                                                                     |
-| 2026-11-18 | Los **walk-ins** se registran desde la agenda del barbero en un bloque libre.                                                                              |
-| 2026-11-22 | El **Inicio es visible sin sesión**; Reservar, Mis Citas y Perfil requieren iniciar sesión.                                                                |
-| 2026-11-22 | `prueba-435d6` es el **ambiente de pruebas**; la versión oficial se desplegará en un **proyecto de Firebase de producción** separado (pendiente de crear). |
-| 2026-11-22 | La **oferta de cada barbero** (precio y duración por servicio) se guarda **dentro de su documento** (`barbers/{id}.offerings`), no en una subcolección.    |
-| 2026-12-09 | Retención del horario y plazo de pago: **10 minutos** (antes 5 en docs y 15 en código). Una cita en `payment_review` no vence por tiempo.                  |
-| 2026-11-18 | El alcance del **servicio gratis** (qué cubre y cuándo vence) queda pendiente de definición.                                                               |
+| Fecha      | Decisión                                                                                                                                                            |
+| :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-11-18 | Pasarela de pago: **Libélula** (detalles de integración por definir).                                                                                               |
+| 2026-11-18 | Precio y duración de los servicios **modificables por barbero**.                                                                                                    |
+| 2026-11-18 | Auth: Firebase **email + contraseña** y **Google**.                                                                                                                 |
+| 2026-11-18 | **Sin rol Admin** en el alcance actual.                                                                                                                             |
+| 2026-11-18 | **Mi Sillón** y **Caja** quedan fuera hasta que se aprueben sus diseños.                                                                                            |
+| 2026-11-18 | Fidelización v1: **5 cortes completados = 1 servicio gratis** (reglas en §6.6, ajustables en un requerimiento futuro).                                              |
+| 2026-11-18 | Aún **no hay cuenta en Libélula**: se desarrolla con un proveedor de pago simulado.                                                                                 |
+| 2026-11-18 | Agenda en **bloques de 1 hora**; reservas para **hoy y los 4 días siguientes**.                                                                                     |
+| 2026-11-18 | Los servicios duran **45–60 min** (1 bloque). Se elimina "Walk-ins express" de 20 min.                                                                              |
+| 2026-11-18 | Los **walk-ins** se registran desde la agenda del barbero en un bloque libre.                                                                                       |
+| 2026-11-22 | El **Inicio es visible sin sesión**; Reservar, Mis Citas y Perfil requieren iniciar sesión.                                                                         |
+| 2026-11-22 | `prueba-435d6` es el **ambiente de pruebas**; la versión oficial se desplegará en un **proyecto de Firebase de producción** separado (pendiente de crear).          |
+| 2026-11-22 | La **oferta de cada barbero** (precio y duración por servicio) se guarda **dentro de su documento** (`barbers/{id}.offerings`), no en una subcolección.             |
+| 2026-12-09 | Retención del horario y plazo de pago: **10 minutos** (antes 5 en docs y 15 en código). Una cita en `payment_review` no vence por tiempo.                           |
+| 2026-12-09 | El horario retenido en el pago **se libera al salir del paso 4 dentro de la app**, previo aviso; no al salir a otra app (el cliente va a la app del banco a pagar). |
+| 2026-12-09 | La cita liberada al salir del pago queda `cancelled` y se muestra al cliente como **"Liberada por ti"** (sin cobro); no aparece en la agenda del barbero.           |
+| 2026-11-18 | El alcance del **servicio gratis** (qué cubre y cuándo vence) queda pendiente de definición.                                                                        |
 
 ---
 

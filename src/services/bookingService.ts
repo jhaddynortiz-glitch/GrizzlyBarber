@@ -142,6 +142,7 @@ function toCancellation(value: unknown): Cancellation | null {
     hoursBefore: num(c.hoursBefore),
     cancelledAt: toDate(c.cancelledAt),
     by: c.by === 'barber' ? 'barber' : 'client',
+    released: c.released === true,
   };
 }
 
@@ -287,6 +288,19 @@ export async function simulatePayment(appointmentId: string): Promise<void> {
 
 export async function simulateExpiry(appointmentId: string): Promise<void> {
   await httpsCallable(functions, 'simulateExpiry')({ appointmentId });
+}
+
+/**
+ * Libera el horario retenido al salir del paso 4 (liberar-horario-al-salir-del-pago D4).
+ * Si la cita ya no lo retiene (`failed-precondition`), no hay nada que liberar: no es un error.
+ */
+export async function releaseHold(appointmentId: string): Promise<void> {
+  try {
+    await httpsCallable(functions, 'releaseHold')({ appointmentId });
+  } catch (error) {
+    if (error instanceof FirebaseError && error.code === 'functions/failed-precondition') return;
+    throw error;
+  }
 }
 
 export interface CancelResult {

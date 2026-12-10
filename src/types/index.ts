@@ -197,6 +197,8 @@ export interface Cancellation {
   cancelledAt: Date | null;
   /** Quién canceló; `barber` desde la agenda (cancelar-cita-pendiente). */
   by?: 'client' | 'barber';
+  /** El cliente liberó el horario al salir del paso 4, sin pagar (liberar-horario-al-salir-del-pago). */
+  released?: boolean;
 }
 
 /** Cita: `appointments/{id}` (docs/producto.md §8). La lógica llega con las tarjetas de reserva. */
