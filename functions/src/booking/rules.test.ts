@@ -4,6 +4,7 @@ import {
   confirmationOutcome,
   blockStarts,
   depositFor,
+  holdDeadline,
   hoursOn,
   isSlotTaken,
   parseRequest,
@@ -206,6 +207,12 @@ describe('isSlotTaken', () => {
     expect(isSlotTaken(held, now, new Set())).toBe(true);
     expect(isSlotTaken(held, now, new Set(['a']))).toBe(false);
     expect(isSlotTaken({ ...held, heldUntil: new Date(0) }, now, new Set())).toBe(false);
+  });
+});
+
+describe('holdDeadline', () => {
+  it('retiene el horario exactamente 10 minutos', () => {
+    expect(holdDeadline(now).getTime() - now.getTime()).toBe(10 * 60_000);
   });
 });
 

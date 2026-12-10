@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Retención del horario y no solapamiento
-When entering step 4 the system SHALL create the appointment in `awaiting_payment`, holding the block for 5 minutes; two appointments MUST NOT occupy the same block of the same barber. The appointment and the hold SHALL be created only by the server; clients MUST NOT create or modify appointments directly.
+When entering step 4 the system SHALL create the appointment in `awaiting_payment`, holding the block for 10 minutes; two appointments MUST NOT occupy the same block of the same barber. The appointment and the hold SHALL be created only by the server; clients MUST NOT create or modify appointments directly.
 
 #### Scenario: Dos clientes eligen el mismo bloque
 - **WHEN** dos clientes intentan reservar el mismo bloque del mismo barbero al mismo tiempo
@@ -9,7 +9,7 @@ When entering step 4 the system SHALL create the appointment in `awaiting_paymen
 - **AND** el otro MUST recibir un aviso y volver a elegir horario
 
 #### Scenario: Vence el tiempo de pago
-- **WHEN** pasan 5 minutos sin pago confirmado
+- **WHEN** pasan 10 minutos sin pago confirmado
 - **THEN** la cita MUST pasar a `expired` y el bloque MUST liberarse
 
 #### Scenario: Cliente escribe una cita directamente
@@ -27,7 +27,7 @@ When entering step 4 the system SHALL create the appointment in `awaiting_paymen
 ## ADDED Requirements
 
 ### Requirement: Paso 4 — Pago del adelanto
-Step 4 SHALL show the booking summary, the total and the 20% deposit, the payment QR with a download option, a 5-minute countdown and the "Ya realicé la transferencia" action, and SHALL react live to the appointment status.
+Step 4 SHALL show the booking summary, the total and the 20% deposit, the payment QR with a download option, a 10-minute countdown and the "Ya realicé la transferencia" action, and SHALL react live to the appointment status.
 
 #### Scenario: Pantalla de pago
 - **WHEN** el servidor creó la cita y la orden

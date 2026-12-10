@@ -52,12 +52,12 @@ const appointment = (over: Partial<Appointment> = {}): Appointment => ({
   depositAmount: 10,
   depositStatus: 'pending',
   status: 'awaiting_payment',
-  paymentDeadline: new Date(NOW.getTime() + 5 * 60_000),
+  paymentDeadline: new Date(NOW.getTime() + 10 * 60_000),
   payment: {
     orderId: 'mock_cita-1',
     qrPayload: 'GRIZZLY-MOCK|mock_cita-1|10.00 BOB',
     amount: 10,
-    deadline: new Date(NOW.getTime() + 5 * 60_000),
+    deadline: new Date(NOW.getTime() + 10 * 60_000),
   },
   createdAt: null,
   updatedAt: null,
@@ -139,7 +139,7 @@ describe('Paso 4 · Pago del adelanto', () => {
     expect(screen.getByText('Bs 50')).toBeInTheDocument();
     expect(screen.getByText('Bs 10')).toBeInTheDocument();
     expect(screen.getByText('Mar 24 Nov · 16:00')).toBeInTheDocument();
-    expect(screen.getByRole('timer')).toHaveTextContent('05:00');
+    expect(screen.getByRole('timer')).toHaveTextContent('10:00');
     expect(await screen.findByAltText('Código QR para pagar el adelanto')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Descargar Código QR/ })).toBeEnabled();
   });
@@ -239,9 +239,9 @@ describe('Paso 4 · Pago del adelanto', () => {
             orderId: 'qr_cita-1',
             qrPayload: '',
             amount: 10,
-            deadline: new Date(NOW.getTime() + 15 * 60_000),
+            deadline: new Date(NOW.getTime() + 10 * 60_000),
           },
-          paymentDeadline: new Date(NOW.getTime() + 15 * 60_000),
+          paymentDeadline: new Date(NOW.getTime() + 10 * 60_000),
         }),
       ),
     );

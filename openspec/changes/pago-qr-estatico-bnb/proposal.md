@@ -18,12 +18,12 @@ La barbería cobra el adelanto con un **QR estático del BNB**. No usará Libél
 - **"Ya pagué":**
   - **Foto del comprobante** (opcional; captura o foto, hasta 5 MB) guardada en Firebase Storage.
   - Campo opcional "N.º de operación o nombre de quien pagó", para que el barbero ubique el depósito.
-  - La cita pasa a **"Por verificar"** y el horario queda ocupado: deja de correr el tiempo de 15 min para pagar.
+  - La cita pasa a **"Por verificar"** y el horario queda ocupado: deja de correr el tiempo de 10 min para pagar.
 - **El cliente** ve en Mis Citas → Próximas la cita con la etiqueta **"Pago por verificar"**. Cuando el barbero confirma, pasa a "Confirmada" en vivo.
 - **El barbero** ve en Mi Agenda las citas **"Por verificar"** con el dato del pago y dos botones:
   - **Confirmar pago:** la cita queda confirmada, con código `#GB-` y el adelanto como pagado.
   - **Rechazar:** la cita se cancela como "Pago no verificado" y el horario se libera. El cliente la ve en "Canceladas".
-- **Tiempo para pagar:** el cliente tiene **15 min** para tocar "Ya pagué". Si no lo hace, la retención vence y el horario se libera, como hoy.
+- **Tiempo para pagar:** el cliente tiene **10 min** para tocar "Ya pagué". Si no lo hace, la retención vence y el horario se libera, como hoy.
 - **Proveedor de pago `static_qr`:**
   - Pasa a ser el proveedor de dev y de producción.
   - Desaparecen los botones de "simular pago" y el QR generado.
@@ -47,7 +47,7 @@ La barbería cobra el adelanto con un **QR estático del BNB**. No usará Libél
   - `depositFor` pasa a monto fijo.
   - Proveedor `StaticQrProvider`.
   - Nuevas `reportPayment` (cliente) y `reviewPayment` (barbero).
-  - `HOLD_MINUTES` pasa a 15.
+  - `HOLD_MINUTES` pasa a 15 (luego 10 en `retencion-pago-10-min`).
   - Estado nuevo `payment_review`.
   - Se quitan `paymentWebhook`, `simulatePayment` y `simulateExpiry` del deploy.
 - **Frontend:**

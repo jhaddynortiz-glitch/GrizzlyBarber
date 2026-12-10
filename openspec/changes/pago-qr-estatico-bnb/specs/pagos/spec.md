@@ -5,7 +5,7 @@
 Bookings SHALL require a fixed deposit (Bs 10 by default) paid through the shop's static BNB QR; the client MUST report the payment within the hold time and the barber MUST verify it before the appointment is confirmed.
 
 #### Scenario: Cliente informa el pago
-- **WHEN** el cliente paga con el QR y toca "Ya pagué" dentro de los 15 minutos
+- **WHEN** el cliente paga con el QR y toca "Ya pagué" dentro de los 10 minutos
 - **THEN** la cita queda "Por verificar" y el horario queda ocupado
 
 #### Scenario: Barbero confirma
@@ -17,5 +17,5 @@ Bookings SHALL require a fixed deposit (Bs 10 by default) paid through the shop'
 - **THEN** la cita se cancela como "Pago no verificado" y el horario se libera
 
 #### Scenario: Sin informar el pago
-- **WHEN** pasan 15 minutos sin que el cliente toque "Ya pagué"
+- **WHEN** pasan 10 minutos sin que el cliente toque "Ya pagué"
 - **THEN** la retención vence y el horario se libera
