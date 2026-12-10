@@ -24,6 +24,7 @@ import {
   markNoShow as markNoShowInDb,
 } from './booking/complete.js';
 import { parseRating, rateAppointment as rateInDb } from './booking/rate.js';
+import { releaseHold as releaseHoldInDb } from './booking/release.js';
 import { getClientProfile as getClientProfileInDb } from './profile/clientProfile.js';
 import { ensureMemberCode as ensureMemberCodeInDb } from './profile/memberCode.js';
 import { contactChange, syncClientContact } from './profile/syncClientName.js';
@@ -174,6 +175,16 @@ export const simulateExpiry = onCall(async (request) => {
     const appointmentId = appointmentIdOf(request.data);
     await ownedOrderId(db, uid, appointmentId);
     return { expired: await expireAppointment(db, appointmentId) };
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El cliente sale del paso 4 y libera el horario retenido (liberar-horario-al-salir-del-pago D1). */
+export const releaseHold = onCall(async (request) => {
+  const uid = requireClient(request);
+  try {
+    return await releaseHoldInDb(db, uid, appointmentIdOf(request.data));
   } catch (error) {
     throw toHttps(error);
   }

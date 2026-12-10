@@ -71,3 +71,24 @@ describe('cancelación por la barbería', () => {
     ).toBe('Sin adelanto');
   });
 });
+
+describe('cita liberada por el cliente (liberar-horario-al-salir-del-pago)', () => {
+  const released = {
+    reason: 'Salió del pago',
+    hoursBefore: 3,
+    cancelledAt: null,
+    by: 'client' as const,
+    released: true,
+  };
+  it('"Liberada por ti", sin cobro y sin anticipación', () => {
+    const a = {
+      status: 'cancelled' as const,
+      cancellation: released,
+      depositStatus: 'pending' as const,
+      depositAmount: 10,
+    };
+    expect(statusLabel(a)).toBe('Liberada por ti');
+    expect(depositLabel(a)).toEqual({ text: 'Sin cobro', tone: 'none' });
+    expect(cancellationNote(released, 'client')).toBe('liberaste el horario antes de pagar');
+  });
+});

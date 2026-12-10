@@ -1,9 +1,11 @@
 import { FirebaseError } from 'firebase/app';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/config/functions', () => ({ functions: {} }));
-const { toAppointment, toBookingError, toCoupon } = await import('./bookingService');
+const call = vi.fn();
+vi.mock('firebase/functions', () => ({ httpsCallable: () => call }));
+const { releaseHold, toAppointment, toBookingError, toCoupon } = await import('./bookingService');
 
 describe('toBookingError', () => {
   it('traduce los códigos de la llamable', () => {
@@ -34,5 +36,35 @@ describe('cupón en la cita (cupones-y-promociones)', () => {
     expect(a.extraSlots).toEqual(['11:00']);
     expect(toCoupon({ type: 'otro', code: 'X' })).toBeNull();
     expect(toAppointment('c2', {}).coupon).toBeNull();
+  });
+});
+
+describe('cita liberada (liberar-horario-al-salir-del-pago)', () => {
+  it('lee la marca released de la cancelación', () => {
+    const a = toAppointment('c1', {
+      status: 'cancelled',
+      cancellation: { reason: 'Salió del pago', hoursBefore: 3, by: 'client', released: true },
+    });
+    expect(a.cancellation).toMatchObject({ by: 'client', released: true });
+    expect(
+      toAppointment('c2', { cancellation: { reason: 'x', hoursBefore: 3 } }).cancellation?.released,
+    ).toBe(false);
+  });
+});
+
+describe('releaseHold', () => {
+  beforeEach(() => call.mockReset());
+
+  it('llama a la función con la cita', async () => {
+    call.mockResolvedValue({ data: { released: true } });
+    await releaseHold('c1');
+    expect(call).toHaveBeenCalledWith({ appointmentId: 'c1' });
+  });
+
+  it('sin horario retenido no es un error; otros errores se propagan', async () => {
+    call.mockRejectedValueOnce(new FirebaseError('functions/failed-precondition', 'x'));
+    await expect(releaseHold('c1')).resolves.toBeUndefined();
+    call.mockRejectedValueOnce(new FirebaseError('functions/unavailable', 'red'));
+    await expect(releaseHold('c1')).rejects.toThrow('red');
   });
 });

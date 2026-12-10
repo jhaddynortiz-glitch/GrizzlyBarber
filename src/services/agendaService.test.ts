@@ -148,3 +148,26 @@ describe('agendaDay', () => {
     expect(day).toMatchObject({ workable: false, blocks: [], freeCount: 0 });
   });
 });
+
+describe('agendaDay con citas liberadas (liberar-horario-al-salir-del-pago)', () => {
+  it('no aparecen en canceladas ni en contadores y el bloque queda libre', () => {
+    const released = appt({
+      id: 'lib',
+      startTime: '17:00',
+      status: 'cancelled',
+      cancellation: {
+        reason: 'Salió del pago',
+        hoursBefore: 2,
+        cancelledAt: null,
+        by: 'client',
+        released: true,
+      },
+    });
+    const day = agendaDay(barber, '2026-11-24', [released], now);
+    expect(day.cancelled).toEqual([]);
+    expect(day.counts.cancelled).toBe(0);
+    const block = day.blocks.find((b) => b.startTime === '17:00')!;
+    expect(block.state).toBe('free');
+    expect(block.cancelled).toEqual([]);
+  });
+});

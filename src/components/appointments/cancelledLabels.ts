@@ -5,6 +5,8 @@ import type { Appointment } from '@/types';
 export function statusLabel(a: Pick<Appointment, 'status' | 'cancellation'>): string {
   if (a.status === 'expired') return 'Tiempo agotado';
   if (a.status === 'no_show') return 'No asistió';
+  // Salió del paso 4 sin pagar (liberar-horario-al-salir-del-pago D5).
+  if (a.cancellation?.released) return 'Liberada por ti';
   if (a.cancellation?.by === 'barber') return 'Cancelada por la barbería';
   return 'Cancelada';
 }
@@ -50,6 +52,7 @@ export function cancellationNote(
   c: NonNullable<Appointment['cancellation']>,
   viewer: 'client' | 'barber',
 ): string {
+  if (c.released) return 'liberaste el horario antes de pagar';
   if (c.by === 'barber')
     return viewer === 'barber' ? 'cancelada por ti' : 'cancelada por la barbería';
   return noticeLabel(c.hoursBefore);

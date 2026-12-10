@@ -1,8 +1,9 @@
 import { ArrowRight, Clock, FlaskConical, Loader2, TimerOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useBlocker, useNavigate } from 'react-router-dom';
 import { BookingSummary } from '@/components/booking/BookingSummary';
 import { formatBs } from '@/components/booking/format';
+import { LeavePaymentSheet } from '@/components/booking/LeavePaymentSheet';
 import { QrPanel } from '@/components/booking/QrPanel';
 import { ReportPaymentForm } from '@/components/booking/ReportPaymentForm';
 import { Skeleton } from '@/components/home/SectionError';
@@ -12,6 +13,7 @@ import {
   BookingRequestError,
   createBooking,
   PAYMENT_SIMULATION,
+  releaseHold,
   simulateExpiry,
   simulatePayment,
   toBookingError,
@@ -148,6 +150,68 @@ export default function PaymentStepPage() {
   }, [appointmentId, setAppointment]);
 
   const appointment = watched?.id === appointmentId ? watched.data : null;
+  const deadline = appointment?.payment?.deadline ?? appointment?.paymentDeadline ?? null;
+  const countdown = deadline ? remaining(deadline, now) : null;
+  const expired =
+    appointment?.status === 'expired' ||
+    (appointment?.status === 'awaiting_payment' && countdown?.over === true);
+  // Horario retenido: en espera de pago, sin pago informado y con tiempo (liberar-horario D2).
+  const holding =
+    appointment?.status === 'awaiting_payment' && !appointment.paymentReport && !expired;
+
+  // Antes de los efectos que navegan solos: así ven `holding` ya actualizado y no se bloquean.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      holding && currentLocation.pathname !== nextLocation.pathname,
+  );
+  const [releasing, setReleasing] = useState(false);
+  const [releaseError, setReleaseError] = useState<string | null>(null);
+  const released = useRef(false);
+
+  // Recargar o cerrar la pestaña: solo el aviso nativo; salir a otra app no hace nada.
+  useEffect(() => {
+    if (!holding) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [holding]);
+
+  // El plazo venció con el aviso abierto: ya no hay horario que perder.
+  useEffect(() => {
+    if (!holding && !releasing && blocker.state === 'blocked') blocker.proceed();
+  }, [holding, releasing, blocker]);
+
+  // La selección se limpia al irse tras liberar; antes dispararía el <Navigate> de esta página.
+  useEffect(
+    () => () => {
+      if (!released.current) return;
+      const booking = useBooking.getState();
+      booking.setAppointment(null);
+      booking.clearSlot();
+    },
+    [],
+  );
+
+  const leave = () => {
+    if (!appointment) return;
+    setReleasing(true);
+    setReleaseError(null);
+    releaseHold(appointment.id).then(
+      () => {
+        released.current = true;
+        blocker.proceed?.();
+      },
+      () => {
+        setReleaseError('No pudimos liberar el horario. Revisa tu conexión e intenta de nuevo.');
+        setReleasing(false);
+      },
+    );
+  };
+
+  const stay = () => {
+    setReleaseError(null);
+    blocker.reset?.();
+  };
 
   useEffect(() => {
     if (appointment?.status === 'confirmed' || appointment?.status === 'payment_review') {
@@ -164,15 +228,16 @@ export default function PaymentStepPage() {
     void navigate('/reservar/horario');
   };
 
-  const deadline = appointment?.payment?.deadline ?? appointment?.paymentDeadline ?? null;
-  const countdown = deadline ? remaining(deadline, now) : null;
-  const expired =
-    appointment?.status === 'expired' ||
-    (appointment?.status === 'awaiting_payment' && countdown?.over === true);
-
   return (
     <div className="flex flex-col gap-6 pb-4">
       <StepProgress current={4} />
+      <LeavePaymentSheet
+        open={blocker.state === 'blocked'}
+        releasing={releasing}
+        error={releaseError}
+        onStay={stay}
+        onLeave={leave}
+      />
 
       {createError && (
         <div

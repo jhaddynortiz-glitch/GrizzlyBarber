@@ -97,8 +97,11 @@ export function agendaDay(
     .filter((a) => a.status === 'confirmed' || a.status === 'payment_review')
     .sort(byStart);
   const finished = day.filter((a) => a.status === 'completed').sort(byStart);
+  // Las liberadas por el cliente antes de pagar no son parte de la agenda (liberar-horario D5).
   const cancelled = day
-    .filter((a) => a.status === 'cancelled' || a.status === 'no_show')
+    .filter(
+      (a) => (a.status === 'cancelled' && !a.cancellation?.released) || a.status === 'no_show',
+    )
     .sort(byStart);
 
   const weekday = dateAt(date).getDay();
