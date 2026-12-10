@@ -6,8 +6,8 @@ import { addDays, laPazDateKey, laPazInstant, weekdayOf } from './time.js';
 
 /** Adelanto fijo por defecto (pago-qr-estatico-bnb); se configura en `business_config/shop`. */
 export const DEFAULT_DEPOSIT = 10;
-/** Minutos para pagar con el QR y tocar "Ya pagué". */
-export const HOLD_MINUTES = 15;
+/** Minutos para pagar con el QR y tocar "Ya pagué" (retención del horario): 10 (producto P3). */
+export const HOLD_MINUTES = 10;
 export const BOOKING_DAYS = 5;
 
 /**

@@ -101,7 +101,7 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 ### 5.2 Reserva (cliente): 4 pasos ✅
 
 1. Servicio → 2. Barbero (con su precio y duración) → 3. Día y hora → 4. Pago del adelanto.
-2. Al entrar al paso 4 se crea la cita en `awaiting_payment` y se **retiene el horario 5 minutos**.
+2. Al entrar al paso 4 se crea la cita en `awaiting_payment` y se **retiene el horario 10 minutos**.
 3. Se genera una orden de pago en **Libélula** por el adelanto (20%) y se muestra su QR.
 4. Libélula notifica el pago a un **endpoint propio (Cloud Function)**. La cita pasa a `confirmed` y se genera el pase.
 5. Si vence el tiempo sin pago, la cita pasa a `expired` y se libera el horario.
@@ -138,7 +138,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | P1  | El adelanto es el **20%** del precio del servicio **según el barbero elegido**.                                                                                                                                                       | ✅                                        |
 | P2  | El pago se procesa con **Libélula**. La confirmación es **automática** por notificación del servidor, nunca por el botón del cliente.                                                                                                 | ✅ / ⏳ **aún no hay cuenta en Libélula** |
 | P2b | Mientras no exista la cuenta se desarrolla con un **proveedor simulado** (`MockPaymentProvider`): genera un QR de prueba y permite simular "pago recibido" o "pago vencido" en desarrollo. La integración real será una tarea aparte. | ✅ (decisión técnica)                     |
-| P3  | El horario queda retenido **5 minutos** mientras se espera el pago.                                                                                                                                                                   | ✅                                        |
+| P3  | El horario queda retenido **10 minutos** mientras se espera el pago.                                                                                                                                                                  | ✅                                        |
 | P4  | La integración se aísla detrás de una interfaz `PaymentProvider` para poder cambiar de pasarela sin tocar el flujo.                                                                                                                   | ✅ (decisión técnica)                     |
 | P5  | El saldo se paga en el salón (QR o caja). No pasa por la plataforma: solo se registra el método.                                                                                                                                      | ✅                                        |
 
@@ -265,6 +265,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | 2026-11-22 | El **Inicio es visible sin sesión**; Reservar, Mis Citas y Perfil requieren iniciar sesión.                                                                |
 | 2026-11-22 | `prueba-435d6` es el **ambiente de pruebas**; la versión oficial se desplegará en un **proyecto de Firebase de producción** separado (pendiente de crear). |
 | 2026-11-22 | La **oferta de cada barbero** (precio y duración por servicio) se guarda **dentro de su documento** (`barbers/{id}.offerings`), no en una subcolección.    |
+| 2026-12-09 | Retención del horario y plazo de pago: **10 minutos** (antes 5 en docs y 15 en código). Una cita en `payment_review` no vence por tiempo.                  |
 | 2026-11-18 | El alcance del **servicio gratis** (qué cubre y cuándo vence) queda pendiente de definición.                                                               |
 
 ---

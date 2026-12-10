@@ -229,7 +229,7 @@ export interface Appointment {
   depositAmount: number;
   depositStatus: DepositStatus;
   status: AppointmentStatus;
-  /** Fin de la retención de 15 min mientras está `awaiting_payment`. */
+  /** Fin de la retención de 10 min mientras está `awaiting_payment`. */
   paymentDeadline: Date | null;
   payment: AppointmentPayment | null;
   cancellation?: Cancellation | null;
@@ -265,7 +265,7 @@ export interface Slot {
   /** "15:00" */
   startTime: string;
   status: SlotStatus;
-  /** Fin de la retención de 15 min (solo `held`). */
+  /** Fin de la retención de 10 min (solo `held`). */
   heldUntil: Date | null;
   appointmentId: string;
 }

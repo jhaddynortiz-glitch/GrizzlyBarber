@@ -5,7 +5,7 @@
 ```
 awaiting_payment ──Ya pagué──► payment_review ──Confirmar──► confirmed
        │                              └────────Rechazar────► cancelled (reason "Pago no verificado")
-       └── 15 min sin "Ya pagué" ──► expired
+       └── 10 min sin "Ya pagué" ──► expired
 ```
 
 - `payment_review` ocupa el slot con `status: 'booked'` y `heldUntil: null`, sin vencimiento.
@@ -35,7 +35,7 @@ awaiting_payment ──Ya pagué──► payment_review ──Confirmar──�
 - **Paso 4:**
   - Tarjeta con la imagen del QR (`/images/payments/qr-bnb.png`), los datos de `shop.paymentAccount` y el monto.
   - Botones "Descargar QR" (enlace `download`) y "Ya pagué" (abre un campo opcional y luego confirma).
-  - Cuenta regresiva de los 15 min.
+  - Cuenta regresiva de los 10 min.
 - **Después de "Ya pagué":** pantalla de turno con el estado "Pago en verificación". La misma `ConfirmedPage` muestra ese estado mientras la cita esté en `payment_review` y cambia en vivo a confirmada.
 - **Mis Citas → Próximas:** incluye `payment_review` con la etiqueta "Pago por verificar" y sin botón "Cancelar".
 - **Inicio:** muestra solo las confirmadas, como hoy.

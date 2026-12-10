@@ -104,7 +104,7 @@ function requireMock(): MockPaymentProvider {
   return current;
 }
 
-/** Crea la cita, retiene el bloque 15 min y genera el cobro del adelanto (Bs 10 por defecto). */
+/** Crea la cita, retiene el bloque 10 min y genera el cobro del adelanto (Bs 10 por defecto). */
 export const createBooking = onCall(async (request) => {
   const uid = requireClient(request);
   const booking = parseRequest(request.data);
@@ -166,7 +166,7 @@ export const simulatePayment = onCall(async (request) => {
   }
 });
 
-/** Solo proyecto de prueba: vence la cita sin esperar 5 minutos. */
+/** Solo proyecto de prueba: vence la cita sin esperar los 10 minutos. */
 export const simulateExpiry = onCall(async (request) => {
   const uid = requireClient(request);
   requireMock();
