@@ -706,6 +706,7 @@
    "Tras iniciar sesión, `admin` va a `/admin`; las rutas `/admin/**` exigen el rol (guard) y clientes y barberos no pueden entrar.",
    "Layout del admin con header \"SUPER ADMIN\" y navegación inferior: Resumen · Barberos · Reservas · Usuarios · Negocio (pantallas vacías por ahora).",
    "Reglas de Firestore y Storage: el admin puede **leer** citas, usuarios, barberos, cupones y configuración; toda escritura del admin va por Cloud Functions (AD2).",
+   "La regla actual de `business_config/{document=**}` que permite `write` a `role == 'admin'` pasa a `allow write: if false`: la configuración solo se escribe por Cloud Functions (AD2, AD4, AD8).",
    "Helper `requireAdmin` en Functions y colección `adminLog` (solo servidor) para registrar acciones (AD4).",
    "Nueva spec `openspec/specs/admin/spec.md` creada en este cambio.",
    "Tests: guard de rutas, redirección por rol, reglas (admin lee / cliente no) y `requireAdmin`. `npm run check` pasa."
@@ -798,8 +799,8 @@
    "Detalle `/admin/barberos/:id` con pestañas **Métricas y caja** (generado, parte barbero / salón, QR vs efectivo, cancelaciones), **Agenda de hoy** y **Servicios** (oferta y jornada).",
    "\"Editar perfil, precios y horarios\" reutiliza la lógica de oferta y horario existente (`setOffering`, horario por día), ejecutada por el admin.",
    "Cambiar estado (activo / en pausa / inactivo) vía Cloud Function; un barbero inactivo no aparece en la reserva.",
-   "**Desactivar (AD5):** antes de confirmar se listan sus citas futuras y cada una se **reasigna a otro barbero libre en el mismo día y hora**. La cita conserva precio, duración y adelanto; el horario del barbero nuevo queda ocupado y el cliente ve el nuevo barbero en Mis citas.",
-   "Si para alguna cita no hay ningún barbero libre en ese horario, la desactivación **no se completa**: el admin debe reprogramarla a otro horario o cancelarla con devolución (`refund_pending`) antes de continuar.",
+   "**Desactivar (AD5):** antes de confirmar se listan sus citas futuras y cada una se **reasigna a otro barbero libre en el mismo día y hora que tenga ese servicio activo en su oferta** (`offerings[serviceId].active`). La cita conserva precio, duración y adelanto; el horario del barbero nuevo queda ocupado y el cliente ve el nuevo barbero en Mis citas.",
+   "Si para alguna cita no hay ningún barbero libre en ese horario que ofrezca ese servicio, la desactivación **no se completa**: el admin debe reprogramarla a otro horario o cancelarla con devolución (`refund_pending`) antes de continuar.",
    "**Desvincular correo (AD7):** quita el claim `barber` y la cuenta vuelve a ser **cliente**; el documento del barbero queda inactivo y se conserva su historial. Solo si no tiene citas futuras sin reasignar.",
    "Reasignación y desvinculación en Cloud Functions con transacción (sin dejar citas huérfanas ni dobles reservas); cada acción queda en `adminLog`.",
    "Tests de las Functions (rol, estados, reasignación, conflicto de horario, desvinculación) y de las pantallas. `npm run check` pasa."
