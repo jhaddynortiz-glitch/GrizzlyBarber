@@ -20,7 +20,7 @@ Se usa `https://www.google.com/maps?q=<lat>,<lng>&z=17&output=embed` (o `q=<dire
 - `loading="lazy"`, `title="Mapa de Grizzly Barber"`, `referrerPolicy="no-referrer-when-downgrade"`, alto fijo (196 px como el Figma) para no mover el layout.
 - Tono oscuro con un filtro CSS (`invert` + `hue-rotate` + `grayscale` parcial) para acercarse al Figma. Se define una vez como clase utilitaria del componente, sin colores sueltos.
 - Chip "Google Maps" sobre el mapa, como el Figma.
-- **Zoom propio** con botones + / − (como el Figma): cambian el parámetro `z` del iframe entre 12 y 20 (inicial 17). En el celular el mapa embebido exige dos dedos y sus controles no siempre se ven, así que no se depende de ellos.
+- Zoom y arrastre con los controles propios del mapa de Google (en el celular, el arrastre es con dos dedos). Con `location`, la búsqueda por coordenadas muestra el pin de Google.
 
 Alternativas descartadas: Maps Embed API o Static Maps (requieren clave de API, facturación y restricción por dominio), y una imagen fija (hay que mantenerla a mano y no permite zoom). El iframe sin clave no tiene costo; si Google lo limitara, D4 mantiene la sección útil.
 
