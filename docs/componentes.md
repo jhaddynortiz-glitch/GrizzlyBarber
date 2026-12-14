@@ -60,12 +60,13 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 ## 1. Layout
 
-| Componente      | Variantes / props                  | Usado en                                                                     | Figma                                                   |
-| :-------------- | :--------------------------------- | :--------------------------------------------------------------------------- | :------------------------------------------------------ |
-| `AppHeader`     | `back?`, `userName?`, logo         | Todas las pantallas con sesión                                               | instancia `Header`                                      |
-| `BottomNav`     | `role: client \| barber`, `active` | Cliente: Inicio · Reservar · Mis Citas · Perfil. Barbero: Agenda · Perfil ✏️ | `Background+Border-cliente`, `Background+Border-barber` |
-| `PageContainer` | —                                  | Todas                                                                        | —                                                       |
-| `AuthLayout`    | logo + título + subtítulo          | Login, Registro                                                              | `670-4123`, `670-4257`                                  |
+| Componente       | Variantes / props                                                    | Usado en                                                                     | Figma                                                   |
+| :--------------- | :------------------------------------------------------------------- | :--------------------------------------------------------------------------- | :------------------------------------------------------ |
+| `AppHeader`      | `back?`, `userName?`, logo                                           | Todas las pantallas con sesión                                               | instancia `Header`                                      |
+| `BottomNav`      | `role: client \| barber`, `active`                                   | Cliente: Inicio · Reservar · Mis Citas · Perfil. Barbero: Agenda · Perfil ✏️ | `Background+Border-cliente`, `Background+Border-barber` |
+| `PageContainer`  | —                                                                    | Todas                                                                        | —                                                       |
+| `AuthLayout`     | logo + título + subtítulo                                            | Login, Registro                                                              | `670-4123`, `670-4257`                                  |
+| `RouteErrorPage` | Versión nueva (Recargar) · Error inesperado (Recargar, Ir al inicio) | `errorElement` de la ruta raíz (`recuperar-error-de-version-tras-deploy`)    | Sin frame ✏️ (revisión visual del responsable)          |
 
 ## 2. Base (UI) ✅ implementados
 
