@@ -14,3 +14,26 @@
     @apply font-display;
   }
 }
+
+/* Controles de Leaflet con los tokens de la app (inicio-ubicacion D2). */
+@layer components {
+  .leaflet-container {
+    @apply bg-surface-high font-sans;
+  }
+
+  .leaflet-bar.leaflet-control-zoom {
+    @apply overflow-hidden rounded-lg border border-outline-variant shadow-none;
+  }
+
+  .leaflet-bar.leaflet-control-zoom a {
+    @apply flex h-8 w-8 items-center justify-center border-outline-variant bg-surface-lowest/90 text-base leading-8 text-on-surface hover:bg-surface-highest;
+  }
+
+  .leaflet-container .leaflet-control-attribution {
+    @apply bg-surface-lowest/70 text-[9px] text-on-surface-variant;
+  }
+
+  .leaflet-container .leaflet-control-attribution a {
+    @apply text-primary;
+  }
+}

@@ -1,5 +1,4 @@
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShopInfo } from '@/types';
 
@@ -8,6 +7,10 @@ vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/services/shopService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/shopService')>()),
   getShop: () => getShop(),
+}));
+// Leaflet no funciona en jsdom: el mapa se prueba aparte (mapPin.test.ts).
+vi.mock('./ShopMap', () => ({
+  default: ({ name }: { name: string }) => <div data-testid="shop-map">{name}</div>,
 }));
 const { LocationSection } = await import('./LocationSection');
 
@@ -36,7 +39,6 @@ describe('Nuestra ubicación (inicio-ubicacion)', () => {
     expect(screen.getByText('Calle J. Gutiérrez Guerra')).toBeInTheDocument();
     expect(screen.getByText('Lun a Sáb · 09:00 – 21:00')).toBeInTheDocument();
     expect(screen.getByText('Abierto hoy')).toBeInTheDocument();
-    expect(screen.getByTitle('Mapa de Grizzly Barber')).toHaveAttribute('loading', 'lazy');
   });
 
   it('"Cómo llegar" abre Google Maps con las coordenadas en otra pestaña', async () => {
@@ -50,19 +52,20 @@ describe('Nuestra ubicación (inicio-ubicacion)', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
-  it('los botones + y − cambian el zoom del mapa dentro de sus límites', async () => {
+  it('con coordenadas muestra el mapa interactivo con el pin', async () => {
     getShop.mockResolvedValue(SHOP);
     render(<LocationSection now={MONDAY} />);
-    const map = await screen.findByTitle('Mapa de Grizzly Barber');
-    expect(map.getAttribute('src')).toContain('&z=17&');
+    expect(await screen.findByTestId('shop-map')).toHaveTextContent('Grizzly Barber');
+    expect(screen.getByRole('region', { name: 'Mapa de Grizzly Barber' })).toBeInTheDocument();
+    expect(screen.queryByTitle('Mapa de Grizzly Barber')).not.toBeInTheDocument();
+  });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Acercar mapa' }));
-    expect(map.getAttribute('src')).toContain('&z=18&');
-
-    const zoomOut = screen.getByRole('button', { name: 'Alejar mapa' });
-    for (let i = 0; i < 10; i++) await userEvent.click(zoomOut);
-    expect(map.getAttribute('src')).toContain('&z=12&');
-    expect(zoomOut).toBeDisabled();
+  it('sin coordenadas usa el mapa embebido con la dirección', async () => {
+    getShop.mockResolvedValue({ ...SHOP, location: null });
+    render(<LocationSection now={MONDAY} />);
+    const iframe = await screen.findByTitle('Mapa de Grizzly Barber');
+    expect(iframe.getAttribute('src')).toContain('q=Calle%20J.');
+    expect(iframe).toHaveAttribute('loading', 'lazy');
   });
 
   it('el domingo muestra "Cerrado hoy"', async () => {
