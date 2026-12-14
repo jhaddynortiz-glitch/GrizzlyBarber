@@ -102,7 +102,7 @@ Antes de proponer o implementar cualquier cambio, el agente MUST leer, en este o
 - `/opsx-verify` cumple todos los `SHALL/MUST`.
 - La UI se comparó contra el frame de Figma.
 - `/opsx-archive` fusionó la delta en `openspec/specs/`.
-- Una tarjeta = un cambio OpenSpec = una rama/PR (`feat/<nombre-cambio>`).
+- Una tarjeta = un cambio OpenSpec. Se trabaja y se hace commit **directamente en `main`**, sin crear una rama ni una PR por cambio.
 
 ---
 
