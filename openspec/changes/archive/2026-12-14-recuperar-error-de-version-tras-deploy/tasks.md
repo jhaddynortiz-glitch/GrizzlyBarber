@@ -24,7 +24,7 @@
 - [x] 4.1 `npx @fission-ai/openspec validate recuperar-error-de-version-tras-deploy` sin errores.
 - [x] 4.2 `npm run check` pasa (lint, formato, tipos, tests y build).
 - [x] 4.3 Dev: `npm run deploy:hosting`; `curl -I` de `/`, `/citas` y un archivo de `/assets/` muestra las cabeceras esperadas.
-- [ ] 4.4 Dev, verificación manual: con una pestaña abierta, volver a desplegar y navegar a otra pantalla; la app se recarga sola sin mostrar el error. El responsable revisa visualmente la pantalla de error.
+- [x] 4.4 Dev, verificación manual: con una pestaña abierta, volver a desplegar y navegar a otra pantalla; la app se recarga sola sin mostrar el error. El responsable revisa visualmente la pantalla de error.
 
 ## Workflow follow-up
 
