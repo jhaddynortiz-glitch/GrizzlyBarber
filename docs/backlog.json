@@ -981,5 +981,159 @@
   "adapt": [
    "El mapa del Figma es una ilustración; los textos y datos (calles, horario) no se copian: salen de Firestore."
   ]
+ },
+ {
+  "epic": "Acceso",
+  "name": "[auth] recuperar-contrasena",
+  "story": "Como usuario que olvidó su contraseña quiero recuperarla por correo para volver a entrar sin ayuda.",
+  "acceptance": [
+   "Hoy existe el enlace \"¿Olvidaste tu clave?\" en `/login` (`sendPasswordReset` de Firebase). Esta tarjeta lo convierte en un flujo completo y visible.",
+   "Pantalla o paso propio **Recuperar contraseña**: el usuario escribe su correo, se valida con Zod y se envía el correo de Firebase Auth.",
+   "Mensaje de confirmación neutro (\"Si el correo está registrado, te enviamos un enlace\"), sin revelar si la cuenta existe.",
+   "Errores claros: correo inválido, demasiados intentos (`auth/too-many-requests`), sin conexión.",
+   "Cuentas creadas solo con Google: el mensaje indica que entren con Google.",
+   "El correo de Firebase va en español y el enlace vuelve a la app (`continueUrl` a `/login`).",
+   "Tests del formulario y de los mensajes. `npm run check` pasa."
+  ],
+  "labels": [
+   "Frontend",
+   "Auth",
+   "UI/UX",
+   "OpenSpec"
+  ],
+  "spec": "auth",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Cliente",
+  "name": "[reservas] reservar-hora-en-curso",
+  "story": "Como cliente quiero poder reservar el bloque de la hora actual durante sus primeros 15 minutos, para atenderme ahora mismo si hay lugar.",
+  "acceptance": [
+   "Cambia la regla A4 de `docs/producto.md`: hoy se puede reservar un bloque que ya empezó **solo hasta el minuto 14:59** de su hora (ej.: el de 12:00 hasta las 12:14:59; a las 12:15:00 ya no).",
+   "La hora se calcula en hora de Bolivia (UTC−4), no con la del dispositivo.",
+   "El selector de horario muestra ese bloque como disponible hasta el corte y lo oculta o marca como pasado después (`availabilityService`).",
+   "El servidor aplica el mismo corte al crear la reserva (`functions/src/booking/rules.ts`) y rechaza la solicitud fuera de plazo con un mensaje claro.",
+   "El corte de 15 minutos es una constante compartida, no un número repetido.",
+   "Tests en el borde: 12:14:59 se puede, 12:15:00 no, tanto en el cliente como en Functions. `npm run check` pasa."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "reservas",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Barbero",
+  "name": "[barbero] agregar-servicio-habilitado",
+  "story": "Como barbero quiero poder usar el botón \"Agregar servicio\" para sumar servicios a mi perfil.",
+  "acceptance": [
+   "Hoy el botón \"Agregar servicio\" de `/barbero/perfil` se deshabilita cuando el barbero ya ofrece todos los servicios del catálogo (`notOffered.length === 0`), por eso aparece desactivado.",
+   "Definir con el responsable qué debe permitir: crear un servicio nuevo en el catálogo desde el perfil del barbero, o que el admin cree servicios y el barbero solo los active.",
+   "Según la decisión: el botón queda siempre activo y abre el flujo correspondiente, con nombre, precio y duración (45 a 60 min, regla A4b).",
+   "Las reglas de Firestore y el servidor validan quién puede crear servicios.",
+   "La decisión se registra en `docs/producto.md` §10.",
+   "Tests del botón y del flujo. `npm run check` pasa."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "UI/UX",
+   "OpenSpec"
+  ],
+  "spec": "perfil-barbero",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=41-16709"
+  ],
+  "ready": false,
+  "blocker": "Pregunta abierta: ¿el barbero puede crear servicios nuevos en el catálogo o solo el admin?",
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Barbero",
+  "name": "[barbero] bloquear-horarios-otros-dias",
+  "story": "Como barbero quiero bloquear horarios de cualquier día reservable, no solo de hoy, para organizar mi semana con anticipación.",
+  "acceptance": [
+   "En la agenda o el perfil del barbero se puede elegir el día (dentro de la ventana de reserva) y bloquear o desbloquear sus horarios.",
+   "No se puede bloquear un horario que ya tiene una cita activa o retenida; se muestra el motivo.",
+   "El servidor (`functions/src/barber/blockRules.ts`) acepta fechas futuras dentro de la ventana y rechaza fechas pasadas o fuera de ella.",
+   "Los horarios bloqueados dejan de aparecer para los clientes en tiempo real.",
+   "Tests de las reglas (hoy, día futuro, fuera de ventana, con cita) y de la UI. `npm run check` pasa."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "UI/UX",
+   "OpenSpec"
+  ],
+  "spec": "agenda-barbero",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=565-3563"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Cliente",
+  "name": "[reservas] ventana-reserva-10-dias",
+  "story": "Como cliente quiero reservar con hasta 10 días de anticipación, no solo 5.",
+  "acceptance": [
+   "Cambia la regla A4 de `docs/producto.md`: hoy y los **9 días siguientes** (10 en total).",
+   "Una sola constante por lado: `BOOKING_DAYS = 10` en `src/services/availabilityService.ts` y `functions/src/booking/rules.ts` (también la usan los días extra y los bloqueos).",
+   "Textos que dicen \"5 días\" se actualizan (`ScheduleStepPage`, `DayPicker`, `useAvailability`, cupones).",
+   "El selector de días se ve bien con 10 días en el celular (desplazamiento horizontal).",
+   "Los slots de los 10 días existen o se generan (revisar la función que crea los slots y su índice).",
+   "Tests de ventana: día 10 se puede, día 11 no. `npm run check` pasa."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "reservas",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=269-6648"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Cliente",
+  "name": "[perfil] celular-internacional",
+  "story": "Como cliente extranjero o con un número nuevo de Bolivia quiero registrar mi celular sin que me lo rechacen.",
+  "acceptance": [
+   "El campo de celular trae **Bolivia +591 por defecto**, pero el código de país se puede cambiar (selector con búsqueda).",
+   "Bolivia: se aceptan números de 8 dígitos que empiezan con **5, 6 o 7** (hoy `BOLIVIA_MOBILE = /^[67][0-9]{7}$/`).",
+   "Otros países: validación por país (p. ej. con `libphonenumber-js`), guardado en formato E.164 (`+<código><número>`).",
+   "Aplica en registro, edición de contacto (`EditContactSheet`) y walk-in del barbero (`agendaService`, `functions/src/booking/walkIn.ts`); el servidor valida igual que el cliente.",
+   "Los números ya guardados con +591 se siguen mostrando y editando bien.",
+   "Tests: 5xxxxxxx de Bolivia válido, número extranjero válido, número inválido. `npm run check` pasa."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "UI/UX",
+   "OpenSpec"
+  ],
+  "spec": "perfil-cliente",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
  }
 ]
