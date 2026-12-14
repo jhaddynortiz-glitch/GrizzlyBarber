@@ -6,16 +6,20 @@ Registro, inicio de sesión y control de acceso por rol (cliente, barbero) con F
 ## Requirements
 
 ### Requirement: Registro con email y contraseña
-The system SHALL allow a visitor to create a client account with full name, email, phone (+591) and password (minimum 8 characters), after accepting the terms of service.
+The system SHALL allow a visitor to create a client account with full name, Bolivian mobile phone (+591), email and password (minimum 8 characters), after accepting the terms of service.
 
 #### Scenario: Registro exitoso
-- **WHEN** el visitante completa nombre, email, celular y una contraseña de 8 o más caracteres, y acepta los términos
-- **THEN** el sistema MUST crear la cuenta en Firebase Auth y el documento `users/{uid}` con `role: 'client'`
-- **AND** MUST redirigir al Inicio del cliente
+- **WHEN** el visitante completa nombre, celular, correo y una contraseña de 8 o más caracteres, y acepta los términos
+- **THEN** el sistema MUST crear la cuenta en Firebase Auth y el perfil `users/{uid}` con nombre, correo, celular y fecha de aceptación de términos
+- **AND** MUST llevarlo a la ruta pedida (`?redirect=`) o, si no hay, al Inicio
 
 #### Scenario: Datos inválidos
-- **WHEN** falta un campo obligatorio, el email es inválido o ya existe, o la contraseña tiene menos de 8 caracteres
+- **WHEN** falta un campo obligatorio, el celular no tiene 8 dígitos empezando en 6 o 7, el correo es inválido, la contraseña tiene menos de 8 caracteres o no se aceptaron los términos
 - **THEN** el sistema MUST mostrar el error junto al campo y NO SHALL crear la cuenta
+
+#### Scenario: Correo ya registrado
+- **WHEN** el correo ya pertenece a una cuenta
+- **THEN** el sistema MUST indicarlo y ofrecer ir a "Iniciar sesión"
 
 ### Requirement: Inicio de sesión
 The system SHALL allow users to sign in with email and password or with a Google account.
@@ -54,12 +58,34 @@ The system SHALL route each user to the area of their role and MUST block access
 - **WHEN** un visitante sin sesión abre una ruta que la requiere
 - **THEN** el sistema MUST redirigir a `/login` y volver a la ruta original después de iniciar sesión
 
+#### Scenario: Inicio visible sin sesión
+- **WHEN** un visitante sin sesión abre `/`
+- **THEN** el sistema MUST mostrar el Inicio con la opción "Iniciar sesión" en el header
+- **AND** al elegir Reservar, Mis Citas o Perfil MUST redirigir a `/login` y volver a esa sección después de iniciar sesión
+
+#### Scenario: Rol equivocado
+- **WHEN** un usuario abre una ruta de otro rol (por ejemplo, un cliente abre `/barbero/agenda`)
+- **THEN** el sistema MUST redirigirlo al inicio de su propio rol
+
+#### Scenario: Sesión en resolución
+- **WHEN** la app todavía está comprobando si hay una sesión activa
+- **THEN** MUST mostrar una pantalla de carga y NO SHALL redirigir hasta conocer el resultado
+
 ### Requirement: Asignación de roles
-The `role` field SHALL only be assigned server-side (Admin SDK script) and MUST NOT be writable by clients.
+The `role` field SHALL only be assigned server-side with the administration script `set-barber` (Admin SDK) and MUST NOT be writable by clients.
 
 #### Scenario: Cliente intenta cambiar su rol
 - **WHEN** un cliente intenta escribir el campo `role` de su documento
 - **THEN** Firestore MUST rechazar la escritura
+
+#### Scenario: Asignar el rol de barbero
+- **WHEN** el responsable ejecuta `set-barber` con el correo de un usuario existente y el identificador de un barbero
+- **THEN** el usuario MUST recibir el custom claim `role: 'barber'` y el barbero MUST quedar vinculado a ese usuario (`userId`)
+- **AND** al volver a iniciar sesión, el usuario MUST entrar a la agenda del barbero
+
+#### Scenario: Usuario o barbero inexistente
+- **WHEN** el correo no corresponde a un usuario o el barbero no existe
+- **THEN** el script MUST terminar con un error claro sin modificar nada
 
 ### Requirement: Cierre de sesión
 The system SHALL let any signed-in user sign out from their profile.
@@ -67,3 +93,67 @@ The system SHALL let any signed-in user sign out from their profile.
 #### Scenario: Cerrar sesión
 - **WHEN** el usuario pulsa "Cerrar sesión"
 - **THEN** el sistema MUST terminar la sesión y redirigir a `/login`
+
+### Requirement: Registro con Google
+The registration screen SHALL allow signing up with Google and MUST collect the missing mobile phone and terms acceptance on the same screen before continuing.
+
+#### Scenario: Google sin celular
+- **WHEN** el visitante se registra con Google y su perfil no tiene celular
+- **THEN** la pantalla MUST pedir solo celular y aceptación de términos, con el nombre y correo de Google ya completados
+- **AND** NO SHALL continuar hasta guardarlos
+
+#### Scenario: Google con perfil completo
+- **WHEN** el usuario que se registra con Google ya tiene celular en su perfil
+- **THEN** el sistema MUST llevarlo directamente a la ruta pedida o al Inicio
+
+### Requirement: Perfil del usuario en Firestore
+Each user SHALL only create, read and update their own profile document, and MUST NOT be able to write their role.
+
+#### Scenario: Escribir el perfil propio
+- **WHEN** un usuario guarda su perfil con campos válidos
+- **THEN** Firestore MUST aceptar la escritura
+
+#### Scenario: Perfil ajeno o rol
+- **WHEN** un usuario intenta leer o escribir el perfil de otro, o incluir el campo `role` en el suyo
+- **THEN** Firestore MUST rechazar la operación
+
+### Requirement: Recordarme
+The login screen SHALL let the user choose whether the session persists after closing the browser.
+
+#### Scenario: Recordarme marcado
+- **WHEN** el usuario inicia sesión con "Recordarme en este equipo" marcado
+- **THEN** la sesión MUST seguir activa al cerrar y volver a abrir el navegador
+
+#### Scenario: Recordarme desmarcado
+- **WHEN** el usuario inicia sesión con "Recordarme en este equipo" desmarcado
+- **THEN** la sesión MUST terminar al cerrar la pestaña o el navegador
+
+### Requirement: Retorno tras iniciar sesión
+After signing in, the system SHALL return the user to the protected route that sent them to the login, when that route belongs to their role, and MUST ignore redirect targets outside the application.
+
+#### Scenario: Volver a la sección pedida
+- **WHEN** un cliente llega a `/login?redirect=%2Fcitas` e inicia sesión
+- **THEN** el sistema MUST llevarlo a `/citas`
+
+#### Scenario: Ruta de otro rol
+- **WHEN** un cliente llega a `/login?redirect=%2Fbarbero%2Fagenda` e inicia sesión
+- **THEN** el sistema MUST llevarlo al inicio de su rol (`/`)
+
+#### Scenario: Destino externo
+- **WHEN** el parámetro `redirect` apunta fuera de la aplicación (por ejemplo `//sitio-externo.com`)
+- **THEN** el sistema MUST ignorarlo y llevar al usuario al inicio de su rol
+
+### Requirement: Mensajes de error del inicio de sesión
+The login screen SHALL show errors in Spanish and MUST NOT reveal whether the email exists.
+
+#### Scenario: Campos vacíos o correo inválido
+- **WHEN** el usuario envía el formulario con el correo vacío o mal escrito, o sin contraseña
+- **THEN** el sistema MUST mostrar el error junto al campo y NO SHALL contactar a Firebase
+
+#### Scenario: Demasiados intentos o sin conexión
+- **WHEN** Firebase rechaza el ingreso por demasiados intentos o por falta de conexión
+- **THEN** el sistema MUST mostrar un mensaje que explique la causa y cómo continuar
+
+#### Scenario: Ventana de Google cerrada
+- **WHEN** el usuario cierra la ventana de Google sin completar el ingreso
+- **THEN** el sistema NO SHALL mostrar un error
