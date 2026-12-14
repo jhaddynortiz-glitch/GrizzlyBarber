@@ -1,14 +1,12 @@
-import { Clock, MapPin, Navigation } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { Clock, MapPin, Minus, Navigation, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { focusRing } from '@/components/ui/focus';
 import { buttonVariants } from '@/components/ui/variants';
 import { useSection } from '@/hooks/useSection';
 import { cn } from '@/lib/cn';
-import { getShop, mapsEmbedUrl, mapsUrl } from '@/services/shopService';
+import { getShop, MAP_ZOOM, mapsEmbedUrl, mapsUrl } from '@/services/shopService';
 import { formatOpeningHours, isOpenToday } from './format';
 import { SectionHeading } from './SectionHeading';
-
-/** Leaflet se descarga solo cuando hay mapa que mostrar (inicio-ubicacion D2). */
-const ShopMap = lazy(() => import('./ShopMap'));
 
 /** Una falla síncrona (p. ej. Firestore sin configurar) se trata como lectura fallida. */
 const loadShop = () => Promise.resolve().then(getShop);
@@ -17,8 +15,14 @@ const loadShop = () => Promise.resolve().then(getShop);
  * "Nuestra ubicación" del Inicio (Figma 864:4038, inicio-ubicacion).
  * Sin datos de la barbería o si su lectura falla, la sección no se muestra (D4).
  */
+const zoomButton = cn(
+  'flex h-8 w-8 items-center justify-center bg-surface-lowest/90 text-on-surface hover:bg-surface-highest disabled:cursor-not-allowed disabled:opacity-40',
+  focusRing,
+);
+
 export function LocationSection({ now = new Date() }: { now?: Date }) {
   const section = useSection('shop', loadShop);
+  const [zoom, setZoom] = useState<number>(MAP_ZOOM.initial);
   if (!section || section.status === 'error') return null;
   if (section.status === 'loading') {
     return (
@@ -30,7 +34,6 @@ export function LocationSection({ now = new Date() }: { now?: Date }) {
 
   const hours = shop.openingHours;
   const open = hours ? isOpenToday(hours, now) : null;
-  const mapLabel = `Mapa de ${shop.name || 'la barbería'}`;
 
   return (
     <section aria-labelledby="location-title">
@@ -42,24 +45,40 @@ export function LocationSection({ now = new Date() }: { now?: Date }) {
         )}
       </SectionHeading>
       <div className="overflow-hidden rounded-2xl border border-outline-variant bg-surface-low">
-        {/* El mapa es un apoyo: la dirección y el botón no dependen de él (D4). */}
-        <div className="relative isolate h-[196px] bg-surface-high">
-          {shop.location ? (
-            <div role="region" aria-label={mapLabel} className="h-full w-full">
-              <Suspense fallback={null}>
-                <ShopMap location={shop.location} name={shop.name || 'Grizzly Barber'} />
-              </Suspense>
-            </div>
-          ) : (
-            // Sin coordenadas: búsqueda de la dirección en el mapa embebido de Google.
-            <iframe
-              title={mapLabel}
-              src={mapsEmbedUrl(shop)}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="h-full w-full border-0 [filter:invert(90%)_hue-rotate(180deg)_grayscale(40%)]"
-            />
-          )}
+        <div className="relative h-[196px] bg-surface-high">
+          {/* Mapa decorativo: la dirección y el botón no dependen de él (D4). */}
+          <iframe
+            title={`Mapa de ${shop.name || 'la barbería'}`}
+            src={mapsEmbedUrl(shop, zoom)}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            className="h-full w-full border-0 [filter:invert(90%)_hue-rotate(180deg)_grayscale(40%)]"
+          />
+          <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-surface-lowest/90 px-2.5 py-1 text-[10px] font-medium text-on-surface">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-primary" />
+            Google Maps
+          </span>
+          {/* Zoom propio: en el celular el mapa embebido pide dos dedos y no muestra botones fiables. */}
+          <div className="absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-lg border border-outline-variant">
+            <button
+              type="button"
+              aria-label="Acercar mapa"
+              className={zoomButton}
+              disabled={zoom >= MAP_ZOOM.max}
+              onClick={() => setZoom((z) => Math.min(z + 1, MAP_ZOOM.max))}
+            >
+              <Plus aria-hidden className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Alejar mapa"
+              className={cn(zoomButton, 'border-t border-outline-variant')}
+              disabled={zoom <= MAP_ZOOM.min}
+              onClick={() => setZoom((z) => Math.max(z - 1, MAP_ZOOM.min))}
+            >
+              <Minus aria-hidden className="h-4 w-4" />
+            </button>
+          </div>
         </div>
         <div className="flex flex-col gap-4 p-4">
           <div className="flex gap-3">

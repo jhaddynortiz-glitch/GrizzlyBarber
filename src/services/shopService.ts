@@ -98,11 +98,15 @@ export function mapsUrl(
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery(shop))}`;
 }
 
-/** Mapa embebido de Google sin clave, solo cuando faltan coordenadas (inicio-ubicacion D2). */
+/** Zoom del mapa embebido: inicial y límites de los botones + / − (inicio-ubicacion D2). */
+export const MAP_ZOOM = { initial: 17, min: 12, max: 20 } as const;
+
+/** Mapa embebido sin clave de API (inicio-ubicacion D2). */
 export function mapsEmbedUrl(
   shop: Pick<ShopInfo, 'address' | 'city'> & { location?: ShopLocation | null },
+  zoom: number = MAP_ZOOM.initial,
 ): string {
-  return `https://www.google.com/maps?q=${encodeURIComponent(mapsQuery(shop))}&z=17&output=embed`;
+  return `https://www.google.com/maps?q=${encodeURIComponent(mapsQuery(shop))}&z=${zoom}&output=embed`;
 }
 
 /** Solo para tests. */

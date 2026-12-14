@@ -13,18 +13,16 @@ openingHours?: WeeklySchedule | null;              // "0" (domingo) … "6"; nul
 
 El seed agrega `openingHours` (lunes a sábado 9–21, domingo cerrado, según Figma) y `location`. `seed-validation` los valida si están presentes. **Las coordenadas las fija el responsable** (copiadas de Google Maps); no se inventan. Mientras falten, todo funciona con la dirección.
 
-## D2 — Mapa: Leaflet + OpenStreetMap (con coordenadas)
+## D2 — Mapa: iframe de Google Maps sin clave
 
-Con `location`, el mapa es **Leaflet** con teselas de **OpenStreetMap**, en `ShopMap.tsx`, cargado con `React.lazy` (Leaflet va en su propio archivo y solo se descarga si hay mapa):
+Se usa `https://www.google.com/maps?q=<lat>,<lng>&z=17&output=embed` (o `q=<dirección, ciudad, Bolivia>` sin coordenadas) en un `<iframe>`:
 
-- Arrastre y zoom (botones + / − y pellizco) inmediatos, entre 12 y 19 (inicial 17). La rueda del ratón no hace zoom, para no atrapar el desplazamiento de la página.
-- **Pin propio** dorado con el nombre de la barbería (`divIcon`, `mapPin.ts`; el nombre se escapa).
-- Tono oscuro con un filtro CSS solo sobre las teselas; controles y atribución "© OpenStreetMap" con los tokens de la app (`index.css`).
-- Sin clave de API ni costo. El uso es bajo (una barbería), dentro de la política de uso de las teselas de OSM.
+- `loading="lazy"`, `title="Mapa de Grizzly Barber"`, `referrerPolicy="no-referrer-when-downgrade"`, alto fijo (196 px como el Figma) para no mover el layout.
+- Tono oscuro con un filtro CSS (`invert` + `hue-rotate` + `grayscale` parcial) para acercarse al Figma. Se define una vez como clase utilitaria del componente, sin colores sueltos.
+- Chip "Google Maps" sobre el mapa, como el Figma.
+- **Zoom propio** con botones + / − (como el Figma): cambian el parámetro `z` del iframe entre 12 y 20 (inicial 17). En el celular el mapa embebido exige dos dedos y sus controles no siempre se ven, así que no se depende de ellos.
 
-Sin `location`, se usa el mapa embebido de Google sin clave (`output=embed`) buscando la dirección, como respaldo.
-
-Descartado: el iframe de Google como mapa principal (en el celular no deja arrastrar con un dedo, no muestra pin al buscar por coordenadas y cada cambio de zoom recarga el iframe) y las APIs con clave (Maps JavaScript, Embed, Static: requieren facturación).
+Alternativas descartadas: Maps Embed API o Static Maps (requieren clave de API, facturación y restricción por dominio), y una imagen fija (hay que mantenerla a mano y no permite zoom). El iframe sin clave no tiene costo; si Google lo limitara, D4 mantiene la sección útil.
 
 ## D3 — Abierto / cerrado y horario
 
