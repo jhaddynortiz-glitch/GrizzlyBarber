@@ -1,7 +1,7 @@
 # Producto: Grizzly Barber
 
-> **Estado:** Borrador v1.3, con las decisiones del responsable del 2026-11-18 incorporadas (ver §10).
-> **Fuente:** Figma `Grizzlybarber`, solo las secciones aprobadas **CLIENTE**, **BARBERO** y **PERFIL (barbero)**. El resto del archivo se considera sugerencia no aprobada.
+> **Estado:** Borrador v1.4, con las decisiones del responsable hasta el 2026-12-14 incorporadas (ver §10).
+> **Fuente:** Figma `Grizzlybarber`, solo las secciones aprobadas **CLIENTE**, **BARBERO**, **PERFIL (barbero)** y **SUPER ADMIN** (aprobada el 2026-12-14). El resto del archivo se considera sugerencia no aprobada.
 > **Uso:** Este documento es la fuente de verdad funcional. Las specs de OpenSpec y las tarjetas de Trello se derivan de aquí. Lo que no está aquí no se implementa.
 
 Leyenda: ✅ confirmado (diseño o decisión) · ❓ por confirmar · 🚫 fuera del alcance actual · ✏️ requiere ajuste en Figma
@@ -10,10 +10,11 @@ Leyenda: ✅ confirmado (diseño o decisión) · ❓ por confirmar · 🚫 fuera
 
 ## 1. Visión
 
-Plataforma web **mobile-first** (PWA) para la barbería Grizzly Barber en Santa Cruz de la Sierra, Bolivia. Permite:
+Plataforma web **mobile-first** (PWA) para la barbería Grizzly Barber en **Miraflores, La Paz**, Bolivia. Permite:
 
 - Al **cliente**: reservar un turno pagando un adelanto por QR, gestionar sus citas, valorar el servicio, acumular cortes para obtener un servicio gratis y guardar su ficha técnica de corte.
 - Al **barbero**: ver su agenda del día, atender y cobrar el saldo, y gestionar su disponibilidad, sus servicios, sus precios y sus tiempos.
+- Al **administrador (Super Admin)**: ver los indicadores del negocio y gestionar barberos, reservas, clientes, catálogo, cupones y la configuración de la barbería.
 
 Contexto local: moneda **Bs**, teléfonos **+591**, pago del adelanto con el **QR estático del BNB** (QR interoperable) y verificación del barbero.
 
@@ -23,13 +24,15 @@ Contexto local: moneda **Bs**, teléfonos **+591**, pago del adelanto con el **Q
 
 | Incluido ✅                                           | Excluido 🚫                                                                           |
 | :---------------------------------------------------- | :------------------------------------------------------------------------------------ |
-| Auth (email + contraseña, Google)                     | Rol **Admin** y panel de administración                                               |
+| Auth (email + contraseña, Google)                     | Niveles de cliente (Black / Gold / VIP)                                               |
 | App del cliente: Inicio, Reservar, Mis Citas, Perfil  | Pantallas del barbero **Mi Sillón** y **Caja** (se crearán tareas cuando se aprueben) |
-| App del barbero: Agenda, Cobro, Perfil                | Niveles de cliente (Black / Gold / VIP)                                               |
+| App del barbero: Agenda, Cobro, Perfil                | Varios admins con permisos distintos (hay un solo rol `admin`)                        |
 | Pago del adelanto con QR estático (BNB)               | Recompensas intermedias ("Ritual Barba")                                              |
 | Fidelización básica: **5 cortes = 1 servicio gratis** | Multi-sucursal, Apple/Google Wallet, coctelería                                       |
+| **Panel de administración (Super Admin)** (§4.4)      |                                                                                       |
+| Sección **Nuestra ubicación** en el Inicio (§6.8)     |                                                                                       |
 
-Sin admin, la **carga inicial** (servicios base, barberos, roles) se hace con **scripts de seed** o desde la consola de Firebase. Ver §7.
+La **carga inicial** (servicios base, barberos, roles) se hace con **scripts de seed**. Con el panel de administración, el catálogo, los cupones, los barberos y la configuración se gestionan desde allí; el rol `admin` se asigna siempre por script. Ver §7.
 
 ---
 
@@ -39,11 +42,12 @@ Sin admin, la **carga inicial** (servicios base, barberos, roles) se hace con **
 | :--------------- | :------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------ |
 | **Cliente** ✅   | Usuario registrado que reserva y gestiona sus citas.                                              | Inicio · Reservar · Mis Citas · Perfil                                    |
 | **Barbero** ✅   | Profesional que atiende turnos, cobra y administra **sus propios** servicios, precios y horarios. | Agenda · Perfil ✏️ (quitar Mi Sillón y Caja mientras no estén aprobadas)  |
-| **Admin** 🚫     | No existe en este alcance.                                                                        | —                                                                         |
+| **Admin** ✅     | Dueño o encargado de la barbería (Super Admin). Ve y gestiona todo el negocio (§4.4, §6.7).       | Resumen · Barberos · Reservas · Usuarios · Negocio                        |
 | **Visitante** ✅ | Sin sesión: puede ver el Inicio; para reservar, ver sus citas o su perfil debe iniciar sesión.    | Inicio · Reservar · Mis Citas · Perfil (las tres últimas llevan al login) |
 
-- Ambos roles usan el mismo login. Después de autenticarse se redirige según el rol.
-- El rol **barbero no se autoasigna**: lo otorga el responsable con un script (ver §7).
+- Todos los roles usan el mismo login. Después de autenticarse se redirige según el rol (admin → `/admin`).
+- El rol **barbero no se autoasigna**: lo otorga el responsable con un script o el admin desde el panel (§4.4).
+- El rol **admin no se autoasigna ni se otorga desde la app**: solo con un script con Admin SDK.
 
 ---
 
@@ -62,21 +66,21 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 ### 4.2 Cliente
 
-| Pantalla                     | Ruta propuesta           | Figma          | Contenido                                                                                                                                                                                                        |
-| :--------------------------- | :----------------------- | :------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inicio                       | `/`                      | `426-14704`    | Hero, "Tu próximo turno confirmado", carta de servicios, carrusel de barberos (rating, disponibilidad hoy, "Elegir"), "La experiencia Grizzly", **tarjeta de fidelización** ✏️ (ver §6.6), CTA "Agenda tu cita". |
-| Reservar · Paso 1 Servicio   | `/reservar/servicio`     | `269-1059`     | Servicios con foto, descripción y precio **desde** (el precio final depende del barbero).                                                                                                                        |
-| Reservar · Paso 2 Barbero    | `/reservar/barbero`      | `269-7085`     | Barberos que ofrecen el servicio, con rating, especialidades, disponibilidad y **su precio y duración** para ese servicio ✏️.                                                                                    |
-| Reservar · Paso 3 Día y hora | `/reservar/horario`      | `269-5816`     | Días con cupos libres y grilla de horarios del barbero elegido.                                                                                                                                                  |
-| Reservar · Paso 4 Pago       | `/reservar/pago`         | `269-8773`     | Resumen, total, adelanto fijo (Bs 10), QR estático del BNB, temporizador de 10:00. Si se usa un **servicio gratis** no hay pago (§6.6).                                                                          |
-| Reservar · Verificando       | — (estado)               | `269-9288`     | "Detectando transferencia…" / "Por verificar" mientras el barbero confirma el pago.                                                                                                                              |
-| Reservar · Confirmado        | `/reservar/confirmado`   | `269-9447`     | Pase con código `#GB-XXXXX`, barbero, fecha, hora y duración, dirección y sillón, desglose y saldo a pagar en el salón.                                                                                          |
-| Mis Citas · Próximas         | `/citas`                 | `269-10286`    | Fecha, cuenta regresiva, barbero, servicio, dirección + "Ver mapa", desglose, "Cancelar cita".                                                                                                                   |
-| Mis Citas · Completadas      | `/citas?tab=completadas` | `269-10382`    | Valoración (estrellas + comentario) o botón "Valorar corte".                                                                                                                                                     |
-| Mis Citas · Canceladas       | `/citas?tab=canceladas`  | `269-10470`    | Motivo, anticipación y estado del adelanto (devuelto o perdido).                                                                                                                                                 |
-| Modal Cancelar               | — (bottom sheet)         | `269-10580`    | Política de reembolso + motivo.                                                                                                                                                                                  |
-| Modal Valorar                | — (bottom sheet)         | `269-10510`    | Estrellas, chips de lo destacado, comentario.                                                                                                                                                                    |
-| Perfil                       | `/perfil`                | `269-10077` ✏️ | Datos del cliente, **progreso de cortes (x/5)** y servicios gratis disponibles, ficha técnica de corte, recordatorios, cerrar sesión. _Quitar "Nivel Black" y la barra de 250/300 pts._                          |
+| Pantalla                     | Ruta propuesta           | Figma          | Contenido                                                                                                                                                                                                                                                  |
+| :--------------------------- | :----------------------- | :------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inicio                       | `/`                      | `426-14704`    | Hero, "Tu próximo turno confirmado", carta de servicios, carrusel de barberos (rating, disponibilidad hoy, "Elegir"), "La experiencia Grizzly", **tarjeta de fidelización** ✏️ (ver §6.6), **Nuestra ubicación** (`864-4038`, §6.8), CTA "Agenda tu cita". |
+| Reservar · Paso 1 Servicio   | `/reservar/servicio`     | `269-1059`     | Servicios con foto, descripción y precio **desde** (el precio final depende del barbero).                                                                                                                                                                  |
+| Reservar · Paso 2 Barbero    | `/reservar/barbero`      | `269-7085`     | Barberos que ofrecen el servicio, con rating, especialidades, disponibilidad y **su precio y duración** para ese servicio ✏️.                                                                                                                              |
+| Reservar · Paso 3 Día y hora | `/reservar/horario`      | `269-5816`     | Días con cupos libres y grilla de horarios del barbero elegido.                                                                                                                                                                                            |
+| Reservar · Paso 4 Pago       | `/reservar/pago`         | `269-8773`     | Resumen, total, adelanto fijo (Bs 10), QR estático del BNB, temporizador de 10:00. Si se usa un **servicio gratis** no hay pago (§6.6).                                                                                                                    |
+| Reservar · Verificando       | — (estado)               | `269-9288`     | "Detectando transferencia…" / "Por verificar" mientras el barbero confirma el pago.                                                                                                                                                                        |
+| Reservar · Confirmado        | `/reservar/confirmado`   | `269-9447`     | Pase con código `#GB-XXXXX`, barbero, fecha, hora y duración, dirección y sillón, desglose y saldo a pagar en el salón.                                                                                                                                    |
+| Mis Citas · Próximas         | `/citas`                 | `269-10286`    | Fecha, cuenta regresiva, barbero, servicio, dirección + "Ver mapa", desglose, "Cancelar cita".                                                                                                                                                             |
+| Mis Citas · Completadas      | `/citas?tab=completadas` | `269-10382`    | Valoración (estrellas + comentario) o botón "Valorar corte".                                                                                                                                                                                               |
+| Mis Citas · Canceladas       | `/citas?tab=canceladas`  | `269-10470`    | Motivo, anticipación y estado del adelanto (devuelto o perdido).                                                                                                                                                                                           |
+| Modal Cancelar               | — (bottom sheet)         | `269-10580`    | Política de reembolso + motivo.                                                                                                                                                                                                                            |
+| Modal Valorar                | — (bottom sheet)         | `269-10510`    | Estrellas, chips de lo destacado, comentario.                                                                                                                                                                                                              |
+| Perfil                       | `/perfil`                | `269-10077` ✏️ | Datos del cliente, **progreso de cortes (x/5)** y servicios gratis disponibles, ficha técnica de corte, recordatorios, cerrar sesión. _Quitar "Nivel Black" y la barra de 250/300 pts._                                                                    |
 
 ### 4.3 Barbero
 
@@ -86,6 +90,20 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 | Cobro de turno   | — (bottom sheet)     | `12-14370`       | Total, abono, saldo por cobrar, método (QR o pagar en caja), notas y preferencias del cliente. Al confirmar, la cita pasa a `completed` y **suma un corte** al cliente.                                                                                                 |
 | Perfil barbero   | `/barbero/perfil`    | `41-16709`       | Rating, cortes realizados, estado actual + pausa; turno y jornada semanal; alertas VIP ✏️ (sin walk-ins express); **Mis especialidades: precio y duración editables** ("Editar catálogo y tiempos"); preferencias de sillón; bloquear días o vacaciones; cerrar sesión. |
 | Editar servicios | `/barbero/servicios` | ❓ sin diseño ✏️ | Activar o desactivar servicios del catálogo base y fijar su precio y duración.                                                                                                                                                                                          |
+
+### 4.4 Admin (Super Admin) ✅
+
+Sección **SUPER ADMIN** del Figma (aprobada el 2026-12-14).
+
+| Pantalla                 | Ruta propuesta          | Figma      | Contenido                                                                                                                                                                                                                                                                                                              |
+| :----------------------- | :---------------------- | :--------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Resumen                  | `/admin`                | `871-4049` | Periodo (Hoy, Semana, Mes, Rango). **Acciones pendientes** (QR por verificar, devoluciones). Ingresos, completadas (app / walk-in), cancelaciones (y no-show), rating global; ingresos salón vs barberos y QR vs efectivo; ingresos de los últimos 7 días; motivos de cancelación; **embudo de la web**; top barberos. |
+| Barberos                 | `/admin/barberos`       | `871-4250` | Lista con estado (activo, en pausa, inactivo), cortes, ingresos, rating y % de cancelación. Filtros por estado. Botón "+ Nuevo".                                                                                                                                                                                       |
+| Detalle de barbero       | `/admin/barberos/:id`   | `873-4048` | Pestañas **Métricas y caja**, **Agenda de hoy** y **Servicios**. Acciones: editar perfil, precios y horarios; desvincular correo; desactivar.                                                                                                                                                                          |
+| Nuevo barbero            | `/admin/barberos/nuevo` | `873-4158` | 1. Cuenta (correo de una cuenta registrada; el rol `barber` lo asigna una Cloud Function). 2. Perfil público (nombre, rango, sillón, especialidades). 3. Días y turno. 4. Servicios que ofrece. "Guardar y activar barbero".                                                                                           |
+| Reservas y cancelaciones | `/admin/reservas`       | `873-4233` | Buscador (código, cliente, barbero). Filtros: Incidencias, Todas, Canceladas, No-show. **Aprobar / rechazar QR** y **marcar devolución como hecha**.                                                                                                                                                                   |
+| Usuarios                 | `/admin/usuarios`       | `874-4048` | Totales (registrados, nuevos del mes, recurrentes). Buscador y filtros (frecuentes, con corte gratis, con cancelaciones). Ficha del cliente: código, contacto, cortes, gasto, sellos, ficha técnica e historial de citas.                                                                                              |
+| Negocio                  | `/admin/negocio`        | `874-4160` | Finanzas y pagos QR (reparto barbero/salón, adelanto fijo, cuenta QR BNB), **catálogo base**, **cupones**, fidelización y ubicación. Cerrar sesión.                                                                                                                                                                    |
 
 ---
 
@@ -129,6 +147,13 @@ Después de una cita completada: estrellas (1–5), chips de lo destacado y come
 
 El barbero define su turno, los días laborables, pausas y días bloqueados, y el **precio y la duración de cada servicio que ofrece**.
 
+### 5.7 Administración ✅
+
+1. El responsable asigna el rol `admin` con un script. Al iniciar sesión, el admin entra a `/admin`.
+2. **Alta de barbero:** el admin ingresa el correo de una cuenta ya registrada; una Cloud Function le asigna el rol `barber` y crea su documento con perfil, horario y servicios.
+3. **Incidencias:** el admin ve los pagos por verificar y las devoluciones pendientes de todos los barberos; puede aprobar o rechazar un QR (igual que el barbero) y marcar una devolución como hecha.
+4. **Negocio:** el admin edita el catálogo base y los cupones sin desplegar código.
+
 ---
 
 ## 6. Reglas de negocio
@@ -151,7 +176,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | S1  | Existe un **catálogo base** de servicios (nombre, descripción, foto, categoría, precio y duración sugeridos).                  | ✅     |
 | S2  | Cada barbero puede **ofrecer o no** cada servicio y fijar **su propio precio y duración**.                                     | ✅     |
 | S3  | Un cambio de precio **no afecta citas ya creadas**: la cita guarda una copia del precio y la duración del momento de reservar. | ✅     |
-| S4  | El catálogo base lo carga el responsable (seed o consola) mientras no exista admin.                                            | ✅     |
+| S4  | El catálogo base lo gestiona el **admin** desde el panel (antes: seed o consola).                                              | ✅     |
 
 ### 6.3 Agenda
 
@@ -203,18 +228,39 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 - Quitar "Acumulas 25 pts" de Mis Citas. Reemplazar por "Esta cita suma 1 corte a tu tarjeta".
 - Quitar el nivel "Black" del perfil.
 
+### 6.7 Administración
+
+| #   | Regla                                                                                                                                                                                                                                                                                                                                                                                    | Estado |
+| :-- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----- |
+| AD1 | El rol `admin` es un **custom claim** asignado solo por script (Admin SDK). No existe pantalla para crear admins.                                                                                                                                                                                                                                                                        | ✅     |
+| AD2 | Toda escritura del admin (alta o baja de barbero, catálogo, cupones, configuración, aprobación de QR, devoluciones) pasa por **Cloud Functions** que validan el claim; nunca hay escritura directa desde el cliente.                                                                                                                                                                     | ✅     |
+| AD3 | Las métricas del Resumen se calculan **en el servidor**.                                                                                                                                                                                                                                                                                                                                 | ✅     |
+| AD4 | Cada acción del admin sobre una cita, un barbero o la configuración queda registrada (quién, cuándo, qué).                                                                                                                                                                                                                                                                               | ✅     |
+| AD5 | Desactivar un barbero lo oculta de la reserva. Sus **citas futuras se reasignan a otro barbero** libre en el mismo día y hora; la cita conserva precio, duración y adelanto, y el cliente ve el nuevo barbero. Si para alguna cita no hay barbero libre en ese horario, **la desactivación no se completa** hasta que el admin la reprograme a otro horario o la cancele con devolución. | ✅     |
+| AD7 | **Desvincular correo** quita el rol `barber` a la cuenta: vuelve a ser **cliente** y su documento de barbero queda inactivo (se conserva el historial). Requiere no tener citas futuras sin reasignar.                                                                                                                                                                                   | ✅     |
+| AD8 | El admin **puede editar** desde el panel el reparto barbero/salón, el adelanto fijo y la cuenta QR del BNB (incluida la imagen del QR). Los cambios no afectan a citas ya creadas. La retención de 10 min no se edita.                                                                                                                                                                   | ✅     |
+| AD6 | El **embudo de la web** (visitas al Inicio → inicio de reserva → pago QR → confirmadas) se mide con contadores propios, sin datos personales.                                                                                                                                                                                                                                            | ✅     |
+
+### 6.8 Ubicación
+
+| #   | Regla                                                                                                                                                                                       | Estado |
+| :-- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :----- |
+| U1  | El Inicio muestra **Nuestra ubicación**: mapa, nombre, ciudad, dirección, horario de atención y estado (**Abierto hoy** / **Cerrado hoy**) según la hora de Bolivia. Es visible sin sesión. | ✅     |
+| U2  | "Cómo llegar en Google Maps" abre Google Maps con la ubicación de la barbería.                                                                                                              | ✅     |
+| U3  | La dirección, la ciudad, las coordenadas y el horario de atención salen de `business_config/shop`; no se escriben en el código.                                                             | ✅     |
+
 ---
 
 ## 7. Arquitectura e implicaciones técnicas
 
-| Tema            | Decisión                                                                                                                                                                                           |
-| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth            | Firebase Auth: **Email/Password + Google**. El celular se guarda en el perfil, no se usa para iniciar sesión.                                                                                      |
-| Roles           | Se guardan como **custom claim** (`role`) asignado con un script con Admin SDK y se reflejan en `users/{uid}.role`, que el cliente no puede escribir.                                              |
-| Backend         | **Cloud Functions** para: registrar el cobro del adelanto y su verificación, expirar las citas no pagadas, sumar cortes y generar servicios gratis. Requiere el plan **Blaze** de Firebase.        |
-| Pago            | QR estático del BNB, detrás de la interfaz `PaymentProvider`. Si en el futuro se integra una pasarela, sus credenciales vivirán en el entorno de Functions (Secret Manager), nunca en el frontend. |
-| Datos sensibles | Los precios y montos se calculan en el servidor. El cliente nunca envía el monto a cobrar.                                                                                                         |
-| Seed            | Script `scripts/seed.mjs` que carga el catálogo base, los barberos y asigna roles.                                                                                                                 |
+| Tema            | Decisión                                                                                                                                                                                                            |
+| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Auth            | Firebase Auth: **Email/Password + Google**. El celular se guarda en el perfil, no se usa para iniciar sesión.                                                                                                       |
+| Roles           | `client`, `barber` y `admin`. Se guardan como **custom claim** (`role`) y se reflejan en `users/{uid}.role`, que el cliente no puede escribir. `admin` solo por script; `barber` por script o desde el panel admin. |
+| Backend         | **Cloud Functions** para: registrar el cobro del adelanto y su verificación, expirar las citas no pagadas, sumar cortes y generar servicios gratis. Requiere el plan **Blaze** de Firebase.                         |
+| Pago            | QR estático del BNB, detrás de la interfaz `PaymentProvider`. Si en el futuro se integra una pasarela, sus credenciales vivirán en el entorno de Functions (Secret Manager), nunca en el frontend.                  |
+| Datos sensibles | Los precios y montos se calculan en el servidor. El cliente nunca envía el monto a cobrar.                                                                                                                          |
+| Seed            | Script `scripts/seed.mjs` que carga el catálogo base, los barberos y asigna roles.                                                                                                                                  |
 
 ---
 
@@ -230,6 +276,10 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | `payments` (nueva)        | Cobro del adelanto e historial: `appointmentId`, monto, estado, referencia. Escritura solo desde el servidor.                                                                                                                                                                                                                                                                         |
 | `rewards` (nueva)         | `userId`, `status` (available/reserved/used/expired), `createdAt`, `expiresAt`, `appointmentId?`.                                                                                                                                                                                                                                                                                     |
 | `business_config/loyalty` | `cutsRequired: 5`, `maxRewardValue`, `rewardValidityDays: 90`.                                                                                                                                                                                                                                                                                                                        |
+| `business_config/shop`    | Se agregan `location` { lat, lng } y `openingHours` (horario de atención por día) para **Nuestra ubicación**.                                                                                                                                                                                                                                                                         |
+| `barbers` (admin)         | `status` (active / paused / inactive) y `email` vinculado, gestionados por el admin.                                                                                                                                                                                                                                                                                                  |
+| `adminLog` (nueva)        | Registro de acciones del admin: `adminId`, `action`, `target`, `at`, `details`. Solo servidor.                                                                                                                                                                                                                                                                                        |
+| `metrics_daily` (nueva)   | Contadores diarios del embudo (visitas al Inicio, inicio de reserva, llegada al pago, confirmadas). Sin datos personales. Solo servidor.                                                                                                                                                                                                                                              |
 
 ---
 
@@ -247,6 +297,9 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 10. Faltan diseños de: completar perfil (Google), recuperar clave y editar servicios del barbero.
 11. **Paso 3 de la reserva:** la grilla debe mostrar bloques de 1 hora en formato 24 h (09:00, 10:00…) y el selector de días solo los 5 días permitidos.
 12. **Perfil del barbero:** quitar el toggle "Walk-ins express · llenar espacios libres de 20 min".
+13. **Admin · Negocio:** dice "Adelanto fijo 10 Bs (**Retención 15 min**)"; la retención vigente es de **10 minutos** (decisión 2026-12-09).
+14. **Admin · Resumen y listas:** los datos de ejemplo (18.450 Bs, 486 usuarios, barberos con otros nombres) no se copian; salen de Firestore.
+15. **Ubicación:** el mapa del Figma es una ilustración; el mapa real (embed de Google Maps o imagen) se define en el cambio OpenSpec de la sección.
 
 ---
 
@@ -273,6 +326,14 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | 2026-12-14 | **No se usará Libélula.** El pago del adelanto es con el QR estático del BNB y verificación del barbero; el código de pasarela queda sin uso. Reemplaza las decisiones del 2026-11-18 sobre Libélula. |
 | 2026-12-14 | El adelanto es **fijo, Bs 10 por defecto** (configurable en `business_config/shop`), no el 20 % del precio.                                                                                           |
 | 2026-11-18 | El alcance del **servicio gratis** (qué cubre y cuándo vence) queda pendiente de definición.                                                                                                          |
+| 2026-12-14 | **Entra el panel de administración (Super Admin)** con las 7 pantallas de la sección SUPER ADMIN del Figma (§4.4, §6.7). Reemplaza la decisión del 2026-11-18 "Sin rol Admin".                        |
+| 2026-12-14 | El rol `admin` se asigna **solo por script**; las acciones del admin pasan por Cloud Functions y quedan registradas.                                                                                  |
+| 2026-12-14 | Se agrega la sección **Nuestra ubicación** al Inicio (Figma `864-4038`), con datos de `business_config/shop`.                                                                                         |
+| 2026-12-14 | La barbería está en **Miraflores, La Paz** (el documento decía Santa Cruz).                                                                                                                           |
+| 2026-12-14 | Al **desactivar un barbero**, sus citas futuras se **reasignan a otro barbero** (§6.7 AD5).                                                                                                           |
+| 2026-12-14 | Si al desactivar un barbero no hay otro libre para una cita, **la desactivación no se completa** hasta reprogramarla o cancelarla con devolución.                                                     |
+| 2026-12-14 | **Desvincular correo** hace que la cuenta deje de ser barbero y vuelva a ser cliente (§6.7 AD7).                                                                                                      |
+| 2026-12-14 | El admin **puede editar** el reparto barbero/salón, el adelanto y la cuenta QR desde el panel (§6.7 AD8).                                                                                             |
 
 ---
 
@@ -295,3 +356,4 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 4. Inventario de componentes (`docs/componentes.md`).
 5. Specs maestras por capacidad: `auth`, `catalogo`, `reservas`, `pagos`, `citas-cliente`, `perfil-cliente`, `agenda-barbero`, `perfil-barbero`, `fidelizacion`.
 6. Backlog en Trello.
+7. Panel de administración y ubicación: tarjetas `[admin] *` y `[cliente] inicio-ubicacion` en Trello (2026-12-14).

@@ -548,5 +548,437 @@
   "adapt": [
    "Sin diseño en Figma (producto §6.3 A4d)."
   ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[reservas] retencion-pago-10-min",
+  "story": "Como barbería quiero que un horario en pago quede retenido solo 10 minutos, para que los horarios abandonados vuelvan a estar disponibles antes (hoy el 53 % de las reservas vence sin pago y bloquea el horario 15 min).",
+  "acceptance": [
+   "La retención del horario y el plazo de pago de la cita (`paymentDeadline` / `heldUntil`) son de **10 minutos** (`HOLD_MINUTES` en `functions/src/booking/rules.ts`).",
+   "El contador del paso 4 parte de 10:00 y la cita pasa a `expired` y libera el horario al vencer.",
+   "Si el cliente ya subió el comprobante (`payment_review`) antes de vencer, la cita NO vence por tiempo (comportamiento actual).",
+   "Se corrige la contradicción de documentos: `docs/producto.md` (P3 y §5.2) y la spec `reservas` dicen 5 min, el código usa 15. Se actualizan los tres a 10 min y se registra la decisión con fecha en `docs/producto.md`.",
+   "Los comentarios y textos que mencionan 5 o 15 minutos (p. ej. `simulateExpiry` en `functions/src/index.ts`) se actualizan.",
+   "Tests de las reglas de plazo actualizados; `npm run check` pasa."
+  ],
+  "labels": [
+   "Firestore",
+   "Frontend",
+   "OpenSpec"
+  ],
+  "spec": "reservas",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": []
+ },
+ {
+  "epic": "Cliente",
+  "name": "[reservas] liberar-horario-al-salir-del-pago",
+  "story": "Como barbería quiero que el horario retenido en el paso de pago se libere si el cliente vuelve un paso atrás o se va a otra sección de la app, avisándole antes, sin perderlo cuando sale a la app de su banco a pagar.",
+  "acceptance": [
+   "En el paso 4 (`/reservar/pago`), mientras la cita está en `awaiting_payment` y sin comprobante enviado, cualquier cambio de ruta abre un **modal de confirmación**: \"Si sales de este paso, perderás el horario reservado\", con las acciones \"Quedarme\" y \"Salir y liberar horario\". Incluye: volver a un paso anterior, la flecha atrás del navegador, la navegación inferior (Inicio, Citas, Perfil…) y cualquier otro enlace interno.",
+   "\"Quedarme\" cierra el modal sin cambios. \"Salir y liberar horario\" libera la cita en el servidor y luego navega a la ruta elegida.",
+   "La liberación la hace una Cloud Function nueva (p. ej. `releaseHold`): solo el dueño de la cita, solo en `awaiting_payment` sin `paymentReport`; la cita sale de `awaiting_payment` y se borra el bloque en `slots`. Idempotente.",
+   "Salir de la app o del navegador (ir a la app del banco, cambiar de pestaña del navegador, bloquear el teléfono) **NO** libera el horario ni muestra el modal: el cliente vuelve al paso 4 y sigue su contador. Lo cubre el vencimiento de 10 min.",
+   "Recargar o cerrar la pestaña del navegador muestra el aviso nativo (`beforeunload`); el horario se libera al vencer los 10 min.",
+   "Con el comprobante ya enviado (`payment_review`), confirmada o vencida, salir del paso NO muestra el modal ni libera nada.",
+   "Al volver al paso 3 tras liberar, ese horario aparece de nuevo como disponible.",
+   "El modal reutiliza `BottomSheet`/Dialog de `src/components/ui` y los tokens existentes.",
+   "Navegación interna interceptada con `useBlocker` de React Router (el router ya es `createBrowserRouter`).",
+   "Tests: modal (mostrar al cambiar de ruta / quedarse / salir y liberar / no mostrar con comprobante enviado) y reglas de la Function (dueño, estado, idempotencia). `npm run check` pasa."
+  ],
+  "adapt": [
+   "Decisión del responsable (2026-12-09): el horario se libera al volver un paso atrás o cambiar de sección dentro de la app (p. ej. de `/reservar/pago` a `/` o `/perfil`), previo aviso; no al salir a otra app (el cliente va a la app del banco a pagar)."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "UI/UX",
+   "OpenSpec"
+  ],
+  "spec": "reservas",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[reservas] retencion-pago-10-min"
+  ]
+ },
+ {
+  "epic": "Fundación",
+  "name": "[infra] recuperar-error-de-version-tras-deploy",
+  "story": "Como cliente o barbero quiero que la app siga funcionando cuando se publica una versión nueva mientras la tengo abierta, en lugar de ver \"Unexpected Application Error! Failed to fetch dynamically imported module\".",
+  "acceptance": [
+   "**Recarga automática:** si falla la carga de una pantalla diferida (evento `vite:preloadError` o error en el `import()` de `page()` en `src/app/router.tsx`), la app recarga la página **una sola vez** para tomar la versión nueva. Una marca en `sessionStorage` evita bucles de recarga; se limpia tras una carga exitosa.",
+   "**Caché en Firebase Hosting (`firebase.json`):** `index.html` (y las rutas reescritas a él) con `Cache-Control: no-cache`; `/assets/**` (archivos con hash) con `Cache-Control: public, max-age=31536000, immutable`.",
+   "**Pantalla de error propia:** la ruta raíz tiene `errorElement`. Ante un error de carga de módulo muestra \"Hay una versión nueva de la app\" con el botón **Recargar**; ante otros errores, \"Algo salió mal\" con **Recargar** e **Ir al inicio**. En español, con tokens y componentes de `src/components/ui`; sin detalles técnicos en producción.",
+   "Nunca se muestra la pantalla de error por defecto de React Router (en inglés).",
+   "Tests: detección del error de carga de módulo, recarga única (no hay bucle si el segundo intento también falla) y render de la pantalla de error. `npm run check` pasa.",
+   "Verificación manual: con la app abierta en dev, desplegar una versión nueva y navegar a otra pantalla: la app se recarga sola sin mostrar el error."
+  ],
+  "labels": [
+   "Frontend",
+   "UI/UX",
+   "OpenSpec"
+  ],
+  "spec": "frontend-foundation",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": [
+   "Causa: cada deploy reemplaza los archivos JS con hash; una pestaña abierta con la versión anterior pide un archivo que ya no existe y la regla `** → /index.html` devuelve HTML en lugar de JS. Aparece en dev y en prod tras cada deploy.",
+   "La pantalla de error no tiene frame en Figma: se construye con los componentes y tokens existentes (pendiente de revisión visual del responsable)."
+  ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[pagos] adelanto-fijo-bs-10",
+  "story": "Como barbería quiero que la documentación y las specs digan que el adelanto es un monto fijo de Bs 10, para que coincidan con lo que cobra la app y no se vuelva a implementar el 20 %.",
+  "acceptance": [
+   "Decisión del responsable (2026-12-14): el adelanto es **fijo, Bs 10 por defecto**, configurable en `business_config/shop.depositAmount`; nunca supera el precio de la cita. Se calcula en el servidor.",
+   "`docs/producto.md`: P1, §4.2 (paso 4) y §5.2 dejan de decir 20 %; se registra la decisión con fecha.",
+   "Spec `reservas`: el requisito \"Adelanto del 20%\" pasa a \"Adelanto fijo\" y el paso 4 muestra el adelanto fijo.",
+   "Spec `pagos`: la creación de la orden usa el adelanto fijo; el escenario de redondeo pasa a aplicarse al adelanto fijo.",
+   "Sin cambios de comportamiento: el código ya cobra Bs 10 (`depositFor`). Solo se corrige el comentario desactualizado de `depositFor`.",
+   "`openspec validate` y `npm run check` pasan."
+  ],
+  "labels": [
+   "OpenSpec"
+  ],
+  "spec": "reservas, pagos",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": [
+   "Viene del archivado de 33 cambios (PR #3): `pago-qr-estatico-bnb` agregó el adelanto fijo sin modificar los requisitos del 20 %."
+  ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[pagos] sin-libelula-qr-estatico",
+  "story": "Como barbería quiero que la documentación y las specs reflejen que el adelanto se paga con el QR estático del BNB y lo verifica el barbero, porque ya no se usará Libélula.",
+  "acceptance": [
+   "Decisión del responsable (2026-12-14): **no se usará Libélula**. El pago vigente es el QR estático del BNB con verificación del barbero (ya activo en pruebas y producción: `PAYMENT_PROVIDER=static_qr`).",
+   "`docs/producto.md`: se quitan las referencias a Libélula como pasarela (§1, §2, §4.2, §5.2, §5.3, P2, P2b, P4, §7, §8); se registra la decisión; la pregunta abierta de Libélula (§11.1) pasa a ser **cómo se devuelve el adelanto** cuando el cliente cancela con más de 2 h.",
+   "Spec `pagos`: propósito y requisitos sin Libélula; la confirmación del pago es la verificación del barbero (o, si en el futuro se integra una pasarela con notificaciones, solo su webhook autenticado); el mecanismo de devolución queda pendiente de decisión.",
+   "Spec `reservas`: \"Adelanto fijo\" deja de exigir que la confirmación venga solo del proveedor.",
+   "`AGENTS.md`, `README.md` y `.env.example` sin Libélula.",
+   "**Sin cambios de código:** `PaymentProvider`, el proveedor simulado y `paymentWebhook` se mantienen sin uso; quitarlos sería otra tarjeta.",
+   "`openspec validate` y `npm run check` pasan."
+  ],
+  "labels": [
+   "OpenSpec"
+  ],
+  "spec": "pagos, reservas",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": [
+   "La devolución del adelanto queda como pregunta abierta (decisión del responsable: se define después)."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=871-4049"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": [],
+  "labels": [
+   "Auth",
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] rol-y-acceso-admin",
+  "story": "Como dueño de la barbería quiero entrar con mi cuenta a un panel de administración propio, separado de la app del cliente y del barbero.",
+  "acceptance": [
+   "Nuevo rol `admin` como custom claim; `UserRole` incluye `admin` (`src/types`) y `docs/producto.md` §8 queda reflejado.",
+   "Script `npm run set-admin <email>` (y `set-admin:prod` con confirmación) que asigna el claim con Admin SDK. No hay pantalla para crear admins.",
+   "Tras iniciar sesión, `admin` va a `/admin`; las rutas `/admin/**` exigen el rol (guard) y clientes y barberos no pueden entrar.",
+   "Layout del admin con header \"SUPER ADMIN\" y navegación inferior: Resumen · Barberos · Reservas · Usuarios · Negocio (pantallas vacías por ahora).",
+   "Reglas de Firestore y Storage: el admin puede **leer** citas, usuarios, barberos, cupones y configuración; toda escritura del admin va por Cloud Functions (AD2).",
+   "Helper `requireAdmin` en Functions y colección `adminLog` (solo servidor) para registrar acciones (AD4).",
+   "Nueva spec `openspec/specs/admin/spec.md` creada en este cambio.",
+   "Tests: guard de rutas, redirección por rol, reglas (admin lee / cliente no) y `requireAdmin`. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=871-4049"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [
+   "Las gráficas siguen el estilo del Figma con tokens existentes; sin librerías de gráficos pesadas."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] resumen-kpis",
+  "story": "Como dueño quiero ver de un vistazo cómo va el negocio y qué está pendiente de atender.",
+  "acceptance": [
+   "Pantalla `/admin` con selector de periodo: Hoy, Semana, Mes, Rango (hora de Bolivia).",
+   "Tarjeta **Acciones pendientes**: QR por verificar y devoluciones pendientes, con enlace a Reservas (filtro Incidencias).",
+   "KPIs con variación contra el periodo anterior: ingresos (salón / barberos), completadas (app / walk-in), cancelaciones (y no-show), rating global (y reseñas nuevas).",
+   "Ingresos salón vs barberos (según `barberSharePercent`) y QR vs efectivo; ingresos de los últimos 7 días (barras, con el pico); motivos de cancelación (% y totales por cliente, por barbero y vencidas sin QR); top 3 barberos del mes.",
+   "Todo se calcula en una Cloud Function (`getAdminSummary`) que valida el rol (AD3); el cliente no lee citas una por una.",
+   "Estados vacíos y de carga; sin datos de ejemplo del Figma.",
+   "El bloque **Embudo de la web** se deja preparado y se completa en `[admin] embudo-de-conversion`.",
+   "Tests de los cálculos (agrupación por periodo, reparto, motivos, top barberos) y de la pantalla. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=871-4049"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] resumen-kpis"
+  ],
+  "adapt": [],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] embudo-de-conversion",
+  "story": "Como dueño quiero saber en qué paso se pierden los clientes (visitas → reserva → pago → confirmada) para mejorar la conversión.",
+  "acceptance": [
+   "Se registran contadores diarios **sin datos personales** en `metrics_daily/{YYYY-MM-DD}`: visitas al Inicio, inicio de reserva (paso 1), llegada al pago (paso 4) y citas confirmadas (AD6).",
+   "Los eventos del cliente pasan por una Cloud Function con límite por sesión (no se puede inflar el contador escribiendo directo); confirmadas se cuentan en el servidor.",
+   "El Resumen del admin muestra el embudo del periodo con cantidades y % entre pasos, las horas pico y el servicio más pedido.",
+   "Funciona igual con y sin sesión (las visitas al Inicio son públicas).",
+   "Tests de los contadores y del cálculo de %. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=871-4250",
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=873-4048"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [
+   "Decisiones del responsable (2026-12-14): al desactivar, las citas futuras se reasignan a otro barbero; desvincular correo hace que deje de ser barbero.",
+   "Decisión del responsable (2026-12-14): sin barbero libre, la desactivación no se completa hasta reprogramar o cancelar con devolución."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] gestion-barberos",
+  "story": "Como dueño quiero ver a mis barberos, su rendimiento y su estado, y poder pausarlos o desactivarlos.",
+  "acceptance": [
+   "Lista `/admin/barberos` con filtros Todos, Activos, En pausa, Inactivos; por barbero: iniciales, nombre, rango, sillón, correo, estado, cortes, ingresos, rating y % de cancelación.",
+   "Detalle `/admin/barberos/:id` con pestañas **Métricas y caja** (generado, parte barbero / salón, QR vs efectivo, cancelaciones), **Agenda de hoy** y **Servicios** (oferta y jornada).",
+   "\"Editar perfil, precios y horarios\" reutiliza la lógica de oferta y horario existente (`setOffering`, horario por día), ejecutada por el admin.",
+   "Cambiar estado (activo / en pausa / inactivo) vía Cloud Function; un barbero inactivo no aparece en la reserva.",
+   "**Desactivar (AD5):** antes de confirmar se listan sus citas futuras y cada una se **reasigna a otro barbero libre en el mismo día y hora**. La cita conserva precio, duración y adelanto; el horario del barbero nuevo queda ocupado y el cliente ve el nuevo barbero en Mis citas.",
+   "Si para alguna cita no hay ningún barbero libre en ese horario, la desactivación **no se completa**: el admin debe reprogramarla a otro horario o cancelarla con devolución (`refund_pending`) antes de continuar.",
+   "**Desvincular correo (AD7):** quita el claim `barber` y la cuenta vuelve a ser **cliente**; el documento del barbero queda inactivo y se conserva su historial. Solo si no tiene citas futuras sin reasignar.",
+   "Reasignación y desvinculación en Cloud Functions con transacción (sin dejar citas huérfanas ni dobles reservas); cada acción queda en `adminLog`.",
+   "Tests de las Functions (rol, estados, reasignación, conflicto de horario, desvinculación) y de las pantallas. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=873-4158"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [],
+  "labels": [
+   "Auth",
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] alta-de-barbero",
+  "story": "Como dueño quiero dar de alta un barbero nuevo desde el panel, sin pedir que se ejecute un script.",
+  "acceptance": [
+   "Formulario `/admin/barberos/nuevo` en 4 bloques: cuenta (correo), perfil público (nombre, rango, n.º de sillón, especialidades), días y turno, servicios que ofrece con precio y duración.",
+   "El correo debe ser de una cuenta ya registrada; una Cloud Function (`createBarber`) asigna el claim `barber` + `barberId`, crea `barbers/{id}` y valida todo con Zod.",
+   "Errores claros: correo sin cuenta, ya es barbero, sillón ocupado.",
+   "\"Guardar y activar barbero\" deja al barbero visible en la reserva; la acción queda en `adminLog`.",
+   "El script `set-barber` sigue funcionando.",
+   "Tests de la Function y del formulario. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=873-4233"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [
+   "Resuelve en parte la pregunta §11.1: el cómo se devuelve el dinero sigue fuera de la app; el admin solo registra que se hizo."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] reservas-y-cancelaciones",
+  "story": "Como dueño quiero ver todas las reservas y resolver las incidencias (pagos por verificar y devoluciones) de cualquier barbero.",
+  "acceptance": [
+   "Pantalla `/admin/reservas` con buscador (código `#GB-`, cliente o barbero) y filtros: Incidencias (pagos en revisión + devoluciones pendientes), Todas, Canceladas, No-show.",
+   "Tarjeta por cita: código, día y hora, servicio, precio, adelanto, cupón, cliente, barbero, estado y, si aplica, comprobante BNB y motivo de cancelación.",
+   "**Aprobar / Rechazar QR** reutiliza la lógica de `reviewPayment`, autorizada para el admin.",
+   "**Marcar devolución como hecha** pasa `depositStatus` de `refund_pending` a `refunded` (Cloud Function, solo admin) y lo muestra en Mis citas del cliente.",
+   "Cada acción queda en `adminLog`. Lista paginada.",
+   "Tests de las Functions (rol, transiciones válidas, idempotencia) y de la pantalla. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=874-4048"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] usuarios-clientes",
+  "story": "Como dueño quiero conocer a mis clientes: cuántos hay, quiénes vuelven y el historial de cada uno.",
+  "acceptance": [
+   "Pantalla `/admin/usuarios` con totales (registrados, nuevos del mes, % recurrentes).",
+   "Buscador (nombre, correo, celular, código `#GZ-`) y filtros: Todos, Frecuentes, Con corte gratis, Con cancelaciones.",
+   "Ficha del cliente: código de miembro, contacto y proveedor (Google / correo), cortes, gasto total, cancelaciones, sellos (x/5), ficha técnica de corte y \"Ver historial completo de citas\".",
+   "Datos leídos por el servidor (Cloud Function paginada); solo lectura en esta tarjeta.",
+   "Incluye las cuentas sin perfil completo (registro con Google sin celular) marcadas como tales.",
+   "Tests de la Function (rol, filtros) y de la pantalla. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=874-4160"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] catalogo-y-cupones",
+  "story": "Como dueño quiero gestionar el catálogo base de servicios y los cupones sin depender de un script.",
+  "acceptance": [
+   "En `/admin/negocio`: **Catálogo base** con lista (nombre, precio y duración sugeridos, activo/inactivo, \"TOP\") y \"+ Servicio\" / editar / desactivar.",
+   "**Cupones activos** con usos y vigencia; \"+ Cupón\" / editar / desactivar, con las mismas reglas que valida hoy `resolveCoupon`.",
+   "Escrituras por Cloud Functions con validación Zod (AD2) y registro en `adminLog`.",
+   "Desactivar un servicio no afecta a citas ya creadas (S3) y lo oculta del paso 1.",
+   "Tests de las Functions y de los formularios. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=874-4160"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [
+   "El Figma dice \"Retención 15 min\"; se muestra 10 min (decisión 2026-12-09).",
+   "Decisión del responsable (2026-12-14): el admin puede editar reparto, adelanto y cuenta QR."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "name": "[admin] configuracion-del-negocio",
+  "story": "Como dueño quiero ver y editar los parámetros del negocio: finanzas, pago QR, fidelización y ubicación.",
+  "acceptance": [
+   "En `/admin/negocio`: bloque **Finanzas y pagos QR**, **Fidelización y salón** y ubicación/horario de atención, con valores de `business_config/shop` y `business_config/loyalty`.",
+   "**Editar (AD8):** reparto barbero/salón (%), adelanto fijo (Bs, sin superar el precio mínimo de los servicios activos) y cuenta QR del BNB (banco, titular, n.º de cuenta, concepto, vigencia e **imagen del QR** subida a Storage).",
+   "La retención del horario (10 min) se muestra pero no se edita.",
+   "Los cambios aplican a reservas nuevas; las citas ya creadas conservan su adelanto y reparto (S3).",
+   "Escritura por Cloud Function con validación Zod, solo admin, registrada en `adminLog`; la imagen del QR solo la puede subir el admin (reglas de Storage).",
+   "\"Cerrar sesión de Super Admin\".",
+   "Tests de la Function (rol, validaciones) y del formulario. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] inicio-ubicacion",
+  "story": "Como cliente quiero ver dónde está la barbería, su horario y cómo llegar, directamente desde el Inicio.",
+  "acceptance": [
+   "Nueva sección **Nuestra ubicación** en el Inicio (`/`), visible sin sesión: título \"ENCUÉNTRANOS / NUESTRA UBICACIÓN\", texto de referencia, mapa, nombre, chip de ciudad, dirección, horario de atención y estado **Abierto hoy** / **Cerrado hoy** según la hora de Bolivia (U1).",
+   "Botón **\"Cómo llegar en Google Maps\"** que abre Google Maps con la ubicación (reutiliza `mapsUrl` de `shopService`, usando coordenadas si existen) (U2).",
+   "Datos desde `business_config/shop`: se agregan `location` { lat, lng } y `openingHours`; el seed y los tipos se actualizan (U3, `docs/producto.md` §8). Sin direcciones escritas en el código.",
+   "Mapa: embed de Google Maps cargado de forma diferida (lazy) o imagen estática; la elección y su costo/clave se documentan en `design.md`. Si el mapa no carga, la tarjeta sigue mostrando dirección y botón.",
+   "Si `business_config/shop` no tiene dirección, la sección no se muestra (sin errores).",
+   "Tokens y componentes existentes; accesible (texto alternativo del mapa, botón con foco visible).",
+   "Tests: estado abierto/cerrado por día y hora, enlace a Maps, sección oculta sin datos. `npm run check` pasa."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "UI/UX",
+   "OpenSpec"
+  ],
+  "spec": "catalogo",
+  "figma": [
+   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=864-4038"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": [
+   "El mapa del Figma es una ilustración; los textos y datos (calles, horario) no se copian: salen de Firestore."
+  ]
  }
 ]
