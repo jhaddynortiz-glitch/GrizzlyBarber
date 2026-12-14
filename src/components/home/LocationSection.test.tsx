@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShopInfo } from '@/types';
 
@@ -47,6 +48,21 @@ describe('Nuestra ubicación (inicio-ubicacion)', () => {
       'https://www.google.com/maps/search/?api=1&query=-16.5%2C-68.12',
     );
     expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('los botones + y − cambian el zoom del mapa dentro de sus límites', async () => {
+    getShop.mockResolvedValue(SHOP);
+    render(<LocationSection now={MONDAY} />);
+    const map = await screen.findByTitle('Mapa de Grizzly Barber');
+    expect(map.getAttribute('src')).toContain('&z=17&');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Acercar mapa' }));
+    expect(map.getAttribute('src')).toContain('&z=18&');
+
+    const zoomOut = screen.getByRole('button', { name: 'Alejar mapa' });
+    for (let i = 0; i < 10; i++) await userEvent.click(zoomOut);
+    expect(map.getAttribute('src')).toContain('&z=12&');
+    expect(zoomOut).toBeDisabled();
   });
 
   it('el domingo muestra "Cerrado hoy"', async () => {
