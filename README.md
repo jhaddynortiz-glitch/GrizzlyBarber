@@ -118,12 +118,12 @@ firebase deploy --only firestore:rules
 
 ## 🌎 Entornos: dev y producción
 
-|                     | Dev (pruebas)                                                  | Producción                                                           |
-| ------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Proyecto Firebase   | `prueba-435d6` (alias `dev`)                                   | `grizzly-barber-prod` (alias `prod`)                                 |
-| Config del frontend | `.env`                                                         | `.env` + `.env.prod` (`vite build --mode prod`)                      |
-| Config de Functions | `functions/.env.prueba-435d6` (pago simulado, modo de pruebas) | `functions/.env.grizzly-barber-prod` (Libélula, sin modo de pruebas) |
-| Cuenta de servicio  | `.secrets/service-account.json`                                | `.secrets/service-account.prod.json`                                 |
+|                     | Dev (pruebas)                                                | Producción                                                              |
+| ------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Proyecto Firebase   | `prueba-435d6` (alias `dev`)                                 | `grizzly-barber-prod` (alias `prod`)                                    |
+| Config del frontend | `.env`                                                       | `.env` + `.env.prod` (`vite build --mode prod`)                         |
+| Config de Functions | `functions/.env.prueba-435d6` (QR estático, modo de pruebas) | `functions/.env.grizzly-barber-prod` (QR estático, sin modo de pruebas) |
+| Cuenta de servicio  | `.secrets/service-account.json`                              | `.secrets/service-account.prod.json`                                    |
 
 **Dev** (todos los comandos de siempre van a dev):
 
