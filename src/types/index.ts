@@ -282,4 +282,13 @@ export interface ShopInfo {
   /** Adelanto fijo en Bs (pago-qr-estatico-bnb); 10 si falta. */
   depositAmount: number;
   paymentAccount: PaymentAccount | null;
+  /** Coordenadas WGS84 para el mapa y "Cómo llegar" (inicio-ubicacion D1); null si faltan. */
+  location: ShopLocation | null;
+  /** Horario de atención; mismo formato que el de los barberos (inicio-ubicacion D1). */
+  openingHours: WeeklySchedule | null;
+}
+
+export interface ShopLocation {
+  lat: number;
+  lng: number;
 }

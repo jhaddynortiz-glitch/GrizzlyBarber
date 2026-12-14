@@ -43,6 +43,50 @@ export function validateSeed(data) {
       errors.push('Barbería: "paymentAccount.qrImageUrl" debe ser una ruta /images/….');
     }
   }
+  // Ubicación y horario de atención, opcionales (inicio-ubicacion D1).
+  const location = shop?.location;
+  if (
+    location !== undefined &&
+    location !== null &&
+    !(
+      typeof location?.lat === 'number' &&
+      typeof location?.lng === 'number' &&
+      location.lat >= -90 &&
+      location.lat <= 90 &&
+      location.lng >= -180 &&
+      location.lng <= 180
+    )
+  ) {
+    errors.push('Barbería: "location" debe tener lat (-90 a 90) y lng (-180 a 180).');
+  }
+  const opening = shop?.openingHours;
+  if (opening !== undefined && opening !== null) {
+    const entries = typeof opening === 'object' ? Object.entries(opening) : null;
+    if (!entries) {
+      errors.push('Barbería: "openingHours" debe tener el horario de cada día.');
+    } else {
+      for (const [day, h] of entries) {
+        if (!/^[0-6]$/.test(day)) {
+          errors.push(
+            `Barbería: día "${day}" inválido en openingHours (0 = domingo … 6 = sábado).`,
+          );
+        } else if (
+          h !== null &&
+          !(
+            Number.isInteger(h?.start) &&
+            Number.isInteger(h?.end) &&
+            h.start >= 0 &&
+            h.start < h.end &&
+            h.end <= 24
+          )
+        ) {
+          errors.push(
+            `Barbería: horario de atención del día ${day} inválido (enteros, 0 ≤ inicio < fin ≤ 24).`,
+          );
+        }
+      }
+    }
+  }
   const share = shop?.barberSharePercent;
   if (share !== undefined && !(Number.isInteger(share) && share >= 1 && share <= 100)) {
     errors.push('Barbería: "barberSharePercent" debe ser un entero de 1 a 100.');

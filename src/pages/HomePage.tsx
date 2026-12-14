@@ -2,6 +2,7 @@ import { BarbersCarousel } from '@/components/home/BarbersCarousel';
 import { BookCta } from '@/components/home/BookCta';
 import { ExperienceSection } from '@/components/home/ExperienceSection';
 import { HeroSection } from '@/components/home/HeroSection';
+import { LocationSection } from '@/components/home/LocationSection';
 import { LoyaltyCard } from '@/components/home/LoyaltyCard';
 import { NextAppointmentCard } from '@/components/home/NextAppointmentCard';
 import { ReviewsSection } from '@/components/home/ReviewsSection';
@@ -23,6 +24,7 @@ export default function HomePage() {
       <ReviewsSection barbers={catalog.status === 'ready' ? catalog.data.barbers : []} />
       <ExperienceSection />
       {stamps && <LoyaltyCard section={stamps} />}
+      <LocationSection />
       {/* Fijo sobre la barra inferior para encontrarlo siempre (pedido del responsable, 2026-11-27). */}
       <div className="sticky bottom-[calc(66px+env(safe-area-inset-bottom))] z-30 -mx-5 -mb-4 bg-gradient-to-t from-background via-background to-transparent px-5 pb-4 pt-6">
         <BookCta />

@@ -132,6 +132,20 @@ describe('validateSeed', () => {
     expect(validateSeed(data)).toContain('Barbería: falta "address" en "shop".');
   });
 
+  it('valida la ubicación y el horario de atención si están (inicio-ubicacion D1)', () => {
+    const data = base();
+    data.shop.location = { lat: -16.5, lng: -68.12 };
+    data.shop.openingHours = { 0: null, 1: { start: 9, end: 21 } };
+    expect(validateSeed(data)).toEqual([]);
+
+    data.shop.location = { lat: 200, lng: 0 };
+    data.shop.openingHours = { 1: { start: 21, end: 9 }, 7: null };
+    const errors = validateSeed(data);
+    expect(errors.some((e) => e.includes('"location"'))).toBe(true);
+    expect(errors.some((e) => e.includes('del día 1 inválido'))).toBe(true);
+    expect(errors.some((e) => e.includes('día "7" inválido'))).toBe(true);
+  });
+
   it('rechaza ids repetidos', () => {
     const data = base();
     data.services.push({ ...data.services[0] });

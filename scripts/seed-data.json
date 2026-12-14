@@ -201,6 +201,33 @@
       "concept": "RESERVA GRIZZLY BARBER",
       "validUntil": "2027-11-29",
       "qrImageUrl": "/images/payments/qr-bnb.png"
+    },
+    "openingHours": {
+      "0": null,
+      "1": {
+        "start": 9,
+        "end": 21
+      },
+      "2": {
+        "start": 9,
+        "end": 21
+      },
+      "3": {
+        "start": 9,
+        "end": 21
+      },
+      "4": {
+        "start": 9,
+        "end": 21
+      },
+      "5": {
+        "start": 9,
+        "end": 21
+      },
+      "6": {
+        "start": 9,
+        "end": 21
+      }
     }
   },
   "coupons": [
