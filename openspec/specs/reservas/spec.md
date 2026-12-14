@@ -1,7 +1,7 @@
 # reservas Specification
 
 ## Purpose
-Flujo de reserva del cliente en 4 pasos con bloques de 1 hora, retención del horario y adelanto del 20%. Fuente: `docs/producto.md` §4.2, §5.2, §6.1, §6.3 y §6.4.
+Flujo de reserva del cliente en 4 pasos con bloques de 1 hora, retención del horario y adelanto fijo. Fuente: `docs/producto.md` §4.2, §5.2, §6.1, §6.3 y §6.4.
 
 ## Requirements
 
@@ -87,8 +87,13 @@ When entering step 4 the system SHALL create the appointment in `awaiting_paymen
 - **WHEN** un cliente con una cita `awaiting_payment` crea otra reserva
 - **THEN** el servidor MUST expirar la anterior y liberar su bloque
 
-### Requirement: Adelanto del 20%
-The deposit SHALL be 20% of the price of the chosen barber's offering, calculated server-side; confirmation MUST come only from the payment provider notification.
+### Requirement: Adelanto fijo
+The deposit SHALL be a fixed amount configured by the shop (Bs 10 by default), calculated server-side and never greater than the appointment price; confirmation MUST come only from the payment provider notification.
+
+#### Scenario: Monto del adelanto
+- **WHEN** el servidor crea la cita
+- **THEN** el adelanto MUST ser el monto fijo configurado por la barbería, o Bs 10 si no hay uno válido
+- **AND** MUST NOT depender del precio del servicio, salvo que el precio sea menor: en ese caso el adelanto MUST ser igual al precio
 
 #### Scenario: Pago confirmado
 - **WHEN** el proveedor de pago notifica el pago del adelanto dentro del plazo
@@ -174,11 +179,11 @@ While the appointment is `awaiting_payment`, without a reported payment and with
 - **THEN** salir del paso 4 MUST NOT mostrar el aviso ni liberar nada
 
 ### Requirement: Paso 4 — Pago del adelanto
-Step 4 SHALL show the booking summary, the total and the 20% deposit, the payment QR with a download option, a 10-minute countdown and the "Ya realicé la transferencia" action, and SHALL react live to the appointment status.
+Step 4 SHALL show the booking summary, the total and the fixed deposit, the payment QR with a download option, a 10-minute countdown and the "Ya realicé la transferencia" action, and SHALL react live to the appointment status.
 
 #### Scenario: Pantalla de pago
 - **WHEN** el servidor creó la cita y la orden
-- **THEN** el paso 4 MUST mostrar servicio, barbero, fecha y hora, costo total, reserva del 20%, el QR y el tiempo restante
+- **THEN** el paso 4 MUST mostrar servicio, barbero, fecha y hora, costo total, el adelanto fijo guardado en la cita, el QR y el tiempo restante
 
 #### Scenario: Ya realicé la transferencia
 - **WHEN** el cliente pulsa "Ya realicé la transferencia"
