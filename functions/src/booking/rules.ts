@@ -224,7 +224,7 @@ export function validateBooking(
   return null;
 }
 
-/** 20% redondeado a 2 decimales. */
+/** Adelanto fijo (Bs 10 o el de la barbería), sin superar el precio; a 2 decimales. */
 export function depositFor(price: number, deposit: unknown = DEFAULT_DEPOSIT): number {
   const fixed = typeof deposit === 'number' && deposit > 0 ? deposit : DEFAULT_DEPOSIT;
   return Math.round(Math.min(fixed, price) * 100) / 100;

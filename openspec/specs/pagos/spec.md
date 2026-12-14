@@ -13,11 +13,11 @@ Payment logic SHALL depend on a `PaymentProvider` interface (create order, get s
 - **THEN** el flujo de reserva y las pantallas NO SHALL requerir cambios
 
 ### Requirement: Creación de la orden de pago en el servidor
-Payment orders SHALL be created by a Cloud Function that computes the amount from the stored appointment; the client MUST NOT send the amount. The same function SHALL create the appointment and hold its block.
+Payment orders SHALL be created by a Cloud Function that computes the amount from the shop's fixed deposit (Bs 10 by default) and the stored appointment; the client MUST NOT send the amount. The same function SHALL create the appointment and hold its block.
 
 #### Scenario: Crear orden
 - **WHEN** el cliente llega al paso 4 con una cita `awaiting_payment`
-- **THEN** el servidor MUST crear la orden por el 20% del precio guardado en la cita y registrar un documento en `payments`
+- **THEN** el servidor MUST crear la orden por el adelanto fijo de la barbería (sin superar el precio guardado en la cita) y registrar un documento en `payments`
 - **AND** MUST devolver al cliente solo el QR, el monto y la fecha límite
 
 #### Scenario: Monto manipulado
@@ -25,7 +25,7 @@ Payment orders SHALL be created by a Cloud Function that computes the amount fro
 - **THEN** el servidor MUST ignorarlo y usar el monto calculado
 
 #### Scenario: Redondeo del adelanto
-- **WHEN** el 20% del precio no es un monto entero en bolivianos
+- **WHEN** el adelanto configurado o el precio que lo limita no es un monto entero en bolivianos
 - **THEN** el servidor MUST redondearlo a 2 decimales
 
 ### Requirement: Confirmación por notificación del proveedor

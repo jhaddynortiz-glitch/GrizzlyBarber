@@ -68,7 +68,7 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 | Reservar · Paso 1 Servicio   | `/reservar/servicio`     | `269-1059`     | Servicios con foto, descripción y precio **desde** (el precio final depende del barbero).                                                                                                                        |
 | Reservar · Paso 2 Barbero    | `/reservar/barbero`      | `269-7085`     | Barberos que ofrecen el servicio, con rating, especialidades, disponibilidad y **su precio y duración** para ese servicio ✏️.                                                                                    |
 | Reservar · Paso 3 Día y hora | `/reservar/horario`      | `269-5816`     | Días con cupos libres y grilla de horarios del barbero elegido.                                                                                                                                                  |
-| Reservar · Paso 4 Pago       | `/reservar/pago`         | `269-8773`     | Resumen, total, adelanto del 20%, QR de Libélula, temporizador de 05:00. Si se usa un **servicio gratis** no hay pago (§6.6).                                                                                    |
+| Reservar · Paso 4 Pago       | `/reservar/pago`         | `269-8773`     | Resumen, total, adelanto fijo (Bs 10), QR de Libélula, temporizador de 10:00. Si se usa un **servicio gratis** no hay pago (§6.6).                                                                               |
 | Reservar · Verificando       | — (estado)               | `269-9288`     | "Detectando transferencia…" mientras llega la confirmación de Libélula.                                                                                                                                          |
 | Reservar · Confirmado        | `/reservar/confirmado`   | `269-9447`     | Pase con código `#GB-XXXXX`, barbero, fecha, hora y duración, dirección y sillón, desglose y saldo a pagar en el salón.                                                                                          |
 | Mis Citas · Próximas         | `/citas`                 | `269-10286`    | Fecha, cuenta regresiva, barbero, servicio, dirección + "Ver mapa", desglose, "Cancelar cita".                                                                                                                   |
@@ -102,7 +102,7 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 1. Servicio → 2. Barbero (con su precio y duración) → 3. Día y hora → 4. Pago del adelanto.
 2. Al entrar al paso 4 se crea la cita en `awaiting_payment` y se **retiene el horario 10 minutos**.
-3. Se genera una orden de pago en **Libélula** por el adelanto (20%) y se muestra su QR.
+3. Se genera una orden de pago en **Libélula** por el adelanto (fijo, Bs 10) y se muestra su QR.
 4. Libélula notifica el pago a un **endpoint propio (Cloud Function)**. La cita pasa a `confirmed` y se genera el pase.
 5. Si vence el tiempo sin pago, la cita pasa a `expired` y se libera el horario.
    - Si el cliente sale del paso 4 **dentro de la app** (paso anterior, atrás, navegación inferior) con el horario retenido, se le avisa: "Si sales de este paso, perderás el horario reservado". Si confirma, la cita pasa a `cancelled` ("Liberada por ti") y el horario se libera al instante.
@@ -137,7 +137,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 | #   | Regla                                                                                                                                                                                                                                 | Estado                                    |
 | :-- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------- |
-| P1  | El adelanto es el **20%** del precio del servicio **según el barbero elegido**.                                                                                                                                                       | ✅                                        |
+| P1  | El adelanto es un **monto fijo de Bs 10** (configurable por la barbería), sin superar el precio del servicio.                                                                                                                         | ✅                                        |
 | P2  | El pago se procesa con **Libélula**. La confirmación es **automática** por notificación del servidor, nunca por el botón del cliente.                                                                                                 | ✅ / ⏳ **aún no hay cuenta en Libélula** |
 | P2b | Mientras no exista la cuenta se desarrolla con un **proveedor simulado** (`MockPaymentProvider`): genera un QR de prueba y permite simular "pago recibido" o "pago vencido" en desarrollo. La integración real será una tarea aparte. | ✅ (decisión técnica)                     |
 | P3  | El horario queda retenido **10 minutos** mientras se espera el pago.                                                                                                                                                                  | ✅                                        |
@@ -270,6 +270,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | 2026-12-09 | Retención del horario y plazo de pago: **10 minutos** (antes 5 en docs y 15 en código). Una cita en `payment_review` no vence por tiempo.                           |
 | 2026-12-09 | El horario retenido en el pago **se libera al salir del paso 4 dentro de la app**, previo aviso; no al salir a otra app (el cliente va a la app del banco a pagar). |
 | 2026-12-09 | La cita liberada al salir del pago queda `cancelled` y se muestra al cliente como **"Liberada por ti"** (sin cobro); no aparece en la agenda del barbero.           |
+| 2026-12-14 | El adelanto es **fijo, Bs 10 por defecto** (configurable en `business_config/shop`), no el 20 % del precio.                                                         |
 | 2026-11-18 | El alcance del **servicio gratis** (qué cubre y cuándo vence) queda pendiente de definición.                                                                        |
 
 ---
