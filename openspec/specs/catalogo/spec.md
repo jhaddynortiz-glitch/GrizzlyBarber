@@ -6,18 +6,23 @@ Catálogo base de servicios y oferta de cada barbero, con precio y duración pro
 ## Requirements
 
 ### Requirement: Catálogo base de servicios
-The system SHALL maintain a base catalog in `services` with name, description, image, category, suggested price and suggested duration, loaded by seed script while there is no admin role.
+The system SHALL maintain a base catalog in `services` with name, description, category, suggested price, suggested duration (45–60 minutes), featured flag, display order and active flag, loaded by an idempotent seed script while there is no admin role.
 
 #### Scenario: Carga inicial
 - **WHEN** el responsable ejecuta el script de seed
-- **THEN** el catálogo base MUST quedar disponible en `services`
+- **THEN** el catálogo base y los barberos de ejemplo MUST quedar disponibles en `services` y `barbers`
+
+#### Scenario: Seed repetido
+- **WHEN** el script de seed se ejecuta más de una vez
+- **THEN** MUST actualizar los documentos existentes por su identificador y NO SHALL crear duplicados
+- **AND** NO SHALL borrar el vínculo de un barbero con su usuario (`userId`) ni sus métricas (rating, cortes realizados)
 
 #### Scenario: Escritura desde la app
-- **WHEN** un cliente o barbero intenta escribir en `services`
+- **WHEN** un cliente o barbero intenta escribir en `services` o `barbers` desde la app
 - **THEN** Firestore MUST rechazar la escritura
 
 ### Requirement: Oferta por barbero
-Each barber SHALL define which base services they offer, with their own price (Bs) and duration between 45 and 60 minutes, in `barbers/{id}/offerings`.
+Each barber SHALL define which base services they offer, with their own price (Bs) and duration between 45 and 60 minutes, stored in the barber document as `offerings` keyed by service id.
 
 #### Scenario: Barbero edita precio y duración
 - **WHEN** un barbero cambia el precio o la duración de un servicio que ofrece
@@ -28,8 +33,16 @@ Each barber SHALL define which base services they offer, with their own price (B
 - **WHEN** un barbero intenta modificar la oferta de otro barbero
 - **THEN** Firestore MUST rechazar la escritura
 
+#### Scenario: Precio y duración del barbero
+- **WHEN** se lee la oferta de un barbero para un servicio activo
+- **THEN** el sistema MUST usar el precio y la duración del barbero, no los sugeridos del catálogo
+
+#### Scenario: Datos inválidos en la oferta
+- **WHEN** el seed recibe una oferta con duración fuera de 45–60 minutos o precio menor o igual a 0
+- **THEN** el script MUST detenerse indicando el barbero y el servicio con el dato inválido, sin escribir nada
+
 ### Requirement: Visualización pública del catálogo
-The system SHALL show active services and active barbers to signed-in clients, including the price range across barbers.
+The system SHALL show active services and active barbers to visitors and signed-in clients, including the price range across barbers and an image for each service and barber when available.
 
 #### Scenario: Lista de servicios
 - **WHEN** el cliente abre el paso 1 de la reserva o la carta de servicios del Inicio
@@ -40,9 +53,30 @@ The system SHALL show active services and active barbers to signed-in clients, i
 - **WHEN** el cliente eligió un servicio
 - **THEN** el sistema MUST listar solo los barberos activos que lo ofrecen, con su precio, duración, rating y especialidades
 
+#### Scenario: Visitante sin sesión
+- **WHEN** un visitante sin sesión abre el Inicio
+- **THEN** el sistema MUST mostrar la carta de servicios y el carrusel de barberos
+- **AND** al pulsar "Sumar", "Elegir" o "Agenda tu cita" MUST llevarlo al login y, al ingresar, a la reserva
+
+#### Scenario: Servicio o barbero sin imagen
+- **WHEN** un servicio o barbero no tiene imagen
+- **THEN** el sistema MUST mostrar un ícono de reemplazo sin romper la tarjeta
+
+#### Scenario: Error al cargar el catálogo
+- **WHEN** falla la lectura de servicios o barberos
+- **THEN** el Inicio MUST mostrar un mensaje con la opción "Reintentar" y el resto de la pantalla MUST seguir visible
+
 ### Requirement: Precio congelado en la cita
 A booking SHALL store a copy of the price and duration at booking time; later changes to an offering MUST NOT alter existing appointments.
 
 #### Scenario: Cambio de precio con citas existentes
 - **WHEN** un barbero cambia el precio de un servicio que tiene citas futuras
 - **THEN** esas citas MUST conservar el precio con que se reservaron
+
+### Requirement: Pilares de la experiencia en el Inicio
+
+The home page SHALL show the shop's five experience pillars, in order and with the text from the specifications document: personalized attention, hygiene and personal care, music and ambience, Wi-Fi and comfort, and instant booking with QR pass.
+
+#### Scenario: Visitante ve la propuesta de valor
+- **WHEN** un visitante abre el Inicio
+- **THEN** la sección "La experiencia Grizzly" muestra los 5 pilares con su título y su texto

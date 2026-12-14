@@ -6,7 +6,7 @@ Flujo de reserva del cliente en 4 pasos con bloques de 1 hora, retención del ho
 ## Requirements
 
 ### Requirement: Flujo de 4 pasos
-The booking flow SHALL consist of: (1) service, (2) barber, (3) day and time block, (4) deposit payment, with a step indicator.
+The booking flow SHALL consist of: (1) service, (2) barber, (3) day and time block, (4) deposit payment, with a step indicator. The booking in progress SHALL survive a page reload during the session.
 
 #### Scenario: Avance entre pasos
 - **WHEN** el cliente completa la selección de un paso y pulsa "Continuar"
@@ -17,8 +17,25 @@ The booking flow SHALL consist of: (1) service, (2) barber, (3) day and time blo
 - **WHEN** el cliente vuelve a un paso anterior y cambia su elección
 - **THEN** el sistema MUST descartar las selecciones posteriores que dependan de ella
 
+#### Scenario: Recargar la página
+- **WHEN** el cliente recarga la página en medio de la reserva
+- **THEN** el sistema MUST conservar las selecciones ya hechas
+
+#### Scenario: Entrar con un servicio elegido
+- **WHEN** el cliente llega al paso 1 con un servicio elegido desde el Inicio
+- **THEN** ese servicio MUST aparecer seleccionado si está activo y ofrecido por algún barbero activo
+
+#### Scenario: Entrar con un barbero elegido
+- **WHEN** el cliente llega al paso 1 con un barbero elegido desde el Inicio
+- **THEN** el paso 1 MUST listar solo los servicios que ese barbero ofrece, con el precio de ese barbero
+- **AND** el cliente MUST poder quitar ese filtro para ver todos los servicios
+
+#### Scenario: Elección inválida
+- **WHEN** el servicio o barbero recibido no existe o está inactivo
+- **THEN** el sistema MUST ignorarlo y mostrar la lista completa sin selección
+
 ### Requirement: Ventana de reserva y bloques
-Bookable days SHALL be today and the next 4 days; each day SHALL be divided into 1-hour blocks within the barber's shift, and each appointment MUST occupy exactly one block.
+Bookable days SHALL be today and the next 4 days; each day SHALL be divided into 1-hour blocks within the barber's shift, and each appointment MUST occupy exactly one block. Block start times SHALL be 09:00–13:00 for the morning shift and 14:00–20:00 for the afternoon shift.
 
 #### Scenario: Días disponibles
 - **WHEN** el cliente llega al paso 3
@@ -33,8 +50,12 @@ Bookable days SHALL be today and the next 4 days; each day SHALL be divided into
 - **WHEN** un bloque tiene una cita `awaiting_payment`, `confirmed` o un walk-in
 - **THEN** el bloque MUST mostrarse como no disponible
 
+#### Scenario: Bloques por turno
+- **WHEN** el barbero trabaja en el turno de tarde
+- **THEN** los bloques del día MUST empezar a las 14:00, 15:00, 16:00, 17:00, 18:00, 19:00 y 20:00
+
 ### Requirement: Retención del horario y no solapamiento
-When entering step 4 the system SHALL create the appointment in `awaiting_payment`, holding the block for 10 minutes; two appointments MUST NOT occupy the same block of the same barber. The payment deadline of the appointment and the hold of the block MUST be the same instant, calculated server-side.
+When entering step 4 the system SHALL create the appointment in `awaiting_payment`, holding the block for 10 minutes; two appointments MUST NOT occupy the same block of the same barber. The payment deadline of the appointment and the hold of the block MUST be the same instant, calculated server-side. The appointment and the hold SHALL be created only by the server; clients MUST NOT create or modify appointments directly.
 
 #### Scenario: Dos clientes eligen el mismo bloque
 - **WHEN** dos clientes intentan reservar el mismo bloque del mismo barbero al mismo tiempo
@@ -54,6 +75,18 @@ When entering step 4 the system SHALL create the appointment in `awaiting_paymen
 - **WHEN** el cliente informa el pago y la cita pasa a `payment_review` antes de que venzan los 10 minutos
 - **THEN** la cita MUST NOT vencer por tiempo y el bloque MUST seguir ocupado
 
+#### Scenario: Cliente escribe una cita directamente
+- **WHEN** la app intenta crear o modificar un documento de `appointments`
+- **THEN** Firestore MUST rechazar la escritura
+
+#### Scenario: Validación en el servidor
+- **WHEN** la solicitud de reserva trae un bloque fuera de la ventana de 5 días, fuera del turno del barbero o que ya empezó según la hora de Bolivia
+- **THEN** el servidor MUST rechazarla sin crear la cita
+
+#### Scenario: Nueva retención del mismo cliente
+- **WHEN** un cliente con una cita `awaiting_payment` crea otra reserva
+- **THEN** el servidor MUST expirar la anterior y liberar su bloque
+
 ### Requirement: Adelanto del 20%
 The deposit SHALL be 20% of the price of the chosen barber's offering, calculated server-side; confirmation MUST come only from the payment provider notification.
 
@@ -71,16 +104,33 @@ The deposit SHALL be 20% of the price of the chosen barber's offering, calculate
 - **THEN** MUST existir una forma de simular "pago recibido" y "pago vencido" que no esté disponible en producción
 
 ### Requirement: Cancelación por el cliente
-A client SHALL be able to cancel a confirmed appointment giving a mandatory reason; the deposit is refunded if cancelled more than 2 hours before the start, otherwise it is forfeited.
+A client SHALL be able to cancel a confirmed appointment that has not started, giving a mandatory reason from a fixed list; the deposit is marked for refund if cancelled more than 2 hours before the start, otherwise it is forfeited. In both cases the block SHALL be released. Cancellation SHALL be performed by the server.
 
 #### Scenario: Cancelación con más de 2 horas
 - **WHEN** el cliente cancela con más de 2 horas de anticipación
-- **THEN** la cita MUST pasar a `cancelled` con `depositStatus: 'refunded'` y el bloque MUST liberarse
+- **THEN** la cita MUST pasar a `cancelled` con `depositStatus: 'refund_pending'` y el bloque MUST liberarse
 
 #### Scenario: Cancelación con 2 horas o menos
 - **WHEN** el cliente cancela con 2 horas o menos de anticipación
 - **THEN** la cita MUST pasar a `cancelled` con `depositStatus: 'forfeited'`
 - **AND** antes de confirmar el sistema MUST advertir que perderá el adelanto
+- **AND** el bloque MUST liberarse
+
+#### Scenario: Motivo obligatorio
+- **WHEN** el cliente intenta cancelar sin elegir un motivo de la lista ("Llegaré tarde", "Imprevisto personal", "Imprevisto laboral", "Quiero otro servicio")
+- **THEN** el sistema MUST impedirlo
+
+#### Scenario: Cita que ya empezó o no confirmada
+- **WHEN** el cliente intenta cancelar una cita que ya empezó o que no está `confirmed`
+- **THEN** el servidor MUST rechazarlo sin modificar la cita
+
+#### Scenario: Cita ajena
+- **WHEN** un usuario intenta cancelar una cita que no es suya
+- **THEN** el servidor MUST rechazarlo
+
+#### Scenario: Registro de la cancelación
+- **WHEN** se cancela una cita
+- **THEN** la cita MUST guardar el motivo, las horas de anticipación y la fecha de cancelación
 
 ### Requirement: Liberar el horario al salir del pago
 While the appointment is `awaiting_payment`, without a reported payment and with time left, leaving step 4 through in-app navigation SHALL ask the client for confirmation; confirming MUST release the hold server-side before navigating. Leaving the app or the browser MUST NOT release the hold.
@@ -122,3 +172,161 @@ While the appointment is `awaiting_payment`, without a reported payment and with
 #### Scenario: Sin horario retenido
 - **WHEN** la cita está en `payment_review`, `confirmed` o `expired`, o el plazo ya venció
 - **THEN** salir del paso 4 MUST NOT mostrar el aviso ni liberar nada
+
+### Requirement: Paso 4 — Pago del adelanto
+Step 4 SHALL show the booking summary, the total and the 20% deposit, the payment QR with a download option, a 10-minute countdown and the "Ya realicé la transferencia" action, and SHALL react live to the appointment status.
+
+#### Scenario: Pantalla de pago
+- **WHEN** el servidor creó la cita y la orden
+- **THEN** el paso 4 MUST mostrar servicio, barbero, fecha y hora, costo total, reserva del 20%, el QR y el tiempo restante
+
+#### Scenario: Ya realicé la transferencia
+- **WHEN** el cliente pulsa "Ya realicé la transferencia"
+- **THEN** el sistema MUST mostrar "Detectando transferencia" con el monto real del adelanto y esperar la confirmación del servidor
+
+#### Scenario: Cita confirmada
+- **WHEN** la cita pasa a `confirmed`
+- **THEN** el sistema MUST llevar al cliente al pase de turno y limpiar la reserva en curso
+
+#### Scenario: Tiempo agotado
+- **WHEN** el temporizador llega a cero o la cita pasa a `expired`
+- **THEN** el sistema MUST avisar que el tiempo terminó y ofrecer elegir otro horario
+
+#### Scenario: Horario tomado al crear la cita
+- **WHEN** el servidor responde que el bloque ya está ocupado
+- **THEN** el sistema MUST volver al paso 3 con un aviso
+
+#### Scenario: Recargar en el paso 4
+- **WHEN** el cliente recarga la página con una cita `awaiting_payment` vigente
+- **THEN** el sistema MUST retomar esa cita con su tiempo restante sin crear otra
+
+#### Scenario: Volver al paso 3 con un bloque retenido
+- **WHEN** el cliente vuelve al paso 3 mientras su propia cita retiene un bloque
+- **THEN** ese bloque MUST mostrarse libre para él
+
+### Requirement: Paso 2 — Selección del barbero
+Step 2 SHALL list only the active barbers that offer the chosen service, with photo, name, rating, specialties, shift, and their own price and duration for that service, allowing exactly one selection.
+
+#### Scenario: Barberos del servicio
+- **WHEN** el cliente llega al paso 2 con un servicio elegido
+- **THEN** el sistema MUST listar solo los barberos activos que ofrecen ese servicio
+- **AND** cada barbero MUST mostrar su precio y duración para ese servicio
+
+#### Scenario: Elegir un barbero
+- **WHEN** el cliente toca un barbero
+- **THEN** ese barbero MUST quedar seleccionado y cualquier otro deseleccionado
+- **AND** "Continuar" MUST habilitarse y llevar al paso 3
+
+#### Scenario: Barbero elegido desde el Inicio
+- **WHEN** el cliente eligió un barbero en el Inicio y ese barbero ofrece el servicio
+- **THEN** el paso 2 MUST mostrarlo seleccionado
+
+#### Scenario: Cambiar de barbero
+- **WHEN** el cliente cambia de barbero
+- **THEN** el sistema MUST descartar el día y la hora elegidos
+
+#### Scenario: Sin servicio elegido
+- **WHEN** el cliente abre el paso 2 sin un servicio elegido o con uno que ya no está disponible
+- **THEN** el sistema MUST llevarlo al paso 1
+
+#### Scenario: Barbero sin valoraciones
+- **WHEN** un barbero aún no tiene valoraciones
+- **THEN** el sistema MUST NOT mostrar su rating
+
+### Requirement: Bloques ocupados públicos
+The system SHALL expose occupied blocks in a public `slots` collection without client personal data, with one document per barber, date and start time, so availability can be computed without reading other clients' appointments.
+
+#### Scenario: Lectura sin datos personales
+- **WHEN** un cliente consulta la disponibilidad de un barbero
+- **THEN** el sistema MUST obtenerla de `slots` sin leer `appointments` de otros clientes
+- **AND** los documentos de `slots` MUST NOT contener nombre, celular ni identificador del cliente
+
+#### Scenario: Retención vencida
+- **WHEN** un bloque está retenido para pago y su retención ya venció
+- **THEN** el bloque MUST considerarse libre
+
+#### Scenario: Escritura desde la app
+- **WHEN** la app intenta escribir en `slots` sin una regla que lo habilite
+- **THEN** Firestore MUST rechazar la escritura
+
+### Requirement: Paso 3 — Selección de día y hora
+Step 3 SHALL let the client pick one of the 5 bookable days and one free 1-hour block of the chosen barber, in 24-hour format, with live availability.
+
+#### Scenario: Elegir día y bloque
+- **WHEN** el cliente elige un día con cupos y un bloque libre
+- **THEN** el bloque MUST quedar seleccionado y "Continuar" MUST habilitarse y llevar al paso 4
+
+#### Scenario: Selección por defecto
+- **WHEN** el cliente llega al paso 3 sin una elección vigente de día y hora
+- **THEN** el sistema MUST seleccionar el día de hoy
+- **AND** si hoy tiene bloques libres, MUST seleccionar el más cercano; si no, MUST dejar hoy sin horario y "Continuar" deshabilitado
+
+#### Scenario: Volver al paso 3 con una elección vigente
+- **WHEN** el cliente vuelve al paso 3 y su día y hora elegidos siguen libres
+- **THEN** el sistema MUST conservarlos
+
+#### Scenario: Día sin cupos
+- **WHEN** un día no tiene bloques libres
+- **THEN** el día MUST mostrarse deshabilitado
+
+#### Scenario: El bloque elegido se ocupa
+- **WHEN** el bloque seleccionado pasa a ocupado mientras el cliente está en el paso 3
+- **THEN** el sistema MUST deseleccionarlo y avisar al cliente que elija otro horario
+
+#### Scenario: Faltan pasos anteriores
+- **WHEN** el cliente abre el paso 3 sin servicio o sin barbero elegido
+- **THEN** el sistema MUST llevarlo al paso que falta
+
+### Requirement: Paso 1 — Selección del servicio
+Step 1 SHALL list the active services offered by at least one active barber, with photo, name, description and "from" price, allowing exactly one selection.
+
+#### Scenario: Elegir un servicio
+- **WHEN** el cliente toca un servicio
+- **THEN** ese servicio MUST quedar seleccionado y cualquier otro deseleccionado
+- **AND** "Continuar" MUST habilitarse
+
+#### Scenario: Cambiar de servicio
+- **WHEN** el cliente cambia el servicio y el barbero elegido no ofrece el nuevo servicio
+- **THEN** el sistema MUST descartar el barbero, el día y la hora elegidos
+
+#### Scenario: Error al cargar
+- **WHEN** falla la lectura del catálogo
+- **THEN** el paso 1 MUST mostrar un mensaje con "Reintentar"
+
+### Requirement: Pase de turno
+After the deposit is confirmed, the client SHALL see a booking pass with the booking code, barber and chair, date, time range and duration, the shop address with a map link, and the breakdown of service price, paid deposit and balance to pay at the shop.
+
+#### Scenario: Cita confirmada
+- **WHEN** el cliente llega al pase con una cita propia `confirmed`
+- **THEN** el sistema MUST mostrar el código `#GB-XXXXX`, barbero, sillón, fecha, horario, duración y dirección con "Ver mapa"
+- **AND** MUST mostrar el costo del servicio, el adelanto pagado y el saldo a pagar en el salón (costo − adelanto)
+
+#### Scenario: Cita no confirmada o ajena
+- **WHEN** la cita no existe, no es del cliente o aún no está confirmada
+- **THEN** el sistema MUST NOT mostrar el pase y MUST ofrecer ir a "Mis Citas"
+
+#### Scenario: Reserva en curso
+- **WHEN** el cliente llega al pase
+- **THEN** el sistema MUST limpiar la reserva en curso para que una nueva reserva empiece desde el paso 1
+
+#### Scenario: Dirección configurable
+- **WHEN** el responsable cambia la dirección en los datos de la barbería
+- **THEN** el pase MUST mostrar la nueva dirección sin cambiar el código
+
+### Requirement: Paso 3 — Presentación de días y horarios
+
+El paso 3 SHALL mostrar cada día con su nombre completo, número y cupos libres, marcando el día actual como "HOY", y cada bloque horario en formato 24 h con su estado ("DISPONIBLE" u "OCUPADO"), marcando como "AHORA" el bloque libre más cercano de hoy.
+
+#### Scenario: Día de hoy
+- **WHEN** el cliente abre el paso 3
+- **THEN** el primer día muestra la etiqueta "HOY" y su cantidad de cupos ("N cupos")
+
+#### Scenario: Estado de los bloques
+- **WHEN** el cliente ve los horarios de un día
+- **THEN** cada bloque muestra la hora en 24 h y debajo "DISPONIBLE" u "OCUPADO"
+- **AND** los ocupados aparecen atenuados, tachados y no se pueden elegir
+
+#### Scenario: Bloque más cercano
+- **WHEN** el día visible es hoy y hay bloques libres
+- **THEN** el primer bloque libre lleva la etiqueta "AHORA"
+- **AND** en otros días ningún bloque lleva esa etiqueta
