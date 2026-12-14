@@ -1,15 +1,15 @@
 # pagos Specification
 
 ## Purpose
-Cobro del adelanto de la reserva mediante una pasarela de pago intercambiable. La pasarela definida es Libélula, pero aún no hay cuenta comercial: mientras tanto se usa un proveedor simulado. Fuente: `docs/producto.md` §6.1 y §7.
+Cobro del adelanto de la reserva: QR estático del BNB con verificación del barbero, detrás de una interfaz de proveedor intercambiable (con un proveedor simulado para pruebas). No se usa Libélula. Fuente: `docs/producto.md` §6.1 y §7.
 
 ## Requirements
 
 ### Requirement: Abstracción del proveedor de pago
-Payment logic SHALL depend on a `PaymentProvider` interface (create order, get status, refund) so that the provider can be replaced without changing the booking flow.
+Payment logic SHALL depend on a `PaymentProvider` interface (create order, get status, refund) so that the payment method can be replaced without changing the booking flow. The current method is the shop's static BNB QR; no external gateway is integrated.
 
 #### Scenario: Cambio de proveedor
-- **WHEN** se reemplaza el proveedor simulado por Libélula
+- **WHEN** en el futuro se reemplaza el QR estático o el proveedor simulado por una pasarela externa
 - **THEN** el flujo de reserva y las pantallas NO SHALL requerir cambios
 
 ### Requirement: Creación de la orden de pago en el servidor
@@ -29,7 +29,7 @@ Payment orders SHALL be created by a Cloud Function that computes the amount fro
 - **THEN** el servidor MUST redondearlo a 2 decimales
 
 ### Requirement: Confirmación por notificación del proveedor
-Payments SHALL be confirmed only through the provider notification (webhook) received by a Cloud Function, verified for authenticity and processed idempotently. Authenticity SHALL be verified by querying the order status from the provider, never by trusting the notification body alone.
+If a payment gateway with notifications is used, its payments SHALL be confirmed only through the provider notification (webhook) received by a Cloud Function, verified for authenticity and processed idempotently. Authenticity SHALL be verified by querying the order status from the provider, never by trusting the notification body alone. With the static QR (current method) there is no notification: confirmation follows "Pago con QR estático y verificación del barbero".
 
 #### Scenario: Notificación válida dentro del plazo
 - **WHEN** llega una notificación auténtica de pago de una orden vigente
@@ -48,23 +48,23 @@ Payments SHALL be confirmed only through the provider notification (webhook) rec
 - **THEN** el servidor MUST ignorarla y NO SHALL modificar la cita
 
 ### Requirement: Devoluciones
-When a deposit must be refunded (cancellation more than 2 hours before, or a late payment), the system SHALL mark it `refund_pending` until the refund is executed. For cancellations, the appointment `depositStatus` SHALL also be `refund_pending`.
+When a deposit must be refunded (cancellation more than 2 hours before, or a late payment), the system SHALL mark it `refund_pending` until the refund is executed. For cancellations, the appointment `depositStatus` SHALL also be `refund_pending`. How the shop executes the refund is pending a decision by the owner (`docs/producto.md` §11).
 
 #### Scenario: Devolución pendiente
 - **WHEN** una cita se cancela con más de 2 horas de anticipación
 - **THEN** el pago MUST pasar a `refund_pending`
-- **AND** el mecanismo de devolución (API o manual) MUST definirse al integrar Libélula
+- **AND** el mecanismo de devolución MUST definirse por el responsable antes de automatizarlo
 
 #### Scenario: Adelanto perdido
 - **WHEN** una cita se cancela con 2 horas o menos de anticipación
 - **THEN** el pago MUST pasar a `forfeited` y NO SHALL devolverse
 
 ### Requirement: Proveedor simulado
-While no Libélula account exists, the system SHALL use a `MockPaymentProvider` available only outside production.
+For testing, the system SHALL offer a `MockPaymentProvider` available only outside production.
 
 #### Scenario: Simular pago en desarrollo
 - **WHEN** un desarrollador usa la acción "Simular pago recibido" o "Simular vencimiento"
-- **THEN** el sistema MUST producir el mismo efecto que la notificación real
+- **THEN** el sistema MUST producir el mismo efecto que la confirmación o el vencimiento reales
 
 #### Scenario: Producción
 - **WHEN** la app corre en producción

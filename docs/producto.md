@@ -15,7 +15,7 @@ Plataforma web **mobile-first** (PWA) para la barbería Grizzly Barber en Santa 
 - Al **cliente**: reservar un turno pagando un adelanto por QR, gestionar sus citas, valorar el servicio, acumular cortes para obtener un servicio gratis y guardar su ficha técnica de corte.
 - Al **barbero**: ver su agenda del día, atender y cobrar el saldo, y gestionar su disponibilidad, sus servicios, sus precios y sus tiempos.
 
-Contexto local: moneda **Bs**, teléfonos **+591**, pagos con la pasarela **Libélula** (QR interoperable).
+Contexto local: moneda **Bs**, teléfonos **+591**, pago del adelanto con el **QR estático del BNB** (QR interoperable) y verificación del barbero.
 
 ---
 
@@ -26,7 +26,7 @@ Contexto local: moneda **Bs**, teléfonos **+591**, pagos con la pasarela **Lib�
 | Auth (email + contraseña, Google)                     | Rol **Admin** y panel de administración                                               |
 | App del cliente: Inicio, Reservar, Mis Citas, Perfil  | Pantallas del barbero **Mi Sillón** y **Caja** (se crearán tareas cuando se aprueben) |
 | App del barbero: Agenda, Cobro, Perfil                | Niveles de cliente (Black / Gold / VIP)                                               |
-| Pago del adelanto con Libélula                        | Recompensas intermedias ("Ritual Barba")                                              |
+| Pago del adelanto con QR estático (BNB)               | Recompensas intermedias ("Ritual Barba")                                              |
 | Fidelización básica: **5 cortes = 1 servicio gratis** | Multi-sucursal, Apple/Google Wallet, coctelería                                       |
 
 Sin admin, la **carga inicial** (servicios base, barberos, roles) se hace con **scripts de seed** o desde la consola de Firebase. Ver §7.
@@ -68,8 +68,8 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 | Reservar · Paso 1 Servicio   | `/reservar/servicio`     | `269-1059`     | Servicios con foto, descripción y precio **desde** (el precio final depende del barbero).                                                                                                                        |
 | Reservar · Paso 2 Barbero    | `/reservar/barbero`      | `269-7085`     | Barberos que ofrecen el servicio, con rating, especialidades, disponibilidad y **su precio y duración** para ese servicio ✏️.                                                                                    |
 | Reservar · Paso 3 Día y hora | `/reservar/horario`      | `269-5816`     | Días con cupos libres y grilla de horarios del barbero elegido.                                                                                                                                                  |
-| Reservar · Paso 4 Pago       | `/reservar/pago`         | `269-8773`     | Resumen, total, adelanto fijo (Bs 10), QR de Libélula, temporizador de 10:00. Si se usa un **servicio gratis** no hay pago (§6.6).                                                                               |
-| Reservar · Verificando       | — (estado)               | `269-9288`     | "Detectando transferencia…" mientras llega la confirmación de Libélula.                                                                                                                                          |
+| Reservar · Paso 4 Pago       | `/reservar/pago`         | `269-8773`     | Resumen, total, adelanto fijo (Bs 10), QR estático del BNB, temporizador de 10:00. Si se usa un **servicio gratis** no hay pago (§6.6).                                                                          |
+| Reservar · Verificando       | — (estado)               | `269-9288`     | "Detectando transferencia…" / "Por verificar" mientras el barbero confirma el pago.                                                                                                                              |
 | Reservar · Confirmado        | `/reservar/confirmado`   | `269-9447`     | Pase con código `#GB-XXXXX`, barbero, fecha, hora y duración, dirección y sillón, desglose y saldo a pagar en el salón.                                                                                          |
 | Mis Citas · Próximas         | `/citas`                 | `269-10286`    | Fecha, cuenta regresiva, barbero, servicio, dirección + "Ver mapa", desglose, "Cancelar cita".                                                                                                                   |
 | Mis Citas · Completadas      | `/citas?tab=completadas` | `269-10382`    | Valoración (estrellas + comentario) o botón "Valorar corte".                                                                                                                                                     |
@@ -102,8 +102,8 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 1. Servicio → 2. Barbero (con su precio y duración) → 3. Día y hora → 4. Pago del adelanto.
 2. Al entrar al paso 4 se crea la cita en `awaiting_payment` y se **retiene el horario 10 minutos**.
-3. Se genera una orden de pago en **Libélula** por el adelanto (fijo, Bs 10) y se muestra su QR.
-4. Libélula notifica el pago a un **endpoint propio (Cloud Function)**. La cita pasa a `confirmed` y se genera el pase.
+3. Se registra el cobro del adelanto (fijo, Bs 10) y se muestra el **QR estático del BNB** con los datos de la cuenta.
+4. El cliente paga desde la app de su banco y toca **"Ya pagué"** (con su número de operación o comprobante): la cita queda **"Por verificar"**. El barbero confirma el pago y la cita pasa a `confirmed` con su pase; si lo rechaza, se cancela como "Pago no verificado".
 5. Si vence el tiempo sin pago, la cita pasa a `expired` y se libera el horario.
    - Si el cliente sale del paso 4 **dentro de la app** (paso anterior, atrás, navegación inferior) con el horario retenido, se le avisa: "Si sales de este paso, perderás el horario reservado". Si confirma, la cita pasa a `cancelled` ("Liberada por ti") y el horario se libera al instante.
    - Salir a la app del banco, cambiar de pestaña o bloquear el teléfono **no** libera el horario; recargar o cerrar la pestaña solo muestra el aviso del navegador.
@@ -111,7 +111,7 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 ### 5.3 Cancelación (cliente) ✅
 
-- Con **más de 2 h** de anticipación se devuelve el adelanto ❓ (devolución por Libélula o manual). Con 2 h o menos, se pierde.
+- Con **más de 2 h** de anticipación se devuelve el adelanto ❓ (mecanismo de devolución por definir, §11). Con 2 h o menos, se pierde.
 - Si la cita usaba un servicio gratis: con más de 2 h se devuelve el beneficio, con menos se pierde ❓.
 - El motivo es obligatorio.
 
@@ -135,14 +135,14 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 ### 6.1 Pagos
 
-| #   | Regla                                                                                                                                                                                                                                 | Estado                                    |
-| :-- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------- |
-| P1  | El adelanto es un **monto fijo de Bs 10** (configurable por la barbería), sin superar el precio del servicio.                                                                                                                         | ✅                                        |
-| P2  | El pago se procesa con **Libélula**. La confirmación es **automática** por notificación del servidor, nunca por el botón del cliente.                                                                                                 | ✅ / ⏳ **aún no hay cuenta en Libélula** |
-| P2b | Mientras no exista la cuenta se desarrolla con un **proveedor simulado** (`MockPaymentProvider`): genera un QR de prueba y permite simular "pago recibido" o "pago vencido" en desarrollo. La integración real será una tarea aparte. | ✅ (decisión técnica)                     |
-| P3  | El horario queda retenido **10 minutos** mientras se espera el pago.                                                                                                                                                                  | ✅                                        |
-| P4  | La integración se aísla detrás de una interfaz `PaymentProvider` para poder cambiar de pasarela sin tocar el flujo.                                                                                                                   | ✅ (decisión técnica)                     |
-| P5  | El saldo se paga en el salón (QR o caja). No pasa por la plataforma: solo se registra el método.                                                                                                                                      | ✅                                        |
+| #   | Regla                                                                                                                                                                                  | Estado                |
+| :-- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------- |
+| P1  | El adelanto es un **monto fijo de Bs 10** (configurable por la barbería), sin superar el precio del servicio.                                                                          | ✅                    |
+| P2  | El pago se hace con el **QR estático del BNB**. El cliente informa el pago y **el barbero lo verifica**; el botón del cliente nunca confirma la cita. No se usa Libélula (2026-12-14). | ✅                    |
+| P2b | Para pruebas existe un **proveedor simulado** (`MockPaymentProvider`): genera un QR de prueba y permite simular "pago recibido" o "pago vencido". Nunca está activo en producción.     | ✅ (decisión técnica) |
+| P3  | El horario queda retenido **10 minutos** mientras se espera el pago.                                                                                                                   | ✅                    |
+| P4  | La integración se aísla detrás de una interfaz `PaymentProvider` para poder cambiar el método de pago (por ejemplo, integrar una pasarela en el futuro) sin tocar el flujo.            | ✅ (decisión técnica) |
+| P5  | El saldo se paga en el salón (QR o caja). No pasa por la plataforma: solo se registra el método.                                                                                       | ✅                    |
 
 ### 6.2 Servicios y precios
 
@@ -207,14 +207,14 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 ## 7. Arquitectura e implicaciones técnicas
 
-| Tema            | Decisión                                                                                                                                                                                              |
-| :-------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth            | Firebase Auth: **Email/Password + Google**. El celular se guarda en el perfil, no se usa para iniciar sesión.                                                                                         |
-| Roles           | Se guardan como **custom claim** (`role`) asignado con un script con Admin SDK y se reflejan en `users/{uid}.role`, que el cliente no puede escribir.                                                 |
-| Backend         | **Cloud Functions** para: crear la orden en Libélula, recibir la notificación de pago, expirar las citas no pagadas, sumar cortes y generar servicios gratis. Requiere el plan **Blaze** de Firebase. |
-| Pasarela        | Libélula, detrás de la interfaz `PaymentProvider`. Las credenciales viven en el entorno de Functions (Secret Manager), nunca en el frontend.                                                          |
-| Datos sensibles | Los precios y montos se calculan en el servidor. El cliente nunca envía el monto a cobrar.                                                                                                            |
-| Seed            | Script `scripts/seed.mjs` que carga el catálogo base, los barberos y asigna roles.                                                                                                                    |
+| Tema            | Decisión                                                                                                                                                                                           |
+| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth            | Firebase Auth: **Email/Password + Google**. El celular se guarda en el perfil, no se usa para iniciar sesión.                                                                                      |
+| Roles           | Se guardan como **custom claim** (`role`) asignado con un script con Admin SDK y se reflejan en `users/{uid}.role`, que el cliente no puede escribir.                                              |
+| Backend         | **Cloud Functions** para: registrar el cobro del adelanto y su verificación, expirar las citas no pagadas, sumar cortes y generar servicios gratis. Requiere el plan **Blaze** de Firebase.        |
+| Pago            | QR estático del BNB, detrás de la interfaz `PaymentProvider`. Si en el futuro se integra una pasarela, sus credenciales vivirán en el entorno de Functions (Secret Manager), nunca en el frontend. |
+| Datos sensibles | Los precios y montos se calculan en el servidor. El cliente nunca envía el monto a cobrar.                                                                                                         |
+| Seed            | Script `scripts/seed.mjs` que carga el catálogo base, los barberos y asigna roles.                                                                                                                 |
 
 ---
 
@@ -227,7 +227,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | `services`                | Catálogo base: `basePrice` y `baseDuration` (sugeridos).                                                                                                                                                                                                                                                                                                                              |
 | `barbers/{id}.offerings`  | Mapa por `serviceId`: `price`, `durationMinutes`, `active`. Precio y duración por barbero (dentro del documento del barbero, decisión 2026-11-22).                                                                                                                                                                                                                                    |
 | `appointments`            | `code` (#GB-XXXXX), copia de `price` y `durationMinutes`, `depositAmount`, `depositStatus` (pending/paid/refunded/forfeited/waived), `paymentDeadline`, `paymentRef`, `balancePaymentMethod`, `rewardId?`, `cancellation` { reason, hoursBefore, by, released? }, `rating` { stars, highlights[], comment }, `barberNotes`. Estados nuevos: `awaiting_payment`, `expired`, `no_show`. |
-| `payments` (nueva)        | Orden e historial de Libélula: `appointmentId`, monto, estado, referencia, payload de la notificación. Escritura solo desde el servidor.                                                                                                                                                                                                                                              |
+| `payments` (nueva)        | Cobro del adelanto e historial: `appointmentId`, monto, estado, referencia. Escritura solo desde el servidor.                                                                                                                                                                                                                                                                         |
 | `rewards` (nueva)         | `userId`, `status` (available/reserved/used/expired), `createdAt`, `expiresAt`, `appointmentId?`.                                                                                                                                                                                                                                                                                     |
 | `business_config/loyalty` | `cutsRequired: 5`, `maxRewardValue`, `rewardValidityDays: 90`.                                                                                                                                                                                                                                                                                                                        |
 
@@ -252,32 +252,33 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 ## 10. Registro de decisiones
 
-| Fecha      | Decisión                                                                                                                                                            |
-| :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-11-18 | Pasarela de pago: **Libélula** (detalles de integración por definir).                                                                                               |
-| 2026-11-18 | Precio y duración de los servicios **modificables por barbero**.                                                                                                    |
-| 2026-11-18 | Auth: Firebase **email + contraseña** y **Google**.                                                                                                                 |
-| 2026-11-18 | **Sin rol Admin** en el alcance actual.                                                                                                                             |
-| 2026-11-18 | **Mi Sillón** y **Caja** quedan fuera hasta que se aprueben sus diseños.                                                                                            |
-| 2026-11-18 | Fidelización v1: **5 cortes completados = 1 servicio gratis** (reglas en §6.6, ajustables en un requerimiento futuro).                                              |
-| 2026-11-18 | Aún **no hay cuenta en Libélula**: se desarrolla con un proveedor de pago simulado.                                                                                 |
-| 2026-11-18 | Agenda en **bloques de 1 hora**; reservas para **hoy y los 4 días siguientes**.                                                                                     |
-| 2026-11-18 | Los servicios duran **45–60 min** (1 bloque). Se elimina "Walk-ins express" de 20 min.                                                                              |
-| 2026-11-18 | Los **walk-ins** se registran desde la agenda del barbero en un bloque libre.                                                                                       |
-| 2026-11-22 | El **Inicio es visible sin sesión**; Reservar, Mis Citas y Perfil requieren iniciar sesión.                                                                         |
-| 2026-11-22 | `prueba-435d6` es el **ambiente de pruebas**; la versión oficial se desplegará en un **proyecto de Firebase de producción** separado (pendiente de crear).          |
-| 2026-11-22 | La **oferta de cada barbero** (precio y duración por servicio) se guarda **dentro de su documento** (`barbers/{id}.offerings`), no en una subcolección.             |
-| 2026-12-09 | Retención del horario y plazo de pago: **10 minutos** (antes 5 en docs y 15 en código). Una cita en `payment_review` no vence por tiempo.                           |
-| 2026-12-09 | El horario retenido en el pago **se libera al salir del paso 4 dentro de la app**, previo aviso; no al salir a otra app (el cliente va a la app del banco a pagar). |
-| 2026-12-09 | La cita liberada al salir del pago queda `cancelled` y se muestra al cliente como **"Liberada por ti"** (sin cobro); no aparece en la agenda del barbero.           |
-| 2026-12-14 | El adelanto es **fijo, Bs 10 por defecto** (configurable en `business_config/shop`), no el 20 % del precio.                                                         |
-| 2026-11-18 | El alcance del **servicio gratis** (qué cubre y cuándo vence) queda pendiente de definición.                                                                        |
+| Fecha      | Decisión                                                                                                                                                                                              |
+| :--------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-18 | Pasarela de pago: **Libélula** (detalles de integración por definir).                                                                                                                                 |
+| 2026-11-18 | Precio y duración de los servicios **modificables por barbero**.                                                                                                                                      |
+| 2026-11-18 | Auth: Firebase **email + contraseña** y **Google**.                                                                                                                                                   |
+| 2026-11-18 | **Sin rol Admin** en el alcance actual.                                                                                                                                                               |
+| 2026-11-18 | **Mi Sillón** y **Caja** quedan fuera hasta que se aprueben sus diseños.                                                                                                                              |
+| 2026-11-18 | Fidelización v1: **5 cortes completados = 1 servicio gratis** (reglas en §6.6, ajustables en un requerimiento futuro).                                                                                |
+| 2026-11-18 | Aún **no hay cuenta en Libélula**: se desarrolla con un proveedor de pago simulado.                                                                                                                   |
+| 2026-11-18 | Agenda en **bloques de 1 hora**; reservas para **hoy y los 4 días siguientes**.                                                                                                                       |
+| 2026-11-18 | Los servicios duran **45–60 min** (1 bloque). Se elimina "Walk-ins express" de 20 min.                                                                                                                |
+| 2026-11-18 | Los **walk-ins** se registran desde la agenda del barbero en un bloque libre.                                                                                                                         |
+| 2026-11-22 | El **Inicio es visible sin sesión**; Reservar, Mis Citas y Perfil requieren iniciar sesión.                                                                                                           |
+| 2026-11-22 | `prueba-435d6` es el **ambiente de pruebas**; la versión oficial se desplegará en un **proyecto de Firebase de producción** separado (pendiente de crear).                                            |
+| 2026-11-22 | La **oferta de cada barbero** (precio y duración por servicio) se guarda **dentro de su documento** (`barbers/{id}.offerings`), no en una subcolección.                                               |
+| 2026-12-09 | Retención del horario y plazo de pago: **10 minutos** (antes 5 en docs y 15 en código). Una cita en `payment_review` no vence por tiempo.                                                             |
+| 2026-12-09 | El horario retenido en el pago **se libera al salir del paso 4 dentro de la app**, previo aviso; no al salir a otra app (el cliente va a la app del banco a pagar).                                   |
+| 2026-12-09 | La cita liberada al salir del pago queda `cancelled` y se muestra al cliente como **"Liberada por ti"** (sin cobro); no aparece en la agenda del barbero.                                             |
+| 2026-12-14 | **No se usará Libélula.** El pago del adelanto es con el QR estático del BNB y verificación del barbero; el código de pasarela queda sin uso. Reemplaza las decisiones del 2026-11-18 sobre Libélula. |
+| 2026-12-14 | El adelanto es **fijo, Bs 10 por defecto** (configurable en `business_config/shop`), no el 20 % del precio.                                                                                           |
+| 2026-11-18 | El alcance del **servicio gratis** (qué cubre y cuándo vence) queda pendiente de definición.                                                                                                          |
 
 ---
 
 ## 11. Preguntas abiertas
 
-1. **Libélula:** cuando abran la cuenta, conseguir la documentación de la API y confirmar si las devoluciones se pueden hacer por API.
+1. **Devolución del adelanto:** cuando el cliente cancela con más de 2 h, ¿cómo le devuelve la barbería los Bs 10 (transferencia, QR o en físico)? Hoy queda en "Devolución en proceso".
 2. **Servicio gratis:** qué servicio cubre y si vence.
 3. **Turnos:** ¿cada barbero elige mañana o tarde, o lo asigna la barbería?
 4. **Citas activas por cliente:** ¿1 a la vez o más? (propuesta: 1)

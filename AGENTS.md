@@ -114,7 +114,7 @@ Antes de proponer o implementar cualquier cambio, el agente MUST leer, en este o
 | :--------------------------- | :-------------------------------------------------- | :-------------------------------------------------------------------------------------------------- |
 | **Autenticación**            | **Firebase Auth**                                   | Email/contraseña + Google. Roles como custom claim asignados por script (Admin SDK).                |
 | **Backend**                  | **Cloud Functions (plan Blaze)**                    | Órdenes y webhooks de pago, expiración de citas, sellos de fidelización y cálculos sensibles.       |
-| **Pagos**                    | **Libélula** (vía `PaymentProvider`)                | Aún sin cuenta: se usa `MockPaymentProvider` fuera de producción.                                   |
+| **Pagos**                    | **QR estático del BNB** (vía `PaymentProvider`)     | El barbero verifica el pago. Sin pasarela externa; `MockPaymentProvider` solo para pruebas.         |
 | **Base de Datos**            | **Firebase Cloud Firestore**                        | NoSQL en tiempo real, latencia ultrabaja, escalabilidad automática y plan gratuito generoso.        |
 | **Alojamiento (Hosting)**    | **Firebase Hosting**                                | CDN global ultrarrápido con SSL automático, soporte nativo para SPA (`rewrites` a `index.html`).    |
 | **Frontend Web**             | **React 18+ / 19 + Vite + TypeScript**              | Rendimiento máximo, tipado estricto, sin sobrecostes ni cold-starts de servidores intermedios.      |
