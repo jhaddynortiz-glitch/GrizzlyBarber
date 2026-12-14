@@ -1035,14 +1035,14 @@
  {
   "epic": "Barbero",
   "name": "[barbero] agregar-servicio-habilitado",
-  "story": "Como barbero quiero poder usar el botón \"Agregar servicio\" para sumar servicios a mi perfil.",
+  "story": "Como barbero quiero crear un servicio nuevo desde mi perfil cuando no está en el catálogo, para ofrecerlo a mis clientes.",
   "acceptance": [
-   "Hoy el botón \"Agregar servicio\" de `/barbero/perfil` se deshabilita cuando el barbero ya ofrece todos los servicios del catálogo (`notOffered.length === 0`), por eso aparece desactivado.",
-   "Definir con el responsable qué debe permitir: crear un servicio nuevo en el catálogo desde el perfil del barbero, o que el admin cree servicios y el barbero solo los active.",
-   "Según la decisión: el botón queda siempre activo y abre el flujo correspondiente, con nombre, precio y duración (45 a 60 min, regla A4b).",
-   "Las reglas de Firestore y el servidor validan quién puede crear servicios.",
-   "La decisión se registra en `docs/producto.md` §10.",
-   "Tests del botón y del flujo. `npm run check` pasa."
+   "Hoy el botón \"Agregar servicio\" de `/barbero/perfil` se desactiva cuando el barbero ya ofrece todos los servicios del catálogo. Pasa a estar **siempre activo**.",
+   "El flujo permite elegir un servicio existente que aún no ofrece **o crear uno nuevo** (decisión 2026-12-14, §6.2 S4): nombre, descripción corta, precio y duración (45 a 60 min, A4b).",
+   "El servicio nuevo se agrega al catálogo y queda activo en las ofertas de ese barbero; los demás barberos pueden activarlo después.",
+   "La creación pasa por el servidor (Cloud Function) o reglas de Firestore que solo permiten a barberos y admin crear servicios, validando los campos. El cliente no escribe montos fuera de esa validación.",
+   "Sin nombres duplicados en el catálogo (comparación sin mayúsculas ni espacios).",
+   "Tests del flujo, de la validación y de las reglas. `npm run check` pasa."
   ],
   "labels": [
    "Frontend",
@@ -1054,8 +1054,8 @@
   "figma": [
    "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=41-16709"
   ],
-  "ready": false,
-  "blocker": "Pregunta abierta: ¿el barbero puede crear servicios nuevos en el catálogo o solo el admin?",
+  "ready": true,
+  "blocker": null,
   "deps": [],
   "adapt": null
  },

@@ -176,7 +176,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | S1  | Existe un **catálogo base** de servicios (nombre, descripción, foto, categoría, precio y duración sugeridos).                  | ✅     |
 | S2  | Cada barbero puede **ofrecer o no** cada servicio y fijar **su propio precio y duración**.                                     | ✅     |
 | S3  | Un cambio de precio **no afecta citas ya creadas**: la cita guarda una copia del precio y la duración del momento de reservar. | ✅     |
-| S4  | El catálogo base lo gestiona el **admin** desde el panel (antes: seed o consola).                                              | ✅     |
+| S4  | El catálogo base lo gestiona el **admin** desde el panel; el **barbero** también puede crear servicios nuevos desde su perfil. | ✅     |
 
 ### 6.3 Agenda
 
@@ -334,6 +334,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | 2026-12-14 | Si al desactivar un barbero no hay otro libre para una cita, **la desactivación no se completa** hasta reprogramarla o cancelarla con devolución.                                                     |
 | 2026-12-14 | **Desvincular correo** hace que la cuenta deje de ser barbero y vuelva a ser cliente (§6.7 AD7).                                                                                                      |
 | 2026-12-14 | El admin **puede editar** el reparto barbero/salón, el adelanto y la cuenta QR desde el panel (§6.7 AD8).                                                                                             |
+| 2026-12-14 | El **barbero también puede crear servicios nuevos** en el catálogo desde su perfil ("Agregar servicio"); el admin sigue gestionándolo desde el panel (§6.2 S4).                                       |
 
 ---
 
