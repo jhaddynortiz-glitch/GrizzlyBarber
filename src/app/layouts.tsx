@@ -53,9 +53,9 @@ export function PublicLayout() {
 
   return (
     <div className="min-h-dvh bg-background">
-      <main className="mx-auto max-w-md px-5 py-8">
-        {showBack && (
-          <div className="mb-2">
+      {showBack && (
+        <div className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl">
+          <div className="mx-auto flex h-16 max-w-md items-center px-5">
             <button
               type="button"
               onClick={() => void navigate(backTarget)}
@@ -68,7 +68,9 @@ export function PublicLayout() {
               <ArrowLeft aria-hidden className="h-5 w-5" />
             </button>
           </div>
-        )}
+        </div>
+      )}
+      <main className={cn('mx-auto max-w-md px-5 pb-8', showBack ? 'pt-2' : 'pt-8')}>
         <Outlet />
       </main>
     </div>
