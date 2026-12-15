@@ -1135,5 +1135,28 @@
   "blocker": null,
   "deps": [],
   "adapt": null
+ },
+ {
+  "epic": "Fundación",
+  "name": "[infra] verificacion-y-carga-de-config-prod",
+  "story": "Como responsable quiero saber, antes de cada puesta a producción, qué configuración de Firestore falta en prod y cargarla sin riesgo, para que prod no quede a medias como pasó con la ubicación y el horario de la barbería (2026-12-14).",
+  "acceptance": [
+   "`npm run prod:diff` compara además `business_config/shop` de `scripts/seed-data.json` con el documento de prod y lista los campos que faltan o difieren (solo lectura).",
+   "Nuevo modo `npm run seed:prod -- --only shop` (o equivalente) que escribe **solo** `business_config/shop` con merge, sin tocar servicios, barberos ni cupones y sin borrar nada.",
+   "Ambos piden la confirmación de prod (`confirm-prod`) antes de escribir y muestran qué van a cambiar.",
+   "La clave de prod se lee de `.secrets/service-account.prod.json`; si falta, el error explica cómo obtenerla.",
+   "AGENTS.md §8 actualizado para usar estos comandos en el checklist.",
+   "Tests de la comparación (campo faltante, distinto, igual) y del modo `--only shop`. `npm run check` pasa."
+  ],
+  "labels": [
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "platform-architecture",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
  }
 ]
