@@ -692,7 +692,7 @@
   "blocker": null,
   "deps": [],
   "adapt": [
-   "El componente `SuperAdmin-menu` del Figma incluye la pestaña Reservas, pero las pantallas usan 4 pestañas: Reservas se agrega cuando se diseñe (`[admin] reservas-y-cancelaciones`)."
+   "La pestaña Reservas está en el componente `SuperAdmin-menu` pero no tiene pantalla diseñada: se implementa provisional en `[admin] reservas-y-cancelaciones`."
   ],
   "labels": [
    "Auth",
@@ -707,7 +707,7 @@
    "Nuevo rol `admin` como custom claim; `UserRole` incluye `admin` (`src/types`) y `docs/producto.md` §8 queda reflejado.",
    "Script `npm run set-admin <email>` (y `set-admin:prod` con confirmación) que asigna el claim con Admin SDK. No hay pantalla para crear admins (AD1).",
    "Tras iniciar sesión, `admin` va a `/admin`; las rutas `/admin/**` exigen el rol (guard) y clientes y barberos no pueden entrar.",
-   "Layout del admin: header \"SUPER ADMIN · <SECCIÓN>\" + \"GRIZZLY BARBER\" con botón atrás, y navegación inferior **Resumen · Barberos · Usuarios · Negocio** (componente `SuperAdmin-menu`). Pantallas vacías por ahora.",
+   "Layout del admin: header \"SUPER ADMIN · <SECCIÓN>\" + \"GRIZZLY BARBER\" con botón atrás, y navegación inferior **Resumen · Barberos · Reservas · Usuarios · Negocio** (componente `SuperAdmin-menu`). Pantallas vacías por ahora.",
    "Reglas de Firestore y Storage: el admin puede **leer** citas, usuarios, barberos, cupones y configuración; toda escritura del admin va por Cloud Functions (AD2).",
    "La regla actual de `business_config/{document=**}` que permite `write` a `role == 'admin'` pasa a `allow write: if false` (AD2, AD4, AD8).",
    "Helper `requireAdmin` en Functions y colección `adminLog` (solo servidor) para registrar acciones (AD4).",
@@ -913,13 +913,18 @@
  },
  {
   "epic": "Admin",
-  "figma": [],
-  "ready": false,
-  "blocker": "falta diseñar la pantalla Reservas del admin en el Figma nuevo (decisión 2026-12-15).",
+  "figma": [
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=40-7060",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=37-7392",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=12-5575"
+  ],
+  "ready": true,
+  "blocker": null,
   "deps": [
    "[admin] rol-y-acceso-admin"
   ],
   "adapt": [
+   "Decisión del responsable (2026-12-15): se implementa una **versión provisional** sin frame propio; cuando exista el diseño en Figma se ajusta en otra tarjeta.",
    "Resuelve en parte la pregunta §11.1: el cómo se devuelve el dinero sigue fuera de la app; el admin solo registra que se hizo."
   ],
   "labels": [
@@ -931,10 +936,13 @@
   "name": "[admin] reservas-y-cancelaciones",
   "story": "Como dueño quiero ver todas las reservas y resolver las incidencias (pagos por verificar y devoluciones) de cualquier barbero.",
   "acceptance": [
-   "Pestaña **Reservas** en la navegación del admin (`/admin/reservas`) con buscador (código, cliente o barbero) y filtros: Incidencias (pagos en revisión + devoluciones pendientes), Todas, Canceladas, No-show.",
-   "Bloque **Acciones pendientes** en el Resumen con enlace a Reservas → Incidencias.",
-   "**Aprobar / Rechazar QR** reutiliza `reviewPayment`, autorizada para el admin.",
+   "Pestaña **Reservas** en la navegación del admin (`/admin/reservas`), entre Barberos y Usuarios, como en el componente `SuperAdmin-menu`.",
+   "**UI provisional** armada con piezas del Figma nuevo: estructura de la lista de Usuarios (título, buscador, filtros en chips, tarjetas) y tarjetas de cita de la Agenda del barbero (cliente, servicio, estado, total, abono y saldo, nota). Solo tokens y componentes existentes.",
+   "Buscador (código `#GB-`, cliente o barbero) y filtros **Incidencias · Todas · Canceladas · No-show**. Incidencias = pagos en revisión + devoluciones pendientes.",
+   "Tarjeta por cita: código, día y hora, servicio, precio, adelanto, cupón, cliente, barbero, estado y, si aplica, comprobante BNB y motivo de cancelación.",
+   "**Aprobar / Rechazar QR** reutiliza la lógica de `reviewPayment`, autorizada para el admin.",
    "**Marcar devolución como hecha** pasa `depositStatus` de `refund_pending` a `refunded` (Cloud Function, solo admin) y lo muestra en Mis citas del cliente.",
+   "Bloque **Acciones pendientes** en Resumen · Caja (QR por verificar y devoluciones pendientes) con enlace a Reservas → Incidencias, con el estilo de tarjeta del Resumen.",
    "Cada acción queda en `adminLog`. Lista paginada.",
    "Tests de las Functions (rol, transiciones válidas, idempotencia) y de la pantalla. `npm run check` pasa."
   ]
