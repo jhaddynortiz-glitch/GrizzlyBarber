@@ -1043,12 +1043,14 @@
   "ready": true,
   "blocker": null,
   "deps": [
-   "[admin] rol-y-acceso-admin"
+   "[admin] rol-y-acceso-admin",
+   "[reservas] ventana-reserva-10-dias"
   ],
   "adapt": [
    "Decisiones del responsable (2026-12-15): el tiempo para pagar el QR, los días de anticipación y el premio de la tarjeta pasan a ser editables (reemplazan lo fijo de A4 y AD8).",
    "El Figma muestra 15 min de ejemplo; el valor por defecto sigue siendo 10 min.",
-   "El Figma nuevo no incluye el reparto barbero/salón ni la ubicación, que están aprobados (AD8, U1): se agregan con el estilo de los otros bloques ✏️."
+   "El Figma nuevo no incluye el reparto barbero/salón ni la ubicación, que están aprobados (AD8, U1): se agregan con el estilo de los otros bloques ✏️.",
+   "El Figma ofrece 5, 7, 14 y 30 días; se agrega **10**, que es el valor por defecto (decisión 2026-12-15) ✏️."
   ],
   "labels": [
    "OpenSpec",
@@ -1061,7 +1063,7 @@
   "acceptance": [
    "Negocio → pestaña **Ajustes** con valores de `business_config/shop` y `business_config/loyalty`.",
    "**Pagos QR y reservas:** adelanto fijo (Bs, sin superar el precio mínimo de los servicios activos), **tiempo para pagar el QR** (minutos, 10 por defecto) y cuenta QR del BNB (n.º de cuenta, titular, vigencia) con \"Actualizar imagen del QR BNB\" (Storage).",
-   "**Ventana de reservas:** días de anticipación **5 · 7 · 14 · 30** (5 por defecto). La reserva del cliente, la agenda y las validaciones del servidor usan este valor en lugar de la constante `BOOKING_DAYS`.",
+   "**Ventana de reservas:** días de anticipación **5 · 7 · 10 · 14 · 30** (10 por defecto). La reserva del cliente, la agenda y las validaciones del servidor usan este valor en lugar de la constante `BOOKING_DAYS`.",
    "El tiempo para pagar reemplaza la constante `HOLD_MINUTES`: la retención y el vencimiento de cada cita usan el valor vigente al crearla.",
    "**Tarjeta Grizzly:** cortes para 1 gratis (5 por defecto) y vigencia del premio en días (90 por defecto); el premio guarda su fecha de vencimiento al generarse.",
    "**Reparto barbero/salón** (%) y **ubicación y horario de atención** (AD8, U1), con el mismo estilo de bloque.",
@@ -1208,7 +1210,7 @@
   "name": "[reservas] ventana-reserva-10-dias",
   "story": "Como cliente quiero reservar con hasta 10 días de anticipación, no solo 5.",
   "acceptance": [
-   "Cambia la regla A4 de `docs/producto.md`: hoy y los **9 días siguientes** (10 en total).",
+   "Cambia la regla A4 de `docs/producto.md`: por defecto hoy y los **9 días siguientes** (10 en total). El admin podrá cambiarlo después desde Ajustes (`[admin] configuracion-del-negocio`).",
    "Una sola constante por lado: `BOOKING_DAYS = 10` en `src/services/availabilityService.ts` y `functions/src/booking/rules.ts` (también la usan los días extra y los bloqueos).",
    "Textos que dicen \"5 días\" se actualizan (`ScheduleStepPage`, `DayPicker`, `useAvailability`, cupones).",
    "El selector de días se ve bien con 10 días en el celular (desplazamiento horizontal).",
@@ -1227,7 +1229,9 @@
   "ready": true,
   "blocker": null,
   "deps": [],
-  "adapt": null
+  "adapt": [
+   "Decisión del responsable (2026-12-15): 10 días es el valor por defecto; `[admin] configuracion-del-negocio` lo hace configurable (5, 7, 10, 14 o 30)."
+  ]
  },
  {
   "epic": "Cliente",
