@@ -47,7 +47,7 @@ describe('Términos y privacidad (terminos-y-privacidad)', () => {
   it('términos: título, fecha, índice, secciones y botón "Entendido, volver"', () => {
     renderAt(['/terminos']);
     expect(screen.getByRole('heading', { level: 1, name: 'Términos y Condiciones' })).toBeVisible();
-    expect(screen.getByText('Última actualización: 4 de diciembre de 2026')).toBeInTheDocument();
+    expect(screen.getByText('Última actualización: 14 de diciembre de 2026')).toBeInTheDocument();
     const index = screen.getByRole('navigation', { name: 'Contenido' });
     expect(within(index).getAllByRole('link')).toHaveLength(TERMS.sections.length);
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(TERMS.sections.length);

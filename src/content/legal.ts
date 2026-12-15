@@ -26,7 +26,7 @@ const CONTACT =
 
 export const TERMS: LegalDocument = {
   title: 'Términos y Condiciones',
-  updatedAt: '2026-12-04',
+  updatedAt: '2026-12-14',
   intro:
     'Estos Términos y Condiciones regulan el uso de la aplicación web de Grizzly Barber para reservar servicios de barbería. Al crear una cuenta o hacer una reserva aceptas estas condiciones; si no estás de acuerdo, no uses la aplicación.',
   sections: [
@@ -54,7 +54,7 @@ export const TERMS: LegalDocument = {
       title: '4. Adelanto y pago',
       body: [
         'Para confirmar el turno se paga un adelanto (actualmente Bs 10) mediante el QR o la cuenta bancaria que se muestran en la aplicación. El saldo del servicio se paga en el local al terminar.',
-        'Tienes 15 minutos para pagar e informar el pago. Si no lo haces, la reserva vence y el horario se libera.',
+        'Tienes 10 minutos para pagar e informar el pago. Si no lo haces, la reserva vence y el horario se libera.',
         'El barbero verifica cada pago. Si el pago no puede verificarse, la reserva se cancela como "Pago no verificado".',
       ],
     },
