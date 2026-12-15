@@ -236,9 +236,36 @@ node scripts/trello_cli.mjs move "<tarjeta>" "<columna>"
 node scripts/trello_cli.mjs comment "<tarjeta>" "<texto>"
 node scripts/create_backlog.mjs [--apply]   # carga docs/backlog.json
 
-# Desplegar en Firebase Hosting
-firebase deploy --only hosting
+# Desplegar en dev (proyecto de prueba)
+npm run deploy:hosting
+npm run deploy:backend
 
-# Desplegar reglas de Firestore
-firebase deploy --only firestore:rules
+# Producción: SIEMPRE completo (ver §8)
+npm run prod:diff       # solo lectura: qué cambió desde el último deploy a prod
+npm run deploy:prod
 ```
+
+---
+
+## 8. Puesta a Producción
+
+> [!IMPORTANT]
+> **Producción (`grizzly-barber-prod`) es sensible.** Un deploy parcial o sin datos deja prod a medias aunque dev funcione: así quedaron sin publicar el plazo de pago de 10 min, la función `releaseHold` y la ubicación de la barbería (2026-12-14).
+
+### Reglas
+
+- **Siempre `npm run deploy:prod`:** publica web, reglas e índices de Firestore, Functions y Storage juntos. Nunca `firebase deploy --project prod --only …` a mano.
+- `npm run deploy:prod:hosting` (solo la web) queda **únicamente para hotfixes urgentes** del frontend, revisando antes `npm run prod:diff`.
+- Solo se despliega desde `main` **limpio y subido** (`prod:diff` lo comprueba y frena si no).
+- Cada deploy a prod se **etiqueta en git** automáticamente: `prod-AAAAMMDD-HHMM` (completo) o `prod-hosting-AAAAMMDD-HHMM` (parcial), en hora de Bolivia. Qué hay en prod = la última etiqueta `prod-…`.
+- **El deploy no carga datos.** Si un cambio agrega o modifica configuración en Firestore (p. ej. `business_config/shop` en `scripts/seed-data.json`), su `tasks.md` MUST incluir la tarea "cargar el dato en prod", y se verifica en prod después del deploy.
+- **Ventana:** fuera del horario de atención (antes de las 9:00, después de las 21:00 o el domingo, hora de Bolivia), salvo hotfix urgente.
+- Un agente de IA **no despliega a prod ni escribe datos de prod** sin pedido explícito del responsable en ese momento.
+
+### Checklist
+
+1. `npm run prod:diff`: revisar qué cambia (web, `functions/`, reglas, índices, Storage, `seed-data.json`).
+2. Si cambió configuración, preparar la carga de esos datos en prod.
+3. `npm run deploy:prod` dentro de la ventana (corre `npm run check`, publica todo y etiqueta).
+4. Cargar los datos pendientes del paso 2.
+5. Prueba rápida en prod: Inicio (servicios, barberos, ubicación), reservar hasta el paso 4, "Salir y liberar horario" y comprobar el plazo de pago.
