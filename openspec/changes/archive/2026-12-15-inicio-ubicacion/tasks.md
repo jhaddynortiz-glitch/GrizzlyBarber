@@ -15,4 +15,4 @@
 ## 3. Verificación
 
 - [x] 3.1 `npm run check` en verde
-- [ ] 3.2 Responsable: cargar `location` (coordenadas de Google Maps) en `seed-data.json`, `npm run seed` y `deploy:hosting`; revisar la sección contra el Figma `864-4038`
+- [x] 3.2 Responsable: cargar `location` (coordenadas de Google Maps) en `seed-data.json`, `npm run seed` y `deploy:hosting`; revisar la sección contra el Figma `864-4038`
