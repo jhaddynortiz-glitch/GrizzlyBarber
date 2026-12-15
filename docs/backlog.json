@@ -685,12 +685,15 @@
  {
   "epic": "Admin",
   "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=871-4049"
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=12-5575",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=5-5077"
   ],
   "ready": true,
   "blocker": null,
   "deps": [],
-  "adapt": [],
+  "adapt": [
+   "El componente `SuperAdmin-menu` del Figma incluye la pestaña Reservas, pero las pantallas usan 4 pestañas: Reservas se agrega cuando se diseñe (`[admin] reservas-y-cancelaciones`)."
+  ],
   "labels": [
    "Auth",
    "Frontend",
@@ -702,11 +705,11 @@
   "story": "Como dueño de la barbería quiero entrar con mi cuenta a un panel de administración propio, separado de la app del cliente y del barbero.",
   "acceptance": [
    "Nuevo rol `admin` como custom claim; `UserRole` incluye `admin` (`src/types`) y `docs/producto.md` §8 queda reflejado.",
-   "Script `npm run set-admin <email>` (y `set-admin:prod` con confirmación) que asigna el claim con Admin SDK. No hay pantalla para crear admins.",
+   "Script `npm run set-admin <email>` (y `set-admin:prod` con confirmación) que asigna el claim con Admin SDK. No hay pantalla para crear admins (AD1).",
    "Tras iniciar sesión, `admin` va a `/admin`; las rutas `/admin/**` exigen el rol (guard) y clientes y barberos no pueden entrar.",
-   "Layout del admin con header \"SUPER ADMIN\" y navegación inferior: Resumen · Barberos · Reservas · Usuarios · Negocio (pantallas vacías por ahora).",
+   "Layout del admin: header \"SUPER ADMIN · <SECCIÓN>\" + \"GRIZZLY BARBER\" con botón atrás, y navegación inferior **Resumen · Barberos · Usuarios · Negocio** (componente `SuperAdmin-menu`). Pantallas vacías por ahora.",
    "Reglas de Firestore y Storage: el admin puede **leer** citas, usuarios, barberos, cupones y configuración; toda escritura del admin va por Cloud Functions (AD2).",
-   "La regla actual de `business_config/{document=**}` que permite `write` a `role == 'admin'` pasa a `allow write: if false`: la configuración solo se escribe por Cloud Functions (AD2, AD4, AD8).",
+   "La regla actual de `business_config/{document=**}` que permite `write` a `role == 'admin'` pasa a `allow write: if false` (AD2, AD4, AD8).",
    "Helper `requireAdmin` en Functions y colección `adminLog` (solo servidor) para registrar acciones (AD4).",
    "Nueva spec `openspec/specs/admin/spec.md` creada en este cambio.",
    "Tests: guard de rutas, redirección por rol, reglas (admin lee / cliente no) y `requireAdmin`. `npm run check` pasa."
@@ -715,7 +718,7 @@
  {
   "epic": "Admin",
   "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=871-4049"
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=12-5575"
   ],
   "ready": true,
   "blocker": null,
@@ -723,59 +726,97 @@
    "[admin] rol-y-acceso-admin"
   ],
   "adapt": [
-   "Las gráficas siguen el estilo del Figma con tokens existentes; sin librerías de gráficos pesadas."
+   "El bloque \"Acciones pendientes\" (QR por verificar, devoluciones) del Figma anterior no está en el nuevo; va con `[admin] reservas-y-cancelaciones`."
   ],
   "labels": [
-   "Frontend",
+   "OpenSpec",
    "Firestore",
-   "OpenSpec"
+   "Frontend"
   ],
   "spec": "admin",
-  "name": "[admin] resumen-kpis",
-  "story": "Como dueño quiero ver de un vistazo cómo va el negocio y qué está pendiente de atender.",
+  "name": "[admin] resumen-caja",
+  "story": "Como dueño quiero ver cuánto entró en el periodo, cómo se cobró y cuánto genera cada barbero.",
   "acceptance": [
-   "Pantalla `/admin` con selector de periodo: Hoy, Semana, Mes, Rango (hora de Bolivia).",
-   "Tarjeta **Acciones pendientes**: QR por verificar y devoluciones pendientes, con enlace a Reservas (filtro Incidencias).",
-   "KPIs con variación contra el periodo anterior: ingresos (salón / barberos), completadas (app / walk-in), cancelaciones (y no-show), rating global (y reseñas nuevas).",
-   "Ingresos salón vs barberos (según `barberSharePercent`) y QR vs efectivo; ingresos de los últimos 7 días (barras, con el pico); motivos de cancelación (% y totales por cliente, por barbero y vencidas sin QR); top 3 barberos del mes.",
+   "Pantalla `/admin` con pestañas **Caja · Conversión · Demanda** (esta tarjeta hace Caja y deja las otras vacías).",
+   "Selector de periodo **Hoy · Semana · Mes** y calendario del mes para elegir el día o la semana (hora de Bolivia); los días con citas llevan punto.",
+   "**Entrada en bruto** del periodo con variación contra el periodo anterior (\"+14 % vs Nov\"), cortes cobrados, promedio por cliente y barra QR vs efectivo (Bs y %).",
+   "Tarjetas **Ticket promedio**, **Cortes** (app / local, es decir walk-in) y **Canceladas** (cuántas no llegaron).",
+   "**Ingresos por semana** del mes (barras, la mejor resaltada) y **Rendimiento por barbero**: ingresos, % del total, cortes, rating y precio promedio.",
    "Todo se calcula en una Cloud Function (`getAdminSummary`) que valida el rol (AD3); el cliente no lee citas una por una.",
    "Estados vacíos y de carga; sin datos de ejemplo del Figma.",
-   "El bloque **Embudo de la web** se deja preparado y se completa en `[admin] embudo-de-conversion`.",
-   "Tests de los cálculos (agrupación por periodo, reparto, motivos, top barberos) y de la pantalla. `npm run check` pasa."
+   "Tests de los cálculos (agrupación por periodo, variación, QR vs efectivo, ranking) y de la pantalla. `npm run check` pasa."
   ]
  },
  {
   "epic": "Admin",
   "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=871-4049"
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=12-5832"
   ],
   "ready": true,
   "blocker": null,
   "deps": [
-   "[admin] resumen-kpis"
+   "[admin] resumen-caja"
   ],
-  "adapt": [],
+  "adapt": [
+   "Decisión del responsable (2026-12-15): entran las métricas nuevas del Figma (servicios vistos vs reservados)."
+  ],
   "labels": [
-   "Frontend",
+   "OpenSpec",
    "Firestore",
-   "OpenSpec"
+   "Frontend"
   ],
   "spec": "admin",
-  "name": "[admin] embudo-de-conversion",
-  "story": "Como dueño quiero saber en qué paso se pierden los clientes (visitas → reserva → pago → confirmada) para mejorar la conversión.",
+  "name": "[admin] resumen-conversion",
+  "story": "Como dueño quiero saber en qué paso de la reserva se pierden los clientes y qué servicios miran sin reservar, para mejorar la conversión.",
   "acceptance": [
-   "Se registran contadores diarios **sin datos personales** en `metrics_daily/{YYYY-MM-DD}`: visitas al Inicio, inicio de reserva (paso 1), llegada al pago (paso 4) y citas confirmadas (AD6).",
-   "Los eventos del cliente pasan por una Cloud Function con límite por sesión (no se puede inflar el contador escribiendo directo); confirmadas se cuentan en el servidor.",
-   "El Resumen del admin muestra el embudo del periodo con cantidades y % entre pasos, las horas pico y el servicio más pedido.",
-   "Funciona igual con y sin sesión (las visitas al Inicio son públicas).",
-   "Tests de los contadores y del cálculo de %. `npm run check` pasa."
+   "Se registran contadores diarios **sin datos personales** en `metrics_daily/{YYYY-MM-DD}` (AD6): visitas al Inicio, servicio elegido (paso 1), barbero elegido (paso 2), día y hora elegidos (paso 3) y citas confirmadas.",
+   "Se cuentan también las **vistas por servicio** (servicio visto en el Inicio o en el paso 1) y las reservas por servicio.",
+   "Los eventos del cliente pasan por una Cloud Function con límite por sesión (no se puede inflar el contador escribiendo directo); confirmadas se cuentan en el servidor. Funciona con y sin sesión.",
+   "Pestaña **Conversión** del Resumen: \"De cada 100 visitas, N reservan\" y **embudo de 5 pasos** con cantidades, % y caída entre pasos.",
+   "**Resultado de pagos QR:** confirmados, sin pagar (liberadas) y expirados, con %.",
+   "**Servicios: vistos vs reservados** con %, y botón \"Crear cupón gancho\" que abre la hoja Configurar cupón (`[admin] cupones`).",
+   "**Motivos de cancelación** (donut con % y totales) y quién canceló (cliente / barbero).",
+   "Tests de los contadores, del límite por sesión y del cálculo de %. `npm run check` pasa."
   ]
  },
  {
   "epic": "Admin",
   "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=871-4250",
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=873-4048"
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=12-6103",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=18-6531"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] resumen-caja"
+  ],
+  "adapt": [
+   "Decisión del responsable (2026-12-15): entran las métricas nuevas del Figma (ocupación, cupos, retención)."
+  ],
+  "labels": [
+   "OpenSpec",
+   "Firestore",
+   "Frontend"
+  ],
+  "spec": "admin",
+  "name": "[admin] resumen-demanda",
+  "story": "Como dueño quiero ver qué horas y días se llenan y cuáles quedan flojos, y cuántos clientes vuelven, para decidir promociones.",
+  "acceptance": [
+   "Pestaña **Demanda** del Resumen con el mismo selector de periodo.",
+   "**Ocupación por hora** (09:00–20:00 × L–D): % de bloques ocupados según la jornada de los barberos activos, con leyenda Flojo (<45 %), Normal (45–79 %) y Lleno (80 %+).",
+   "**Cupos libres vs ocupados** por día de la semana (% y bloques libres).",
+   "**Retención de clientes:** recurrentes (volvieron en menos de 45 días), sin volver (más de 45 días) y nuevos del mes; frecuencia promedio entre visitas y cuántos clientes están a 1 sello del premio.",
+   "Botón \"Crear cupón para horas flojas\" abre Configurar cupón con los días y horarios flojos ya marcados.",
+   "Cálculos en el servidor (AD3), dentro de `getAdminSummary` o una Function propia.",
+   "Tests de ocupación, cupos y retención. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=37-6547",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=37-6887",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=38-7019"
   ],
   "ready": true,
   "blocker": null,
@@ -783,65 +824,98 @@
    "[admin] rol-y-acceso-admin"
   ],
   "adapt": [
-   "Decisiones del responsable (2026-12-14): al desactivar, las citas futuras se reasignan a otro barbero; desvincular correo hace que deje de ser barbero.",
-   "Decisión del responsable (2026-12-14): sin barbero libre, la desactivación no se completa hasta reprogramar o cancelar con devolución."
+   "El texto del Figma \"Cancela o reasigna sus turnos pendientes desde Reservas\" se reemplaza: la reasignación es automática (decisión 2026-12-15, mantiene AD5).",
+   "\"Quitar rol\" une las acciones Desactivar y Desvincular correo del Figma anterior.",
+   "\"En pausa\" lo pone el barbero desde su perfil; el admin solo lo ve."
   ],
   "labels": [
-   "Frontend",
+   "OpenSpec",
    "Firestore",
-   "OpenSpec"
+   "Frontend"
   ],
   "spec": "admin",
   "name": "[admin] gestion-barberos",
-  "story": "Como dueño quiero ver a mis barberos, su rendimiento y su estado, y poder pausarlos o desactivarlos.",
+  "story": "Como dueño quiero ver a mis barberos, su rendimiento y su caja, y poder quitarles el rol sin dejar clientes sin atender.",
   "acceptance": [
-   "Lista `/admin/barberos` con filtros Todos, Activos, En pausa, Inactivos; por barbero: iniciales, nombre, rango, sillón, correo, estado, cortes, ingresos, rating y % de cancelación.",
-   "Detalle `/admin/barberos/:id` con pestañas **Métricas y caja** (generado, parte barbero / salón, QR vs efectivo, cancelaciones), **Agenda de hoy** y **Servicios** (oferta y jornada).",
-   "\"Editar perfil, precios y horarios\" reutiliza la lógica de oferta y horario existente (`setOffering`, horario por día), ejecutada por el admin.",
-   "Cambiar estado (activo / en pausa / inactivo) vía Cloud Function; un barbero inactivo no aparece en la reserva.",
-   "**Desactivar (AD5):** antes de confirmar se listan sus citas futuras y cada una se **reasigna a otro barbero libre en el mismo día y hora que tenga ese servicio activo en su oferta** (`offerings[serviceId].active`). La cita conserva precio, duración y adelanto; el horario del barbero nuevo queda ocupado y el cliente ve el nuevo barbero en Mis citas.",
-   "Si para alguna cita no hay ningún barbero libre en ese horario que ofrezca ese servicio, la desactivación **no se completa**: el admin debe reprogramarla a otro horario o cancelarla con devolución (`refund_pending`) antes de continuar.",
-   "**Desvincular correo (AD7):** quita el claim `barber` y la cuenta vuelve a ser **cliente**; el documento del barbero queda inactivo y se conserva su historial. Solo si no tiene citas futuras sin reasignar.",
-   "Reasignación y desvinculación en Cloud Functions con transacción (sin dejar citas huérfanas ni dobles reservas); cada acción queda en `adminLog`.",
-   "Tests de las Functions (rol, estados, reasignación, conflicto de horario, desvinculación) y de las pantallas. `npm run check` pasa."
+   "Lista `/admin/barberos` con \"N activos · N inactivos\" y filtros **Todos · Activos · Inactivos**; por barbero: iniciales, nombre, sillón, correo, estado (Activo, En pausa, Inactivo), cortes, ingresos y rating, con **Ver detalle** y **Quitar rol**.",
+   "Detalle `/admin/barberos/:id` con cabecera (nombre, sillón, rating, correo, estado) y pestañas **Métricas · Agenda · Servicios** (Agenda y Servicios en `[admin] agenda-y-servicios-del-barbero`).",
+   "Pestaña **Métricas · Caja y cuentas:** periodo Día / Semana / Mes con calendario, total ganado, total de cortes, métodos de cobro (QR vs efectivo con %) y detalle diario (día, servicio, bruto y neto del barbero).",
+   "**Quitar rol (AD5 + AD7):** la hoja muestra cuántas citas futuras tiene y lo que pasará (vuelve a ser cliente, deja de aparecer en la reserva, se conserva su historial).",
+   "Al confirmar, cada cita futura se **reasigna a otro barbero libre en el mismo día y hora que tenga ese servicio activo** (`offerings[serviceId].active`); la cita conserva precio, duración y adelanto y el cliente ve el nuevo barbero.",
+   "Si alguna cita no tiene barbero libre, **no se quita el rol**: la hoja lista esas citas para que el admin las resuelva (reprogramar o cancelar con devolución) antes de continuar.",
+   "Se quita el claim `barber`, el documento del barbero queda inactivo (oculto en la reserva) y se conserva su historial.",
+   "Reasignación y quita de rol en Cloud Functions con transacción (sin citas huérfanas ni dobles reservas); cada acción queda en `adminLog`.",
+   "Tests de las Functions (rol, reasignación, conflicto de horario, quitar rol) y de las pantallas. `npm run check` pasa."
   ]
  },
  {
   "epic": "Admin",
   "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=873-4158"
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=37-6838"
   ],
   "ready": true,
   "blocker": null,
   "deps": [
    "[admin] rol-y-acceso-admin"
   ],
-  "adapt": [],
+  "adapt": [
+   "Reemplaza el formulario de 4 pasos `/admin/barberos/nuevo` del Figma anterior (decisión 2026-12-15)."
+  ],
   "labels": [
    "Auth",
-   "Frontend",
    "Firestore",
+   "Frontend",
    "OpenSpec"
   ],
   "spec": "admin",
-  "name": "[admin] alta-de-barbero",
-  "story": "Como dueño quiero dar de alta un barbero nuevo desde el panel, sin pedir que se ejecute un script.",
+  "name": "[admin] agregar-barbero",
+  "story": "Como dueño quiero convertir en barbero a una persona que ya tiene cuenta, desde el panel y sin pedir que se ejecute un script.",
   "acceptance": [
-   "Formulario `/admin/barberos/nuevo` en 4 bloques: cuenta (correo), perfil público (nombre, rango, n.º de sillón, especialidades), días y turno, servicios que ofrece con precio y duración.",
-   "El correo debe ser de una cuenta ya registrada; una Cloud Function (`createBarber`) asigna el claim `barber` + `barberId`, crea `barbers/{id}` y valida todo con Zod.",
-   "Errores claros: correo sin cuenta, ya es barbero, sillón ocupado.",
-   "\"Guardar y activar barbero\" deja al barbero visible en la reserva; la acción queda en `adminLog`.",
+   "Botón \"+ Agregar\" en `/admin/barberos` abre la hoja **Agregar barbero**: correo del usuario + **Buscar**.",
+   "La búsqueda muestra la cuenta encontrada (iniciales, nombre, celular, rol actual) con la marca \"Existe\"; errores claros: correo sin cuenta, ya es barbero, es admin.",
+   "**N.º de sillón asignado** con − / + y validación de sillón ocupado.",
+   "\"Asignar rol de barbero\" llama a una Cloud Function (`assignBarber`) que valida con Zod, asigna el claim `barber` + `barberId` y crea `barbers/{id}` con nombre y sillón; la acción queda en `adminLog`.",
+   "El barbero nuevo **no aparece en la reserva** hasta tener jornada y al menos un servicio activo; el admin lo completa en el detalle (`[admin] agenda-y-servicios-del-barbero`) o el barbero desde su perfil.",
    "El script `set-barber` sigue funcionando.",
-   "Tests de la Function y del formulario. `npm run check` pasa."
+   "Tests de la Function y de la hoja. `npm run check` pasa."
   ]
  },
  {
   "epic": "Admin",
   "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=873-4233"
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=37-7392",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=37-7801"
   ],
   "ready": true,
   "blocker": null,
+  "deps": [
+   "[admin] gestion-barberos"
+  ],
+  "adapt": [
+   "Decisión del responsable (2026-12-15): el admin puede operar la agenda del barbero."
+  ],
+  "labels": [
+   "OpenSpec",
+   "Firestore",
+   "Frontend"
+  ],
+  "spec": "admin",
+  "name": "[admin] agenda-y-servicios-del-barbero",
+  "story": "Como dueño quiero ver y atender la agenda de un barbero y ajustar su disponibilidad y servicios cuando él no puede.",
+  "acceptance": [
+   "Pestaña **Agenda** del detalle: carrusel de los días reservables con cupos, filtros Todos / Pendientes / Finalizados y tarjetas de cita (cliente, servicio, estado, total, abono de reserva y saldo, nota del cliente, \"Ver ficha\").",
+   "El admin puede **Finalizar y cobrar** una cita con el mismo flujo de cobro del barbero (suma el sello al cliente, F7).",
+   "Pestaña **Servicios:** disponibilidad de días (\"Inactivo todo el día\"), disponibilidad de horas con **Bloquear hora**, y \"Mis servicios\" para activar o desactivar los servicios del barbero y **Agregar servicio**.",
+   "Reutiliza las Functions del barbero (cobro, bloqueos, oferta), autorizadas también para `admin` sobre cualquier barbero; cada acción queda en `adminLog` (AD4).",
+   "Un bloqueo no puede pisar una cita ya reservada.",
+   "Tests de la autorización admin en esas Functions y de las pestañas. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [],
+  "ready": false,
+  "blocker": "falta diseñar la pantalla Reservas del admin en el Figma nuevo (decisión 2026-12-15).",
   "deps": [
    "[admin] rol-y-acceso-admin"
   ],
@@ -849,17 +923,17 @@
    "Resuelve en parte la pregunta §11.1: el cómo se devuelve el dinero sigue fuera de la app; el admin solo registra que se hizo."
   ],
   "labels": [
-   "Frontend",
+   "OpenSpec",
    "Firestore",
-   "OpenSpec"
+   "Frontend"
   ],
   "spec": "admin",
   "name": "[admin] reservas-y-cancelaciones",
   "story": "Como dueño quiero ver todas las reservas y resolver las incidencias (pagos por verificar y devoluciones) de cualquier barbero.",
   "acceptance": [
-   "Pantalla `/admin/reservas` con buscador (código `#GB-`, cliente o barbero) y filtros: Incidencias (pagos en revisión + devoluciones pendientes), Todas, Canceladas, No-show.",
-   "Tarjeta por cita: código, día y hora, servicio, precio, adelanto, cupón, cliente, barbero, estado y, si aplica, comprobante BNB y motivo de cancelación.",
-   "**Aprobar / Rechazar QR** reutiliza la lógica de `reviewPayment`, autorizada para el admin.",
+   "Pestaña **Reservas** en la navegación del admin (`/admin/reservas`) con buscador (código, cliente o barbero) y filtros: Incidencias (pagos en revisión + devoluciones pendientes), Todas, Canceladas, No-show.",
+   "Bloque **Acciones pendientes** en el Resumen con enlace a Reservas → Incidencias.",
+   "**Aprobar / Rechazar QR** reutiliza `reviewPayment`, autorizada para el admin.",
    "**Marcar devolución como hecha** pasa `depositStatus` de `refund_pending` a `refunded` (Cloud Function, solo admin) y lo muestra en Mis citas del cliente.",
    "Cada acción queda en `adminLog`. Lista paginada.",
    "Tests de las Functions (rol, transiciones válidas, idempotencia) y de la pantalla. `npm run check` pasa."
@@ -868,62 +942,8 @@
  {
   "epic": "Admin",
   "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=874-4048"
-  ],
-  "ready": true,
-  "blocker": null,
-  "deps": [
-   "[admin] rol-y-acceso-admin"
-  ],
-  "adapt": [],
-  "labels": [
-   "Frontend",
-   "Firestore",
-   "OpenSpec"
-  ],
-  "spec": "admin",
-  "name": "[admin] usuarios-clientes",
-  "story": "Como dueño quiero conocer a mis clientes: cuántos hay, quiénes vuelven y el historial de cada uno.",
-  "acceptance": [
-   "Pantalla `/admin/usuarios` con totales (registrados, nuevos del mes, % recurrentes).",
-   "Buscador (nombre, correo, celular, código `#GZ-`) y filtros: Todos, Frecuentes, Con corte gratis, Con cancelaciones.",
-   "Ficha del cliente: código de miembro, contacto y proveedor (Google / correo), cortes, gasto total, cancelaciones, sellos (x/5), ficha técnica de corte y \"Ver historial completo de citas\".",
-   "Datos leídos por el servidor (Cloud Function paginada); solo lectura en esta tarjeta.",
-   "Incluye las cuentas sin perfil completo (registro con Google sin celular) marcadas como tales.",
-   "Tests de la Function (rol, filtros) y de la pantalla. `npm run check` pasa."
-  ]
- },
- {
-  "epic": "Admin",
-  "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=874-4160"
-  ],
-  "ready": true,
-  "blocker": null,
-  "deps": [
-   "[admin] rol-y-acceso-admin"
-  ],
-  "adapt": [],
-  "labels": [
-   "Frontend",
-   "Firestore",
-   "OpenSpec"
-  ],
-  "spec": "admin",
-  "name": "[admin] catalogo-y-cupones",
-  "story": "Como dueño quiero gestionar el catálogo base de servicios y los cupones sin depender de un script.",
-  "acceptance": [
-   "En `/admin/negocio`: **Catálogo base** con lista (nombre, precio y duración sugeridos, activo/inactivo, \"TOP\") y \"+ Servicio\" / editar / desactivar.",
-   "**Cupones activos** con usos y vigencia; \"+ Cupón\" / editar / desactivar, con las mismas reglas que valida hoy `resolveCoupon`.",
-   "Escrituras por Cloud Functions con validación Zod (AD2) y registro en `adminLog`.",
-   "Desactivar un servicio no afecta a citas ya creadas (S3) y lo oculta del paso 1.",
-   "Tests de las Functions y de los formularios. `npm run check` pasa."
-  ]
- },
- {
-  "epic": "Admin",
-  "figma": [
-   "https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?node-id=874-4160"
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=40-7060",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=40-7283"
   ],
   "ready": true,
   "blocker": null,
@@ -931,25 +951,123 @@
    "[admin] rol-y-acceso-admin"
   ],
   "adapt": [
-   "El Figma dice \"Retención 15 min\"; se muestra 10 min (decisión 2026-12-09).",
-   "Decisión del responsable (2026-12-14): el admin puede editar reparto, adelanto y cuenta QR."
+   "El filtro \"Con cancelaciones\" del Figma anterior se reemplaza por la insignia de cancelaciones en la tarjeta."
   ],
   "labels": [
-   "Frontend",
+   "OpenSpec",
    "Firestore",
-   "OpenSpec"
+   "Frontend"
+  ],
+  "spec": "admin",
+  "name": "[admin] usuarios-clientes",
+  "story": "Como dueño quiero conocer a mis clientes: cuántos hay, quiénes vuelven y el historial de cada uno.",
+  "acceptance": [
+   "Pantalla `/admin/usuarios` con totales: **Total**, **Nuevos del mes** y **Vuelven** (% recurrentes).",
+   "Buscador (nombre, correo, celular, código `#GZ-`) y filtros **Todos · Frecuentes · Con premio**.",
+   "Tarjeta por cliente: iniciales, nombre, código, celular, cortes, gasto, sellos y una insignia (corte gratis, sellos, cancelaciones o nuevo); \"Ver ficha\".",
+   "**Ficha** (hoja): código, proveedor (Google / correo), fecha de alta, celular, correo, cortes, gastado, canceladas, Tarjeta Grizzly (sellos y premios), ficha técnica de corte y últimas citas (fecha, servicio, barbero, precio, estado y calificación). \"Cerrar ficha\".",
+   "Datos leídos por el servidor (Cloud Function paginada); solo lectura.",
+   "Incluye las cuentas sin perfil completo (registro con Google sin celular) marcadas como tales.",
+   "Tests de la Function (rol, búsqueda, filtros) y de la pantalla. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=46-7435",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=52-7623"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [
+   "Decisión del responsable (2026-12-15): entran categoría, \"¿Qué incluye?\", badge TOP y foto del servicio."
+  ],
+  "labels": [
+   "OpenSpec",
+   "Firestore",
+   "Frontend"
+  ],
+  "spec": "admin",
+  "name": "[admin] catalogo-base",
+  "story": "Como dueño quiero gestionar el catálogo base de servicios (fotos, precios, qué incluye y cuál destacar) sin depender de un script.",
+  "acceptance": [
+   "Negocio → pestaña **Servicios**: \"Catálogo base (N)\" con tarjeta por servicio (foto, nombre, descripción, precio base, activo), duración, n.º de barberos que lo ofrecen, insignia **TOP** y \"Editar\".",
+   "\"+ Servicio\" y Editar abren la hoja **Configurar servicio:** foto (subida a Storage), nombre, categoría (**Combo · Cabello · Barba · Spa**), descripción corta, precio base, duración (45–60 min, A4b), lista **¿Qué incluye?** (añadir y quitar) y **Destacar con badge TOP**.",
+   "Activar / desactivar un servicio: lo oculta del paso 1 y del Inicio sin afectar a citas ya creadas (S3).",
+   "El Inicio y el paso 1 muestran la categoría, \"¿Qué incluye?\" y la insignia TOP cuando existen.",
+   "Escrituras por Cloud Functions con validación Zod (AD2) y registro en `adminLog`; la foto solo la sube el admin (reglas de Storage).",
+   "Tests de las Functions y del formulario. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=46-7211",
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=54-11192"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [
+   "Decisión del responsable (2026-12-15): entran los cupones de descuento.",
+   "A definir en la propuesta con el responsable: si el descuento sale de la parte del salón, del barbero o de ambos según el reparto, y cómo se editan los campos propios de los cupones de upgrade y para dos personas (el Figma solo diseña el de descuento)."
+  ],
+  "labels": [
+   "OpenSpec",
+   "Firestore",
+   "Frontend"
+  ],
+  "spec": "admin",
+  "name": "[admin] cupones",
+  "story": "Como dueño quiero crear cupones de descuento para llenar horas flojas, y controlar todos los cupones y sus usos.",
+  "acceptance": [
+   "Negocio → pestaña **Cupones:** \"N activos · N usos este mes\" y tarjeta por cupón (código, tipo, interruptor activo, texto, usos x/y con barra, vigencia, \"Solo por código\", Editar).",
+   "Nuevo tipo de cupón **descuento** (Bs) además de upgrade y para dos personas: código (con \"Generar\"), descuento, texto visible para el cliente, límite total (o sin límite), límite por cliente, servicios donde aplica, días válidos, horarios habilitados y vigencia (inicio y fin).",
+   "Hoja **Configurar cupón** para crear y editar; \"Guardar y activar cupón\".",
+   "Al reservar, el campo \"¿Tienes un cupón?\" valida en el servidor (`resolveCoupon`) servicio, día, hora, vigencia, límite total y por cliente; el precio de la cita guarda el descuento.",
+   "Los cupones de upgrade y para dos personas existentes siguen funcionando y aparecen en la lista.",
+   "Escrituras por Cloud Functions con validación Zod (AD2) y registro en `adminLog`.",
+   "Tests de `resolveCoupon` (todas las restricciones), de las Functions y del formulario. `npm run check` pasa."
+  ]
+ },
+ {
+  "epic": "Admin",
+  "figma": [
+   "https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo?node-id=46-7646"
+  ],
+  "ready": true,
+  "blocker": null,
+  "deps": [
+   "[admin] rol-y-acceso-admin"
+  ],
+  "adapt": [
+   "Decisiones del responsable (2026-12-15): el tiempo para pagar el QR, los días de anticipación y el premio de la tarjeta pasan a ser editables (reemplazan lo fijo de A4 y AD8).",
+   "El Figma muestra 15 min de ejemplo; el valor por defecto sigue siendo 10 min.",
+   "El Figma nuevo no incluye el reparto barbero/salón ni la ubicación, que están aprobados (AD8, U1): se agregan con el estilo de los otros bloques ✏️."
+  ],
+  "labels": [
+   "OpenSpec",
+   "Firestore",
+   "Frontend"
   ],
   "spec": "admin",
   "name": "[admin] configuracion-del-negocio",
-  "story": "Como dueño quiero ver y editar los parámetros del negocio: finanzas, pago QR, fidelización y ubicación.",
+  "story": "Como dueño quiero ajustar los parámetros del negocio (pago QR, ventana de reservas y Tarjeta Grizzly) sin desplegar código.",
   "acceptance": [
-   "En `/admin/negocio`: bloque **Finanzas y pagos QR**, **Fidelización y salón** y ubicación/horario de atención, con valores de `business_config/shop` y `business_config/loyalty`.",
-   "**Editar (AD8):** reparto barbero/salón (%), adelanto fijo (Bs, sin superar el precio mínimo de los servicios activos) y cuenta QR del BNB (banco, titular, n.º de cuenta, concepto, vigencia e **imagen del QR** subida a Storage).",
-   "La retención del horario (10 min) se muestra pero no se edita.",
-   "Los cambios aplican a reservas nuevas; las citas ya creadas conservan su adelanto y reparto (S3).",
-   "Escritura por Cloud Function con validación Zod, solo admin, registrada en `adminLog`; la imagen del QR solo la puede subir el admin (reglas de Storage).",
-   "\"Cerrar sesión de Super Admin\".",
-   "Tests de la Function (rol, validaciones) y del formulario. `npm run check` pasa."
+   "Negocio → pestaña **Ajustes** con valores de `business_config/shop` y `business_config/loyalty`.",
+   "**Pagos QR y reservas:** adelanto fijo (Bs, sin superar el precio mínimo de los servicios activos), **tiempo para pagar el QR** (minutos, 10 por defecto) y cuenta QR del BNB (n.º de cuenta, titular, vigencia) con \"Actualizar imagen del QR BNB\" (Storage).",
+   "**Ventana de reservas:** días de anticipación **5 · 7 · 14 · 30** (5 por defecto). La reserva del cliente, la agenda y las validaciones del servidor usan este valor en lugar de la constante `BOOKING_DAYS`.",
+   "El tiempo para pagar reemplaza la constante `HOLD_MINUTES`: la retención y el vencimiento de cada cita usan el valor vigente al crearla.",
+   "**Tarjeta Grizzly:** cortes para 1 gratis (5 por defecto) y vigencia del premio en días (90 por defecto); el premio guarda su fecha de vencimiento al generarse.",
+   "**Reparto barbero/salón** (%) y **ubicación y horario de atención** (AD8, U1), con el mismo estilo de bloque.",
+   "Los cambios aplican a reservas nuevas; las citas ya creadas conservan su adelanto, plazo y reparto (S3).",
+   "\"Guardar cambios\" por Cloud Function con validación Zod, solo admin, registrada en `adminLog`. \"Cerrar sesión\".",
+   "Tests de la Function (rol, rangos válidos) y de que reservas, retención y sellos lean la configuración. `npm run check` pasa."
   ]
  },
  {

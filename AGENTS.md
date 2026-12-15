@@ -80,7 +80,7 @@ Antes de proponer o implementar cualquier cambio, el agente MUST leer, en este o
 
 ## 2.2 Reglas para Trabajar con Figma
 
-- Archivo: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber`. Solo valen las secciones aprobadas **CLIENTE**, **BARBERO** y **PERFIL**; el resto son sugerencias.
+- Archivo: `https://www.figma.com/design/O3yzw69M3XGcDPRlRrQs0U/Sin-t%C3%ADtulo`, página **Produccion** (reemplaza a `Grizzlybarber` desde el 2026-12-15). Solo valen las secciones aprobadas **CLIENTE**, **BARBERO**, **PERFIL** y **SUPER ADMIN**; el resto son sugerencias.
 - Antes de implementar una pantalla, leer el frame enlazado en la tarjeta de Trello (conector de Figma).
 - Usar **solo tokens** de `tailwind.config.js`; nunca colores en hexadecimal sueltos en los componentes.
 - Los textos de ejemplo de Figma (nombres, precios, fechas) **no se copian**: los datos vienen de Firestore.
