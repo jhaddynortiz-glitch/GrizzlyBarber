@@ -22,9 +22,9 @@ export default function HomePage() {
       <ServicesMenu section={catalog} />
       <BarbersCarousel section={catalog} />
       <ReviewsSection barbers={catalog.status === 'ready' ? catalog.data.barbers : []} />
+      <LocationSection />
       <ExperienceSection />
       {stamps && <LoyaltyCard section={stamps} />}
-      <LocationSection />
       {/* Fijo sobre la barra inferior para encontrarlo siempre (pedido del responsable, 2026-11-27). */}
       <div className="sticky bottom-[calc(66px+env(safe-area-inset-bottom))] z-30 -mx-5 -mb-4 bg-gradient-to-t from-background via-background to-transparent px-5 pb-4 pt-6">
         <BookCta />
