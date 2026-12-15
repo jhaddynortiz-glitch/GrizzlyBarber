@@ -36,7 +36,7 @@ if (result.error) {
 }
 
 if (isProd()) {
-  await confirmProd(`${args.remove ? 'quitar' : 'dar'} el rol de admin a ${args.email}`);
+  await confirmProd(`${args.remove ? 'quitar' : 'dar'} el acceso admin a ${args.email}`);
 }
 
 await auth.setCustomUserClaims(user.uid, result.claims);
