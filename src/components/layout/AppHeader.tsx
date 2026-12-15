@@ -7,10 +7,12 @@ import { useSession } from '@/store/session';
 export interface AppHeaderProps {
   /** Muestra "Volver" (en pantallas que no son pestaña principal). */
   showBack?: boolean;
+  /** Acción personalizada al pulsar "Volver" (p. ej. volver a la ruta de origen en pantallas legales). */
+  onBack?: () => void;
 }
 
 /** Figma: componente `Header` (7:936). Diseño: layout-y-navegacion D4. */
-export function AppHeader({ showBack = false }: AppHeaderProps) {
+export function AppHeader({ showBack = false, onBack }: AppHeaderProps) {
   const navigate = useNavigate();
   const user = useSession((s) => s.user);
   const userLabel = user?.displayName || user?.email;
@@ -21,12 +23,16 @@ export function AppHeader({ showBack = false }: AppHeaderProps) {
         {showBack ? (
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              if (onBack) {
+                onBack();
+                return;
+              }
               // Abierta en una pestaña nueva (sin historial): vuelve al Inicio.
               void ((window.history.state as { idx?: number } | null)?.idx
                 ? navigate(-1)
-                : navigate('/'))
-            }
+                : navigate('/'));
+            }}
             aria-label="Volver"
             className={cn('-ml-2.5 rounded-lg p-2.5 text-primary hover:bg-surface-low', focusRing)}
           >

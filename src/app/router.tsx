@@ -1,12 +1,13 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { ProfileGate, RouteGuard } from './guards';
-import { BarberLayout, ClientLayout, LegalLayout, PublicLayout } from './layouts';
+import { BarberLayout, ClientLayout, LegalLayout, PublicLayout, RootShell } from './layouts';
 import { page } from './lazyPage';
 import { RouteErrorPage } from './RouteErrorPage';
 import { SplashScreen } from './SplashScreen';
 
 export const routes: RouteObject[] = [
   {
+    element: <RootShell />,
     HydrateFallback: SplashScreen,
     // Pantalla de error propia: nunca la de React Router (recuperar-error-de-version-tras-deploy D4).
     errorElement: <RouteErrorPage />,

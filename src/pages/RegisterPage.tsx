@@ -4,7 +4,7 @@
  */
 import { ArrowRight, Lock, Mail, User } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, PasswordField, PhoneField, TextField } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
@@ -17,6 +17,7 @@ import {
   signInWithGoogle,
 } from '@/services/authService';
 import { BOLIVIA_MOBILE, createProfile, getProfile } from '@/services/userProfileService';
+import { useRegisterDraft } from '@/store/registerDraft';
 import { useSession } from '@/store/session';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -49,16 +50,24 @@ function validate(values: Record<Field, string | boolean>, fields: Field[]): Err
 }
 
 export default function RegisterPage() {
+  const { pathname, search } = useLocation();
   const [searchParams] = useSearchParams();
   const setHoldRedirect = useSession((s) => s.setHoldRedirect);
   const updateUser = useSession((s) => s.updateUser);
 
   const [mode, setMode] = useState<'form' | 'complete'>('form');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [terms, setTerms] = useState(false);
+  const name = useRegisterDraft((s) => s.name);
+  const phone = useRegisterDraft((s) => s.phone);
+  const email = useRegisterDraft((s) => s.email);
+  const password = useRegisterDraft((s) => s.password);
+  const terms = useRegisterDraft((s) => s.terms);
+  const setField = useRegisterDraft((s) => s.setField);
+  const resetDraft = useRegisterDraft((s) => s.reset);
+  const setName = (v: string) => setField('name', v);
+  const setPhone = (v: string) => setField('phone', v);
+  const setEmail = (v: string) => setField('email', v);
+  const setPassword = (v: string) => setField('password', v);
+  const setTerms = (v: boolean) => setField('terms', v);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [emailInUse, setEmailInUse] = useState(false);
@@ -95,6 +104,7 @@ export default function RegisterPage() {
       await createProfile(uid, { displayName: name, email, phone, authProvider: 'password' });
       // La sesión se registró antes de guardar el nombre: se actualiza para el header.
       updateUser({ displayName: name.trim() });
+      resetDraft();
       setHoldRedirect(false); // La guarda lleva a la ruta pedida o al Inicio.
     } catch (error) {
       // Si la cuenta ya existe, se mantiene la retención para reintentar el perfil (D4).
@@ -151,6 +161,7 @@ export default function RegisterPage() {
         authProvider: 'google',
       });
       updateUser({ displayName: name.trim() });
+      resetDraft();
       setHoldRedirect(false);
     } catch (error) {
       setFormError(registerErrorMessage(error));
@@ -176,18 +187,19 @@ export default function RegisterPage() {
   );
 
   const legalLink = cn('rounded text-primary underline', focusRing);
+  const legalOriginState = { from: `${pathname}${search}` };
   const termsField = (
     <Checkbox
       label={
         <span className="text-xs text-on-surface-variant">
-          Acepto los {/* Pestaña nueva: no se pierde lo que ya escribió en el formulario. */}
-          <a href="/terminos" target="_blank" rel="noreferrer" className={legalLink}>
+          Acepto los{' '}
+          <Link to="/terminos" state={legalOriginState} className={legalLink}>
             Términos de Servicio
-          </a>{' '}
+          </Link>{' '}
           y la{' '}
-          <a href="/privacidad" target="_blank" rel="noreferrer" className={legalLink}>
+          <Link to="/privacidad" state={legalOriginState} className={legalLink}>
             Política de Privacidad
-          </a>{' '}
+          </Link>{' '}
           del Club.
         </span>
       }

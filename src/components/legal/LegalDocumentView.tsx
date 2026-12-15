@@ -1,6 +1,9 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Button } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import type { LegalDocument } from '@/content/legal';
+import { resolveSafeOrigin, useLegalBack } from '@/hooks/useLegalBack';
 import { cn } from '@/lib/cn';
 
 const longDate = new Intl.DateTimeFormat('es-BO', {
@@ -11,12 +14,21 @@ const longDate = new Intl.DateTimeFormat('es-BO', {
 
 const linkClass = cn('rounded text-primary underline underline-offset-2', focusRing);
 
-/** Documento legal: título, fecha de actualización, índice y secciones (terminos-y-privacidad). */
+/** Documento legal: título, fecha de actualización, índice, secciones y botón final (terminos-y-privacidad). */
 export function LegalDocumentView({ doc }: { doc: LegalDocument }) {
+  const location = useLocation();
+  const goBack = useLegalBack();
+  const origin = resolveSafeOrigin(location.state);
+  const originState = origin ? { from: origin } : undefined;
   const [y, m, d] = doc.updatedAt.split('-').map(Number);
   const anchor = (i: number) => `seccion-${i + 1}`;
+
+  useEffect(() => {
+    window.scrollTo?.({ top: 0 });
+  }, [doc.title]);
+
   return (
-    <article aria-labelledby="legal-title" className="flex flex-col gap-6 pb-6">
+    <article aria-labelledby="legal-title" className="flex flex-col gap-6 pb-8">
       <header className="flex flex-col gap-1">
         <p className="font-display text-[10px] font-bold uppercase tracking-[0.1em] text-primary">
           Grizzly Barber
@@ -79,14 +91,18 @@ export function LegalDocumentView({ doc }: { doc: LegalDocument }) {
 
       <p className="border-t border-outline-variant/40 pt-4 text-xs text-on-surface-variant">
         Ver también:{' '}
-        <Link to="/terminos" className={linkClass}>
+        <Link to="/terminos" replace state={originState} className={linkClass}>
           Términos y Condiciones
         </Link>{' '}
         ·{' '}
-        <Link to="/privacidad" className={linkClass}>
+        <Link to="/privacidad" replace state={originState} className={linkClass}>
           Política de Privacidad
         </Link>
       </p>
+
+      <Button variant="secondary" size="lg" fullWidth onClick={goBack}>
+        Entendido, volver
+      </Button>
     </article>
   );
 }

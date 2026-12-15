@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LegalLayout } from '@/app/layouts';
+import { useRegisterDraft } from '@/store/registerDraft';
 import { useSession } from '@/store/session';
 
 const auth = vi.hoisted(() => ({
@@ -29,12 +31,27 @@ vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/config/functions', () => ({ functions: {} }));
 
 const { default: RegisterPage } = await import('./RegisterPage');
+const { default: TermsPage } = await import('./TermsPage');
+const { default: PrivacyPage } = await import('./PrivacyPage');
 
 function renderPage(path = '/registro') {
-  const router = createMemoryRouter([{ path: '/registro', element: <RegisterPage /> }], {
-    initialEntries: [path],
-  });
+  const router = createMemoryRouter(
+    [
+      { path: '/registro', element: <RegisterPage /> },
+      {
+        element: <LegalLayout />,
+        children: [
+          { path: '/terminos', element: <TermsPage /> },
+          { path: '/privacidad', element: <PrivacyPage /> },
+        ],
+      },
+    ],
+    {
+      initialEntries: [path],
+    },
+  );
   render(<RouterProvider router={router} />);
+  return router;
 }
 
 async function fillForm() {
@@ -49,6 +66,7 @@ const submit = () => screen.getByRole('button', { name: /Crear mi cuenta/i });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useRegisterDraft.getState().reset();
   useSession.setState({
     holdRedirect: false,
     status: 'signed-in',
@@ -64,14 +82,29 @@ describe('RegisterPage', () => {
     expect(screen.getByText('Grizzly Barber • Atelier')).toBeInTheDocument();
     expect(screen.getByText('BO +591')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Iniciar Sesión' })).toHaveAttribute('href', '/login');
-    // Términos y privacidad en una pestaña nueva, sin perder el formulario.
+    // Términos y privacidad navegan dentro de la SPA (sin abrir nueva pestaña).
     const terms = screen.getByRole('link', { name: 'Términos de Servicio' });
     expect(terms).toHaveAttribute('href', '/terminos');
-    expect(terms).toHaveAttribute('target', '_blank');
-    expect(screen.getByRole('link', { name: 'Política de Privacidad' })).toHaveAttribute(
-      'href',
-      '/privacidad',
-    );
+    expect(terms).not.toHaveAttribute('target');
+    const privacy = screen.getByRole('link', { name: 'Política de Privacidad' });
+    expect(privacy).toHaveAttribute('href', '/privacidad');
+    expect(privacy).not.toHaveAttribute('target');
+  });
+
+  it('conserva los datos del formulario al abrir Términos y volver con "Entendido, volver"', async () => {
+    const router = renderPage('/registro');
+    await userEvent.type(screen.getByLabelText(/Nombre completo/), 'Carlos Montenegro');
+    await userEvent.type(screen.getByLabelText(/Número de celular/), '71234567');
+    await userEvent.type(screen.getByLabelText(/Correo electrónico/), 'carlos@ejemplo.com');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Términos de Servicio' }));
+    expect(router.state.location.pathname).toBe('/terminos');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Entendido, volver' }));
+    expect(router.state.location.pathname).toBe('/registro');
+    expect(screen.getByLabelText(/Nombre completo/)).toHaveValue('Carlos Montenegro');
+    expect(screen.getByLabelText(/Número de celular/)).toHaveValue('71234567');
+    expect(screen.getByLabelText(/Correo electrónico/)).toHaveValue('carlos@ejemplo.com');
   });
 
   it('valida todos los campos y no crea la cuenta', async () => {
