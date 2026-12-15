@@ -1,8 +1,11 @@
-import { Outlet, useLocation, useNavigation } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+import { Outlet, useLocation, useNavigate, useNavigation } from 'react-router-dom';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { NAV_ITEMS } from '@/components/layout/navItems';
+import { focusRing } from '@/components/ui/focus';
 import { useLegalBack } from '@/hooks/useLegalBack';
+import { cn } from '@/lib/cn';
 import type { Role } from '@/store/session';
 import { SplashScreen } from './SplashScreen';
 
@@ -41,11 +44,31 @@ function RoleLayout({ userRole }: { userRole: Role }) {
 export const ClientLayout = () => <RoleLayout userRole="client" />;
 export const BarberLayout = () => <RoleLayout userRole="barber" />;
 
-/** Pantallas de acceso: sin header ni barra inferior. */
+/** Pantallas de acceso: botón atrás fijo en /login (→ /) y /registro (→ /login), sin barra inferior. */
 export function PublicLayout() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const showBack = pathname === '/login' || pathname === '/registro';
+  const backTarget = pathname === '/registro' ? `/login${search}` : '/';
+
   return (
     <div className="min-h-dvh bg-background">
       <main className="mx-auto max-w-md px-5 py-8">
+        {showBack && (
+          <div className="mb-2">
+            <button
+              type="button"
+              onClick={() => void navigate(backTarget)}
+              aria-label="Volver"
+              className={cn(
+                '-ml-2.5 rounded-lg p-2.5 text-primary hover:bg-surface-low',
+                focusRing,
+              )}
+            >
+              <ArrowLeft aria-hidden className="h-5 w-5" />
+            </button>
+          </div>
+        )}
         <Outlet />
       </main>
     </div>
