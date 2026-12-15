@@ -1,10 +1,9 @@
 import { NavLink } from 'react-router-dom';
 import { focusRing } from '@/components/ui/focus';
 import { cn } from '@/lib/cn';
-import type { Role } from '@/store/session';
-import { NAV_ITEMS } from './navItems';
+import { NAV_ITEMS, type NavArea } from './navItems';
 
-export function BottomNav({ userRole }: { userRole: Role }) {
+export function BottomNav({ userRole }: { userRole: NavArea }) {
   return (
     <nav
       aria-label="Navegación principal"
@@ -15,7 +14,7 @@ export function BottomNav({ userRole }: { userRole: Role }) {
           <li key={to} className="flex-1">
             <NavLink
               to={to}
-              end={to === '/'}
+              end={to === '/' || to === '/admin'}
               className={({ isActive }) =>
                 cn(
                   'flex flex-col items-center gap-1 rounded-lg py-1 font-display text-[10px] transition-colors',

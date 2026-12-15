@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { barbersToDelete, chunks, parseResetArgs } from './reset-plan.mjs';
 import { abbreviateName, reviewFromAppointment } from './reviews.mjs';
 import { describe, expect, it } from 'vitest';
+import { adminClaims, parseSetAdminArgs } from './set-admin-args.mjs';
 import { barberClaims, parseSetBarberArgs } from './set-barber-args.mjs';
 import {
   barberDocument,
@@ -338,5 +339,50 @@ describe('cupones en el seed (cupones-y-promociones D7)', () => {
     ]) {
       expect(errors.some((e) => e.includes(text))).toBe(true);
     }
+  });
+});
+
+describe('parseSetAdminArgs', () => {
+  it('acepta un correo y --remove', () => {
+    expect(parseSetAdminArgs(['dueno@grizzly.bo'])).toEqual({
+      email: 'dueno@grizzly.bo',
+      remove: false,
+    });
+    expect(parseSetAdminArgs(['--remove', 'dueno@grizzly.bo']).remove).toBe(true);
+  });
+
+  it('pide el correo y lo valida', () => {
+    expect(parseSetAdminArgs([]).error).toMatch(/^Uso:/);
+    expect(parseSetAdminArgs(['no-es-correo']).error).toMatch(/Correo inválido/);
+  });
+});
+
+describe('barberClaims con acceso admin', () => {
+  it('dar o quitar el rol de barbero conserva admin: true', () => {
+    expect(barberClaims({ admin: true }, 'b1')).toEqual({
+      admin: true,
+      role: 'barber',
+      barberId: 'b1',
+    });
+    expect(barberClaims({ admin: true, role: 'barber', barberId: 'b1' }, null)).toEqual({
+      admin: true,
+    });
+  });
+});
+
+describe('adminClaims', () => {
+  it('suma admin: true conservando el rol base y otros claims', () => {
+    expect(adminClaims(undefined, true)).toEqual({ claims: { admin: true } });
+    expect(adminClaims({ role: 'barber', barberId: 'b1' }, true)).toEqual({
+      claims: { role: 'barber', barberId: 'b1', admin: true },
+    });
+  });
+
+  it('al quitarlo conserva el rol base; si no era admin no toca nada', () => {
+    expect(adminClaims({ role: 'barber', barberId: 'b1', admin: true }, false)).toEqual({
+      claims: { role: 'barber', barberId: 'b1' },
+    });
+    expect(adminClaims({ admin: true, beta: true }, false)).toEqual({ claims: { beta: true } });
+    expect(adminClaims({ role: 'barber', barberId: 'b1' }, false).error).toMatch(/no es admin/);
   });
 });

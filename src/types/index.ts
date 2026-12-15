@@ -3,7 +3,10 @@
  * Basado en las reglas de arquitectura de AGENTS.md
  */
 
-/** Rol del usuario. Vive en el custom claim `role` de Firebase Auth, no en Firestore. */
+/**
+ * Rol base del usuario: custom claim `role` de Firebase Auth (sin claim = cliente).
+ * El acceso de administrador es aparte (claim `admin: true`) y se suma a cualquier rol base.
+ */
 export type UserRole = 'client' | 'barber';
 
 export type AuthProvider = 'password' | 'google';

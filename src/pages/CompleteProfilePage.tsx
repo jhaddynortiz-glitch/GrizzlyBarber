@@ -10,6 +10,7 @@ export default function CompleteProfilePage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const uid = useSession((s) => s.user?.uid ?? null);
+  const isAdmin = useSession((s) => s.isAdmin);
   const updateUser = useSession((s) => s.updateUser);
   const markComplete = useProfileStatus((s) => s.markComplete);
 
@@ -19,7 +20,9 @@ export default function CompleteProfilePage() {
         onCreated={(name) => {
           updateUser({ displayName: name });
           if (uid) markComplete(uid);
-          void navigate(postLoginTarget('client', params.get('redirect')), { replace: true });
+          void navigate(postLoginTarget('client', params.get('redirect'), isAdmin), {
+            replace: true,
+          });
         }}
       />
       <SignOutButton />

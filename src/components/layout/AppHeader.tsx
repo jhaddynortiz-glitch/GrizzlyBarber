@@ -9,10 +9,12 @@ export interface AppHeaderProps {
   showBack?: boolean;
   /** Acción personalizada al pulsar "Volver" (p. ej. volver a la ruta de origen en pantallas legales). */
   onBack?: () => void;
+  /** Texto sobre "GRIZZLY BARBER" en lugar del usuario (p. ej. "SUPER ADMIN · RESUMEN", rol-y-acceso-admin D3). */
+  eyebrow?: string;
 }
 
 /** Figma: componente `Header` (7:936). Diseño: layout-y-navegacion D4. */
-export function AppHeader({ showBack = false, onBack }: AppHeaderProps) {
+export function AppHeader({ showBack = false, onBack, eyebrow }: AppHeaderProps) {
   const navigate = useNavigate();
   const user = useSession((s) => s.user);
   const userLabel = user?.displayName || user?.email;
@@ -44,7 +46,11 @@ export function AppHeader({ showBack = false, onBack }: AppHeaderProps) {
 
         <div className="flex items-center gap-3">
           <div className="text-right">
-            {userLabel ? (
+            {eyebrow ? (
+              <p className="font-display text-[10px] font-bold uppercase tracking-[0.05em] text-on-surface">
+                {eyebrow}
+              </p>
+            ) : userLabel ? (
               <p className="max-w-[180px] truncate font-display text-[10px] font-bold uppercase tracking-[0.05em] text-on-surface">
                 {userLabel}
               </p>

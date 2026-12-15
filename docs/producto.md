@@ -26,7 +26,7 @@ Contexto local: moneda **Bs**, teléfonos **+591**, pago del adelanto con el **Q
 | :---------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | Auth (email + contraseña, Google)                     | Niveles de cliente (Black / Gold / VIP)                                               |
 | App del cliente: Inicio, Reservar, Mis Citas, Perfil  | Pantallas del barbero **Mi Sillón** y **Caja** (se crearán tareas cuando se aprueben) |
-| App del barbero: Agenda, Cobro, Perfil                | Varios admins con permisos distintos (hay un solo rol `admin`)                        |
+| App del barbero: Agenda, Cobro, Perfil                | Varios admins con permisos distintos (hay un solo acceso admin)                       |
 | Pago del adelanto con QR estático (BNB)               | Recompensas intermedias ("Ritual Barba")                                              |
 | Fidelización básica: **5 cortes = 1 servicio gratis** | Multi-sucursal, Apple/Google Wallet, coctelería                                       |
 | **Panel de administración (Super Admin)** (§4.4)      |                                                                                       |
@@ -38,16 +38,17 @@ La **carga inicial** (servicios base, barberos, roles) se hace con **scripts de 
 
 ## 3. Roles
 
-| Rol              | Descripción                                                                                       | Navegación inferior                                                       |
-| :--------------- | :------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------ |
-| **Cliente** ✅   | Usuario registrado que reserva y gestiona sus citas.                                              | Inicio · Reservar · Mis Citas · Perfil                                    |
-| **Barbero** ✅   | Profesional que atiende turnos, cobra y administra **sus propios** servicios, precios y horarios. | Agenda · Perfil ✏️ (quitar Mi Sillón y Caja mientras no estén aprobadas)  |
-| **Admin** ✅     | Dueño o encargado de la barbería (Super Admin). Ve y gestiona todo el negocio (§4.4, §6.7).       | Resumen · Barberos · Reservas · Usuarios · Negocio                        |
-| **Visitante** ✅ | Sin sesión: puede ver el Inicio; para reservar, ver sus citas o su perfil debe iniciar sesión.    | Inicio · Reservar · Mis Citas · Perfil (las tres últimas llevan al login) |
+| Rol              | Descripción                                                                                                                                              | Navegación inferior                                                       |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| **Cliente** ✅   | Usuario registrado que reserva y gestiona sus citas.                                                                                                     | Inicio · Reservar · Mis Citas · Perfil                                    |
+| **Barbero** ✅   | Profesional que atiende turnos, cobra y administra **sus propios** servicios, precios y horarios.                                                        | Agenda · Perfil ✏️ (quitar Mi Sillón y Caja mientras no estén aprobadas)  |
+| **Admin** ✅     | Dueño o encargado de la barbería (Super Admin). Ve y gestiona todo el negocio (§4.4, §6.7). Es un **acceso que se suma** al rol de cliente o de barbero. | Resumen · Barberos · Reservas · Usuarios · Negocio                        |
+| **Visitante** ✅ | Sin sesión: puede ver el Inicio; para reservar, ver sus citas o su perfil debe iniciar sesión.                                                           | Inicio · Reservar · Mis Citas · Perfil (las tres últimas llevan al login) |
 
-- Todos los roles usan el mismo login. Después de autenticarse se redirige según el rol (admin → `/admin`).
+- Todos los roles usan el mismo login. Después de autenticarse se redirige según el rol (con acceso admin → `/admin`).
+- **Admin no es un rol aparte:** un cliente o un barbero puede tener además acceso admin y conserva todo lo de su rol (el barbero sigue con su agenda; el cliente sigue reservando). Cambia entre el panel y su área desde Perfil y Negocio.
 - El rol **barbero no se autoasigna**: lo otorga el responsable con un script o el admin desde el panel (§4.4).
-- El rol **admin no se autoasigna ni se otorga desde la app**: solo con un script con Admin SDK.
+- El acceso **admin no se autoasigna ni se otorga desde la app**: solo con un script con Admin SDK.
 
 ---
 
@@ -124,7 +125,7 @@ Sección **SUPER ADMIN** del Figma nuevo (rediseñada; decisiones del 2026-12-15
 1. El cliente se registra con email y contraseña, o con Google.
 2. Si entra con Google por primera vez, completa su celular y acepta los términos.
 3. Se crea `users/{uid}` con `role: 'client'`.
-4. Después de iniciar sesión, si `role == 'admin'` se redirige a `/admin`; si `role == 'barber'`, a `/barbero/agenda`; si no, a `/`.
+4. Después de iniciar sesión, si tiene acceso admin (`admin: true`) se redirige a `/admin`; si `role == 'barber'`, a `/barbero/agenda`; si no, a `/`.
 
 ### 5.2 Reserva (cliente): 4 pasos ✅
 
@@ -159,7 +160,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 ### 5.7 Administración ✅
 
-1. El responsable asigna el rol `admin` con un script. Al iniciar sesión, el admin entra a `/admin`.
+1. El responsable da el acceso admin con un script (a un cliente o a un barbero). Al iniciar sesión, el admin entra a `/admin`.
 2. **Alta de barbero:** el admin ingresa el correo de una cuenta ya registrada; una Cloud Function le asigna el rol `barber` y crea su documento con perfil, horario y servicios.
 3. **Incidencias:** el admin ve los pagos por verificar y las devoluciones pendientes de todos los barberos; puede aprobar o rechazar un QR (igual que el barbero) y marcar una devolución como hecha.
 4. **Negocio:** el admin edita el catálogo base y los cupones sin desplegar código.
@@ -242,7 +243,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 | #    | Regla                                                                                                                                                                                                                                                                                                                                                                                                                                   | Estado |
 | :--- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----- |
-| AD1  | El rol `admin` es un **custom claim** asignado solo por script (Admin SDK). No existe pantalla para crear admins.                                                                                                                                                                                                                                                                                                                       | ✅     |
+| AD1  | El acceso admin es el **custom claim `admin: true`**, asignado solo por script (Admin SDK) y sumado al rol base (cliente o barbero). No existe pantalla para crear admins.                                                                                                                                                                                                                                                              | ✅     |
 | AD2  | Toda escritura del admin (alta o baja de barbero, catálogo, cupones, configuración, aprobación de QR, devoluciones) pasa por **Cloud Functions** que validan el claim; nunca hay escritura directa desde el cliente.                                                                                                                                                                                                                    | ✅     |
 | AD3  | Las métricas del Resumen se calculan **en el servidor**.                                                                                                                                                                                                                                                                                                                                                                                | ✅     |
 | AD4  | Cada acción del admin sobre una cita, un barbero o la configuración queda registrada (quién, cuándo, qué).                                                                                                                                                                                                                                                                                                                              | ✅     |
@@ -265,14 +266,14 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 ## 7. Arquitectura e implicaciones técnicas
 
-| Tema            | Decisión                                                                                                                                                                                                            |
-| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Auth            | Firebase Auth: **Email/Password + Google**. El celular se guarda en el perfil, no se usa para iniciar sesión.                                                                                                       |
-| Roles           | `client`, `barber` y `admin`. Se guardan como **custom claim** (`role`) y se reflejan en `users/{uid}.role`, que el cliente no puede escribir. `admin` solo por script; `barber` por script o desde el panel admin. |
-| Backend         | **Cloud Functions** para: registrar el cobro del adelanto y su verificación, expirar las citas no pagadas, sumar cortes y generar servicios gratis. Requiere el plan **Blaze** de Firebase.                         |
-| Pago            | QR estático del BNB, detrás de la interfaz `PaymentProvider`. Si en el futuro se integra una pasarela, sus credenciales vivirán en el entorno de Functions (Secret Manager), nunca en el frontend.                  |
-| Datos sensibles | Los precios y montos se calculan en el servidor. El cliente nunca envía el monto a cobrar.                                                                                                                          |
-| Seed            | Script `scripts/seed.mjs` que carga el catálogo base, los barberos y asigna roles.                                                                                                                                  |
+| Tema            | Decisión                                                                                                                                                                                                                                                                    |
+| :-------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth            | Firebase Auth: **Email/Password + Google**. El celular se guarda en el perfil, no se usa para iniciar sesión.                                                                                                                                                               |
+| Roles           | Rol base `client` o `barber` en el **custom claim** `role` (sin claim = cliente), más el acceso admin en el claim `admin: true`, que se suma a cualquiera de los dos. El cliente no puede escribirlos. `admin` solo por script; `barber` por script o desde el panel admin. |
+| Backend         | **Cloud Functions** para: registrar el cobro del adelanto y su verificación, expirar las citas no pagadas, sumar cortes y generar servicios gratis. Requiere el plan **Blaze** de Firebase.                                                                                 |
+| Pago            | QR estático del BNB, detrás de la interfaz `PaymentProvider`. Si en el futuro se integra una pasarela, sus credenciales vivirán en el entorno de Functions (Secret Manager), nunca en el frontend.                                                                          |
+| Datos sensibles | Los precios y montos se calculan en el servidor. El cliente nunca envía el monto a cobrar.                                                                                                                                                                                  |
+| Seed            | Script `scripts/seed.mjs` que carga el catálogo base, los barberos y asigna roles.                                                                                                                                                                                          |
 
 ---
 
@@ -355,6 +356,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | 2026-12-15 | El admin puede editar el **tiempo para pagar el QR** (10 min por defecto), los **días de anticipación** (5, 7, 10, 14 o 30; **10 por defecto**, hoy y los 9 días siguientes) y la **Tarjeta Grizzly** (cortes y vigencia del premio, 90 días por defecto). Reemplaza "la retención no se edita" de AD8 y lo fijo de A4. |
 | 2026-12-15 | Entran los **cupones de descuento** (AD10), que el **admin opere la agenda** del barbero (AD9), las **métricas nuevas** del Resumen y los **extras del servicio** (categoría, "¿Qué incluye?", badge TOP, foto).                                                                                                        |
 | 2026-12-15 | **Alta de barbero** con la hoja corta (correo + sillón); el perfil, horario y servicios se completan después. **Quitar rol** reasigna las citas automáticamente (AD5) y une desactivar y desvincular.                                                                                                                   |
+| 2026-12-15 | **Admin es un acceso, no un rol aparte:** un barbero puede ser admin y seguir siendo barbero, y un cliente puede ser admin sin ser barbero (claim `admin: true`).                                                                                                                                                       |
 
 ---
 

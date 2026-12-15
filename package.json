@@ -27,6 +27,8 @@
     "seed:prod": "node scripts/seed.mjs --prod",
     "set-barber": "node scripts/set-barber.mjs",
     "set-barber:prod": "node scripts/set-barber.mjs --prod",
+    "set-admin": "node scripts/set-admin.mjs",
+    "set-admin:prod": "node scripts/set-admin.mjs --prod",
     "reset-data": "node scripts/reset-data.mjs",
     "backfill-reviews": "node scripts/backfill-reviews.mjs",
     "backfill-reviews:prod": "node scripts/backfill-reviews.mjs --prod",

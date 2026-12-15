@@ -9,7 +9,7 @@ vi.mock('firebase/auth', () => ({
   },
 }));
 
-const { initSession, readRole, useSession } = await import('./session');
+const { initSession, readAccess, useSession } = await import('./session');
 
 const fakeUser = (claims: Record<string, unknown>) =>
   ({
@@ -21,14 +21,27 @@ const fakeUser = (claims: Record<string, unknown>) =>
 
 beforeEach(() => {
   listeners.length = 0;
-  useSession.setState({ status: 'loading', user: null, role: null });
+  useSession.setState({ status: 'loading', user: null, role: null, isAdmin: false });
 });
 
-describe('readRole', () => {
-  it('devuelve barber solo si el claim lo indica', async () => {
-    await expect(readRole(fakeUser({ role: 'barber' }))).resolves.toBe('barber');
-    await expect(readRole(fakeUser({ role: 'admin' }))).resolves.toBe('client');
-    await expect(readRole(fakeUser({}))).resolves.toBe('client');
+describe('readAccess', () => {
+  it('rol base del claim role y acceso admin del claim admin', async () => {
+    await expect(readAccess(fakeUser({ role: 'barber' }))).resolves.toEqual({
+      role: 'barber',
+      isAdmin: false,
+    });
+    await expect(readAccess(fakeUser({ role: 'barber', admin: true }))).resolves.toEqual({
+      role: 'barber',
+      isAdmin: true,
+    });
+    await expect(readAccess(fakeUser({ admin: true }))).resolves.toEqual({
+      role: 'client',
+      isAdmin: true,
+    });
+    await expect(readAccess(fakeUser({ role: 'admin', admin: 'si' }))).resolves.toEqual({
+      role: 'client',
+      isAdmin: false,
+    });
   });
 });
 
@@ -42,10 +55,11 @@ describe('initSession', () => {
 
   it('guarda el usuario y su rol al iniciar sesión', async () => {
     initSession({} as Auth);
-    listeners[0](fakeUser({ role: 'barber' }));
+    listeners[0](fakeUser({ role: 'barber', admin: true }));
     await vi.waitFor(() => expect(useSession.getState().status).toBe('signed-in'));
     expect(useSession.getState()).toMatchObject({
       role: 'barber',
+      isAdmin: true,
       user: { uid: 'u1', displayName: 'Carlos Montenegro' },
     });
   });

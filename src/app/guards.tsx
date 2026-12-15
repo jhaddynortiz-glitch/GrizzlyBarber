@@ -9,6 +9,7 @@ import { SplashScreen } from './SplashScreen';
 export function RouteGuard({ area, children }: { area: RouteArea; children: ReactNode }) {
   const status = useSession((s) => s.status);
   const role = useSession((s) => s.role);
+  const isAdmin = useSession((s) => s.isAdmin);
   const holdRedirect = useSession((s) => s.holdRedirect);
   const location = useLocation();
   const decision = resolveRedirect(
@@ -17,6 +18,7 @@ export function RouteGuard({ area, children }: { area: RouteArea; children: Reac
     area,
     location.pathname + location.search,
     holdRedirect,
+    isAdmin,
   );
 
   if (decision.type === 'wait') return <SplashScreen />;

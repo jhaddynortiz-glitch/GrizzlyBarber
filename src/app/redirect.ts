@@ -3,10 +3,11 @@ import type { Role, SessionStatus } from '@/store/session';
 /**
  * Área a la que pertenece una ruta:
  * - `public`: solo sin sesión (login, registro).
- * - `guest`: visitantes y clientes (Inicio); un barbero va a su agenda.
- * - `client` / `barber`: requieren sesión con ese rol.
+ * - `guest`: visitantes y clientes (Inicio); un barbero va a su inicio.
+ * - `client` / `barber`: requieren sesión con ese rol base.
+ * - `admin`: requiere el acceso de administrador, sea cual sea el rol base (rol-y-acceso-admin D2).
  */
-export type RouteArea = 'public' | 'guest' | Role;
+export type RouteArea = 'public' | 'guest' | Role | 'admin';
 
 export type RedirectDecision =
   { type: 'wait' } | { type: 'render' } | { type: 'redirect'; to: string };
@@ -16,26 +17,40 @@ export const HOME_BY_ROLE: Record<Role, string> = {
   barber: '/barbero/agenda',
 };
 
+export const ADMIN_HOME = '/admin';
+
+/** Inicio tras iniciar sesión: el panel si es admin; si no, el inicio de su rol. */
+export function homeFor(role: Role, isAdmin = false): string {
+  return isAdmin ? ADMIN_HOME : HOME_BY_ROLE[role];
+}
+
+/** Si la sesión puede entrar a un área protegida. */
+function canEnter(area: RouteArea, role: Role, isAdmin: boolean): boolean {
+  if (area === 'admin') return isAdmin;
+  if (area === 'guest') return role === 'client';
+  return area === role;
+}
+
 /** Área de una ruta de la app (para validar el destino `?redirect=`). */
 export function areaOfPath(path: string): RouteArea {
   if (path === '/barbero' || path.startsWith('/barbero/')) return 'barber';
+  if (/^\/admin(\/|\?|$)/.test(path)) return 'admin';
   if (/^\/(reservar|citas|perfil|completar-perfil)(\/|\?|$)/.test(path)) return 'client';
   if (path === '/' || path.startsWith('/?')) return 'guest';
   return 'public';
 }
 
 /**
- * Destino tras iniciar sesión (D4 de iniciar-sesion): la ruta pedida si es interna y
- * corresponde al rol; si no, el inicio del rol.
+ * Destino tras iniciar sesión (D4 de iniciar-sesion): la ruta pedida si es interna y la sesión
+ * puede entrar; si no, su inicio.
  */
-export function postLoginTarget(role: Role, redirectParam: string | null): string {
-  const home = HOME_BY_ROLE[role];
+export function postLoginTarget(role: Role, redirectParam: string | null, isAdmin = false): string {
+  const home = homeFor(role, isAdmin);
   if (!redirectParam || !redirectParam.startsWith('/') || redirectParam.startsWith('//')) {
     return home;
   }
   const area = areaOfPath(redirectParam);
-  const allowed = area === role || (area === 'guest' && role === 'client');
-  return allowed ? redirectParam : home;
+  return area !== 'public' && canEnter(area, role, isAdmin) ? redirectParam : home;
 }
 
 /**
@@ -48,6 +63,7 @@ export function resolveRedirect(
   area: RouteArea,
   requestedPath: string,
   holdRedirect = false,
+  isAdmin = false,
 ): RedirectDecision {
   if (status === 'loading') return { type: 'wait' };
 
@@ -58,13 +74,13 @@ export function resolveRedirect(
       : '';
     return {
       type: 'redirect',
-      to: postLoginTarget(role, new URLSearchParams(query).get('redirect')),
+      to: postLoginTarget(role, new URLSearchParams(query).get('redirect'), isAdmin),
     };
   }
 
   if (area === 'guest') {
-    return status === 'signed-in' && role === 'barber'
-      ? { type: 'redirect', to: HOME_BY_ROLE.barber }
+    return status === 'signed-in' && role && role !== 'client'
+      ? { type: 'redirect', to: homeFor(role, isAdmin) }
       : { type: 'render' };
   }
 
@@ -72,5 +88,7 @@ export function resolveRedirect(
     return { type: 'redirect', to: `/login?redirect=${encodeURIComponent(requestedPath)}` };
   }
 
-  return role === area ? { type: 'render' } : { type: 'redirect', to: HOME_BY_ROLE[role] };
+  return canEnter(area, role, isAdmin)
+    ? { type: 'render' }
+    : { type: 'redirect', to: homeFor(role, isAdmin) };
 }

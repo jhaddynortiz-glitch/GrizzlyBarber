@@ -5,6 +5,7 @@
 import { onAuthStateChanged, type Auth, type User } from 'firebase/auth';
 import { create } from 'zustand';
 
+/** Rol base; el permiso de admin va en `isAdmin` (rol-y-acceso-admin D1). */
 export type Role = 'client' | 'barber';
 export type SessionStatus = 'loading' | 'signed-out' | 'signed-in';
 
@@ -18,6 +19,8 @@ interface SessionState {
   status: SessionStatus;
   user: SessionUser | null;
   role: Role | null;
+  /** Claim `admin: true`: además de su rol base, puede entrar al panel de administración. */
+  isAdmin: boolean;
   /**
    * Mientras es `true`, las pantallas públicas (registro) no redirigen aunque haya sesión:
    * permite terminar de guardar el perfil (crear-cuenta D3).
@@ -26,7 +29,7 @@ interface SessionState {
   setHoldRedirect: (hold: boolean) => void;
   /** Actualiza datos del usuario con sesión (p. ej. el nombre recién guardado al registrarse). */
   updateUser: (changes: Partial<Omit<SessionUser, 'uid'>>) => void;
-  signIn: (user: SessionUser, role: Role) => void;
+  signIn: (user: SessionUser, role: Role, isAdmin?: boolean) => void;
   signOut: () => void;
 }
 
@@ -34,18 +37,27 @@ export const useSession = create<SessionState>()((set) => ({
   status: 'loading',
   user: null,
   role: null,
+  isAdmin: false,
   holdRedirect: false,
   setHoldRedirect: (holdRedirect) => set({ holdRedirect }),
   updateUser: (changes) =>
     set((state) => (state.user ? { user: { ...state.user, ...changes } } : {})),
-  signIn: (user, role) => set({ status: 'signed-in', user, role }),
-  signOut: () => set({ status: 'signed-out', user: null, role: null }),
+  signIn: (user, role, isAdmin = false) => set({ status: 'signed-in', user, role, isAdmin }),
+  signOut: () => set({ status: 'signed-out', user: null, role: null, isAdmin: false }),
 }));
 
-/** Lee el rol del custom claim `role`; cualquier otro valor (o ninguno) es cliente. */
-export async function readRole(user: Pick<User, 'getIdTokenResult'>): Promise<Role> {
+export interface Access {
+  role: Role;
+  isAdmin: boolean;
+}
+
+/**
+ * Lee los claims: `role` (solo `barber` cuenta; cualquier otro valor o ninguno es cliente) y
+ * `admin: true` para el acceso al panel.
+ */
+export async function readAccess(user: Pick<User, 'getIdTokenResult'>): Promise<Access> {
   const { claims } = await user.getIdTokenResult();
-  return claims.role === 'barber' ? 'barber' : 'client';
+  return { role: claims.role === 'barber' ? 'barber' : 'client', isAdmin: claims.admin === true };
 }
 
 /** Escucha los cambios de sesión de Firebase y actualiza el store. Devuelve la función para dejar de escuchar. */
@@ -55,12 +67,16 @@ export function initSession(auth: Auth): () => void {
       useSession.getState().signOut();
       return;
     }
-    void readRole(user)
-      .catch(() => 'client' as const)
-      .then((role) =>
+    void readAccess(user)
+      .catch((): Access => ({ role: 'client', isAdmin: false }))
+      .then(({ role, isAdmin }) =>
         useSession
           .getState()
-          .signIn({ uid: user.uid, displayName: user.displayName, email: user.email }, role),
+          .signIn(
+            { uid: user.uid, displayName: user.displayName, email: user.email },
+            role,
+            isAdmin,
+          ),
       );
   });
 }

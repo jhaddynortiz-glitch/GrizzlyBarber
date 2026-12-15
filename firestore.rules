@@ -8,6 +8,12 @@ service cloud.firestore {
       return request.auth != null;
     }
     
+    // Acceso de administrador (rol-y-acceso-admin D5): claim `admin: true`, se suma al rol base
+    // (cliente o barbero). Solo LEE; sus escrituras van por Cloud Functions (AD2).
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.get('admin', false) == true;
+    }
+
     // Función auxiliar para verificar si es el mismo usuario
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
@@ -38,7 +44,7 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if isOwner(userId);
+      allow read: if isOwner(userId) || isAdmin();
       // `role`, `loyalty` (sellos) y `memberCode` solo los escribe el servidor.
       allow create: if isOwner(userId) && validProfile() && validExtras()
         && !request.resource.data.keys().hasAny(['role', 'loyalty', 'memberCode']);
@@ -94,14 +100,16 @@ service cloud.firestore {
       allow read: if isAuthenticated() && (
         resource.data.clientId == request.auth.uid ||
         (request.auth.token.role == 'barber' &&
-          request.auth.token.barberId == resource.data.barberId)
+          request.auth.token.barberId == resource.data.barberId) ||
+        isAdmin()
       );
       allow write: if false;
     }
 
     // Cupones (cupones-y-promociones D1): los carga el seed y solo los lee el servidor.
     match /coupons/{code} {
-      allow read, write: if false;
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Reseñas públicas (resenas-publicas D1): las escribe solo el servidor al valorar.
@@ -112,7 +120,7 @@ service cloud.firestore {
 
     // Servicios gratis (fidelizacion): los crea el servidor; el cliente lee los suyos.
     match /rewards/{rewardId} {
-      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow read: if (isAuthenticated() && resource.data.userId == request.auth.uid) || isAdmin();
       allow write: if false;
     }
 
@@ -123,13 +131,20 @@ service cloud.firestore {
 
     // Pagos: solo el servidor.
     match /payments/{paymentId} {
-      allow read, write: if false;
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
-    // Configuración general del negocio
+    // Configuración general del negocio: lectura pública; solo la escriben el seed y las
+    // Cloud Functions del admin (AD2, AD4, AD8).
     match /business_config/{document=**} {
       allow read: if true;
-      allow write: if isAuthenticated() && request.auth.token.role == 'admin';
+      allow write: if false;
+    }
+
+    // Registro de acciones del admin (AD4): solo servidor.
+    match /adminLog/{logId} {
+      allow read, write: if false;
     }
   }
 }

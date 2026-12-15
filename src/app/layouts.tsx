@@ -2,11 +2,10 @@ import { ArrowLeft } from 'lucide-react';
 import { Outlet, useLocation, useNavigate, useNavigation } from 'react-router-dom';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { BottomNav } from '@/components/layout/BottomNav';
-import { NAV_ITEMS } from '@/components/layout/navItems';
+import { activeNavItem, NAV_ITEMS, type NavArea } from '@/components/layout/navItems';
 import { focusRing } from '@/components/ui/focus';
 import { useLegalBack } from '@/hooks/useLegalBack';
 import { cn } from '@/lib/cn';
-import type { Role } from '@/store/session';
 import { SplashScreen } from './SplashScreen';
 
 /** Shell raíz: muestra el loader estándar durante la carga diferida de rutas. */
@@ -26,13 +25,15 @@ export function RootShell() {
 }
 
 /** Marco con header y barra inferior del rol (Figma 7:936, 126:24238, 36:16526). */
-function RoleLayout({ userRole }: { userRole: Role }) {
+function RoleLayout({ userRole }: { userRole: NavArea }) {
   const { pathname } = useLocation();
   const isTabRoot = NAV_ITEMS[userRole].some((item) => item.to === pathname);
+  const section = userRole === 'admin' ? activeNavItem(userRole, pathname)?.label : undefined;
+  const eyebrow = userRole === 'admin' ? `Super Admin${section ? ` · ${section}` : ''}` : undefined;
 
   return (
     <div className="min-h-dvh bg-background">
-      <AppHeader showBack={!isTabRoot} />
+      <AppHeader showBack={!isTabRoot} eyebrow={eyebrow} />
       <main className="mx-auto max-w-md px-5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-6">
         <Outlet />
       </main>
@@ -43,6 +44,7 @@ function RoleLayout({ userRole }: { userRole: Role }) {
 
 export const ClientLayout = () => <RoleLayout userRole="client" />;
 export const BarberLayout = () => <RoleLayout userRole="barber" />;
+export const AdminLayout = () => <RoleLayout userRole="admin" />;
 
 /** Pantallas de acceso: botón atrás fijo en /login (→ /) y /registro (→ /login), sin barra inferior. */
 export function PublicLayout() {

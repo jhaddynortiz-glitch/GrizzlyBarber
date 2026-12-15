@@ -4,6 +4,7 @@ import { BlockRulesSheet, type BlockRuleSaved } from '@/components/barber-profil
 import { ExtraDayPanel } from '@/components/barber-profile/ExtraDayPanel';
 import { OfferingSheet } from '@/components/barber-profile/OfferingSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
+import { AreaSwitchLink } from '@/components/layout/AreaSwitchLink';
 import { SignOutButton } from '@/components/layout/SignOutButton';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { Button, Toggle } from '@/components/ui';
@@ -501,6 +502,7 @@ export default function BarberProfilePage() {
         )}
       </section>
 
+      <AreaSwitchLink to="admin" />
       <SignOutButton />
       <LegalLinks />
 

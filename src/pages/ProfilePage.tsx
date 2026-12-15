@@ -2,6 +2,7 @@ import { BellRing, Mail, Pencil, Phone, Scissors } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { LoyaltyCard } from '@/components/home/LoyaltyCard';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
+import { AreaSwitchLink } from '@/components/layout/AreaSwitchLink';
 import { SignOutButton } from '@/components/layout/SignOutButton';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { CompleteProfileCard } from '@/components/profile/CompleteProfileCard';
@@ -209,6 +210,7 @@ export default function ProfilePage() {
         />
       </section>
 
+      <AreaSwitchLink to="admin" />
       <SignOutButton />
       <LegalLinks />
 

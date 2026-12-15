@@ -692,7 +692,8 @@
   "blocker": null,
   "deps": [],
   "adapt": [
-   "La pestaña Reservas está en el componente `SuperAdmin-menu` pero no tiene pantalla diseñada: se implementa provisional en `[admin] reservas-y-cancelaciones`."
+   "La pestaña Reservas está en el componente `SuperAdmin-menu` pero no tiene pantalla diseñada: se implementa provisional en `[admin] reservas-y-cancelaciones`.",
+   "Decisión del responsable (2026-12-15): admin es un acceso que se suma al rol, no un rol aparte."
   ],
   "labels": [
    "Auth",
@@ -704,9 +705,9 @@
   "name": "[admin] rol-y-acceso-admin",
   "story": "Como dueño de la barbería quiero entrar con mi cuenta a un panel de administración propio, separado de la app del cliente y del barbero.",
   "acceptance": [
-   "Nuevo rol `admin` como custom claim; `UserRole` incluye `admin` (`src/types`) y `docs/producto.md` §8 queda reflejado.",
-   "Script `npm run set-admin <email>` (y `set-admin:prod` con confirmación) que asigna el claim con Admin SDK. No hay pantalla para crear admins (AD1).",
-   "Tras iniciar sesión, `admin` va a `/admin`; las rutas `/admin/**` exigen el rol (guard) y clientes y barberos no pueden entrar.",
+   "Acceso admin como **permiso** (claim `admin: true`) que se suma al rol base: un barbero puede ser admin y seguir siendo barbero, y un cliente puede ser admin sin ser barbero. La sesión expone `isAdmin`; `docs/producto.md` §3 y §8 quedan reflejados.",
+   "Script `npm run set-admin -- <email> [--remove]` (y `set-admin:prod` con confirmación) que suma o quita `admin: true` con Admin SDK, conservando el rol base. No hay pantalla para crear admins.",
+   "Tras iniciar sesión, quien tiene acceso admin va a `/admin`; las rutas `/admin/**` exigen el acceso (guard). El admin conserva el área de su rol base y cambia entre ambas desde Perfil y Negocio.",
    "Layout del admin: header \"SUPER ADMIN · <SECCIÓN>\" + \"GRIZZLY BARBER\" con botón atrás, y navegación inferior **Resumen · Barberos · Reservas · Usuarios · Negocio** (componente `SuperAdmin-menu`). Pantallas vacías por ahora.",
    "Reglas de Firestore y Storage: el admin puede **leer** citas, usuarios, barberos, cupones y configuración; toda escritura del admin va por Cloud Functions (AD2).",
    "La regla actual de `business_config/{document=**}` que permite `write` a `role == 'admin'` pasa a `allow write: if false` (AD2, AD4, AD8).",
@@ -872,7 +873,7 @@
   "story": "Como dueño quiero convertir en barbero a una persona que ya tiene cuenta, desde el panel y sin pedir que se ejecute un script.",
   "acceptance": [
    "Botón \"+ Agregar\" en `/admin/barberos` abre la hoja **Agregar barbero**: correo del usuario + **Buscar**.",
-   "La búsqueda muestra la cuenta encontrada (iniciales, nombre, celular, rol actual) con la marca \"Existe\"; errores claros: correo sin cuenta, ya es barbero, es admin.",
+   "La búsqueda muestra la cuenta encontrada (iniciales, nombre, celular, rol actual) con la marca \"Existe\"; errores claros: correo sin cuenta o ya es barbero. Un usuario con acceso admin puede ser barbero y conserva su acceso.",
    "**N.º de sillón asignado** con − / + y validación de sillón ocupado.",
    "\"Asignar rol de barbero\" llama a una Cloud Function (`assignBarber`) que valida con Zod, asigna el claim `barber` + `barberId` y crea `barbers/{id}` con nombre y sillón; la acción queda en `adminLog`.",
    "El barbero nuevo **no aparece en la reserva** hasta tener jornada y al menos un servicio activo; el admin lo completa en el detalle (`[admin] agenda-y-servicios-del-barbero`) o el barbero desde su perfil.",

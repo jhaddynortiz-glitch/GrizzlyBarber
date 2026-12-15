@@ -1,6 +1,13 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { ProfileGate, RouteGuard } from './guards';
-import { BarberLayout, ClientLayout, LegalLayout, PublicLayout, RootShell } from './layouts';
+import {
+  AdminLayout,
+  BarberLayout,
+  ClientLayout,
+  LegalLayout,
+  PublicLayout,
+  RootShell,
+} from './layouts';
 import { page } from './lazyPage';
 import { RouteErrorPage } from './RouteErrorPage';
 import { SplashScreen } from './SplashScreen';
@@ -99,6 +106,22 @@ export const routes: RouteObject[] = [
           { path: 'agenda', lazy: page(() => import('@/pages/BarberAgendaPage')) },
           { path: 'caja', lazy: page(() => import('@/pages/CashPage')) },
           { path: 'perfil', lazy: page(() => import('@/pages/BarberProfilePage')) },
+        ],
+      },
+      {
+        path: '/admin',
+        element: (
+          <RouteGuard area="admin">
+            <AdminLayout />
+          </RouteGuard>
+        ),
+        // Marcadores hasta que cada tarjeta [admin] haga su pantalla (rol-y-acceso-admin D3).
+        children: [
+          { index: true, lazy: page(() => import('@/pages/admin/AdminSectionPage')) },
+          ...['barberos', 'reservas', 'usuarios', 'negocio'].map((path) => ({
+            path,
+            lazy: page(() => import('@/pages/admin/AdminSectionPage')),
+          })),
         ],
       },
       ...(import.meta.env.DEV

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useSession } from '@/store/session';
 import { AppHeader } from './AppHeader';
 import { BottomNav } from './BottomNav';
+import { activeNavItem } from './navItems';
 
 function renderWithRouter(ui: React.ReactNode, path = '/', entries = [path]) {
   const router = createMemoryRouter([{ path: '*', element: ui }], {
@@ -29,6 +30,13 @@ describe('AppHeader', () => {
     renderWithRouter(<AppHeader />);
     expect(screen.getByText('Juan Andrés')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
+  });
+
+  it('con eyebrow lo muestra en lugar del usuario', () => {
+    useSession.getState().signIn({ uid: 'u1', displayName: 'Dueño', email: null }, 'client', true);
+    renderWithRouter(<AppHeader eyebrow="Super Admin · Resumen" />);
+    expect(screen.getByText('Super Admin · Resumen')).toBeInTheDocument();
+    expect(screen.queryByText('Dueño')).not.toBeInTheDocument();
   });
 
   it('el botón Volver solo aparece si se pide y vuelve a la pantalla anterior', async () => {
@@ -56,5 +64,26 @@ describe('BottomNav', () => {
     ]);
     expect(screen.queryByText('Mi Sillón')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('el admin ve sus 5 secciones y Resumen no queda activo en las demás', () => {
+    renderWithRouter(<BottomNav userRole="admin" />, '/admin/usuarios');
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Resumen',
+      'Barberos',
+      'Reservas',
+      'Usuarios',
+      'Negocio',
+    ]);
+    expect(screen.getByRole('link', { name: 'Usuarios' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Resumen' })).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('activeNavItem', () => {
+  it('elige la pestaña de ruta más larga que contiene la ruta actual', () => {
+    expect(activeNavItem('admin', '/admin')?.label).toBe('Resumen');
+    expect(activeNavItem('admin', '/admin/barberos/b1')?.label).toBe('Barberos');
+    expect(activeNavItem('admin', '/administrador')).toBeUndefined();
   });
 });

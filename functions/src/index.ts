@@ -5,10 +5,11 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
-import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { requireBarber, requireClient } from './access.js';
 import { cancelAppointment as cancelInDb } from './booking/cancel.js';
 import {
   parsePaymentReport,
@@ -68,30 +69,11 @@ function toHttps(error: unknown): HttpsError {
   return new HttpsError('internal', 'Ocurrió un error. Intenta de nuevo.');
 }
 
-function requireClient(request: CallableRequest): string {
-  const uid = request.auth?.uid;
-  if (!uid) throw new HttpsError('unauthenticated', 'Inicia sesión para reservar.');
-  if (request.auth?.token.role === 'barber') {
-    throw new HttpsError('permission-denied', 'Las reservas son para clientes.');
-  }
-  return uid;
-}
-
 /** `appointmentId` de la solicitud (string no vacío). */
 function appointmentIdOf(data: unknown): string {
   const id = (data as { appointmentId?: unknown } | null)?.appointmentId;
   if (typeof id !== 'string' || !id) throw new HttpsError('invalid-argument', 'Falta la cita.');
   return id;
-}
-
-/** Barbero con claim `barberId` (agenda-barbero D1). */
-function requireBarber(request: CallableRequest): string {
-  if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Inicia sesión.');
-  const barberId = request.auth.token.barberId as unknown;
-  if (request.auth.token.role !== 'barber' || typeof barberId !== 'string' || !barberId) {
-    throw new HttpsError('permission-denied', 'Solo el barbero puede cobrar sus citas.');
-  }
-  return barberId;
 }
 
 function requireMock(): MockPaymentProvider {

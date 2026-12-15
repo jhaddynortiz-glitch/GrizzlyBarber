@@ -50,6 +50,60 @@ describe('resolveRedirect', () => {
   });
 });
 
+describe('acceso admin', () => {
+  const admin = (
+    role: 'client' | 'barber',
+    area: Parameters<typeof resolveRedirect>[2],
+    path: string,
+  ) => resolveRedirect('signed-in', role, area, path, false, true);
+
+  it('al iniciar sesión, el admin va al panel sea cliente o barbero', () => {
+    expect(admin('client', 'public', '/login')).toEqual({ type: 'redirect', to: '/admin' });
+    expect(admin('barber', 'public', '/login')).toEqual({ type: 'redirect', to: '/admin' });
+  });
+
+  it('entra al panel y conserva el área de su rol base', () => {
+    expect(admin('client', 'admin', '/admin/usuarios')).toEqual({ type: 'render' });
+    expect(admin('barber', 'admin', '/admin')).toEqual({ type: 'render' });
+    expect(admin('client', 'client', '/reservar')).toEqual({ type: 'render' });
+    expect(admin('client', 'guest', '/')).toEqual({ type: 'render' });
+    expect(admin('barber', 'barber', '/barbero/agenda')).toEqual({ type: 'render' });
+  });
+
+  it('fuera de su rol base vuelve al panel', () => {
+    expect(admin('client', 'barber', '/barbero/agenda')).toEqual({
+      type: 'redirect',
+      to: '/admin',
+    });
+    expect(admin('barber', 'client', '/citas')).toEqual({ type: 'redirect', to: '/admin' });
+    expect(admin('barber', 'guest', '/')).toEqual({ type: 'redirect', to: '/admin' });
+  });
+
+  it('clientes y barberos sin acceso admin no entran al panel', () => {
+    expect(resolveRedirect('signed-in', 'client', 'admin', '/admin')).toEqual({
+      type: 'redirect',
+      to: '/',
+    });
+    expect(resolveRedirect('signed-in', 'barber', 'admin', '/admin/negocio')).toEqual({
+      type: 'redirect',
+      to: '/barbero/agenda',
+    });
+  });
+
+  it('sin sesión lleva a /login y el retorno al panel solo vale para el admin', () => {
+    expect(resolveRedirect('signed-out', null, 'admin', '/admin/usuarios')).toEqual({
+      type: 'redirect',
+      to: '/login?redirect=%2Fadmin%2Fusuarios',
+    });
+    expect(postLoginTarget('client', '/admin/usuarios', true)).toBe('/admin/usuarios');
+    expect(postLoginTarget('barber', '/barbero/perfil', true)).toBe('/barbero/perfil');
+    expect(postLoginTarget('client', '/citas', true)).toBe('/citas');
+    expect(postLoginTarget('client', '/admin')).toBe('/');
+    expect(postLoginTarget('barber', '/admin')).toBe('/barbero/agenda');
+    expect(postLoginTarget('client', '/administrador', true)).toBe('/admin');
+  });
+});
+
 describe('postLoginTarget', () => {
   it('vuelve a la ruta pedida si corresponde al rol', () => {
     expect(postLoginTarget('client', '/citas')).toBe('/citas');
