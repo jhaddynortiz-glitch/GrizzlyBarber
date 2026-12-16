@@ -18,7 +18,12 @@ import {
 } from './booking/paymentReview.js';
 import { cancelByBarber as cancelByBarberInDb, parseBarberCancel } from './booking/barberCancel.js';
 import { parseOffering, setOffering as setOfferingInDb } from './catalog/offering.js';
-import { parseBlockRule, setBlockRule as setBlockRuleInDb } from './barber/blockRules.js';
+import {
+  parseBlockRule,
+  parseHourBlock,
+  setBlockRule as setBlockRuleInDb,
+  toggleHourBlock as toggleHourBlockInDb,
+} from './barber/blockRules.js';
 import { parseExtraDay, setExtraDay as setExtraDayInDb } from './barber/extraDays.js';
 import {
   completeAppointment as completeInDb,
@@ -298,6 +303,20 @@ export const setBlockRule = onCall(async (request) => {
   }
   try {
     return await setBlockRuleInDb(db, barberId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero bloquea o desbloquea una hora puntual en cualquier día reservable (bloquear-horarios-otros-dias). */
+export const toggleHourBlock = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  const input = parseHourBlock(request.data);
+  if (!input) {
+    throw new HttpsError('invalid-argument', 'Revisa la fecha y la hora del bloqueo.');
+  }
+  try {
+    return await toggleHourBlockInDb(db, barberId, input);
   } catch (error) {
     throw toHttps(error);
   }

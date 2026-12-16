@@ -413,6 +413,13 @@ export default function BarberProfilePage() {
             soltarla).
           </p>
         )}
+        {hour && (hour.state === 'booked' || hour.state === 'holding') && (
+          <p role="alert" className="-mt-2 text-center text-xs text-error">
+            {hour.state === 'booked'
+              ? 'Ese horario ya tiene una cita activa; no se puede bloquear.'
+              : 'Ese horario está retenido por un cliente en pago; no se puede bloquear.'}
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="services-title" className="flex flex-col gap-4">

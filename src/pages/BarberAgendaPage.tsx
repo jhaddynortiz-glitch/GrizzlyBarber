@@ -1,4 +1,4 @@
-import { CalendarOff, Hourglass, UserPlus, Users } from 'lucide-react';
+import { CalendarOff, Hourglass, Lock, Unlock, UserPlus, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AgendaAppointmentCard } from '@/components/agenda/AgendaAppointmentCard';
 import { ChargeSheet, type ChargeOutcome } from '@/components/agenda/ChargeSheet';
@@ -14,6 +14,7 @@ import { cn } from '@/lib/cn';
 import { agendaDay, watchBarberAppointments, type AgendaDay } from '@/services/agendaService';
 import { appointmentStart } from '@/services/appointmentService';
 import { bookingDays, watchTakenSlots } from '@/services/availabilityService';
+import { blockHour, unblockHour } from '@/services/barberProfileService';
 import { useSession } from '@/store/session';
 import type { Appointment, Barber, Slot } from '@/types';
 
@@ -95,65 +96,100 @@ function List({
   );
 }
 
-/** "Todos": la jornada en bloques de 1 h con su cita, "Libre" o "Reservando…". */
+/** "Todos": la jornada en bloques de 1 h con su cita, "Libre", "Bloqueado" o "Reservando…". */
 function Timeline({
   day,
   onWalkIn,
+  onToggleBlock,
+  blockingTime,
   ...actions
-}: { day: AgendaDay; onWalkIn: (startTime: string) => void } & CardActions) {
+}: {
+  day: AgendaDay;
+  onWalkIn: (startTime: string) => void;
+  onToggleBlock: (startTime: string, block: boolean) => void;
+  blockingTime: string | null;
+} & CardActions) {
   if (!day.workable && day.blocks.length === 0) {
     return <Empty text="No atiendes este día." />;
   }
   return (
     <ol className="flex flex-col gap-3">
-      {day.blocks.map((block) => (
-        <HourRow key={block.startTime} time={block.startTime} dim={block.started}>
-          {[...block.released, ...block.cancelled].map((a) => (
-            <AgendaAppointmentCard key={a.id} appointment={a} {...actions} />
-          ))}
-          {/* Una hora con solo canceladas y fuera del turno no muestra "Libre". */}
-          {block.cancelled.length + block.released.length > 0 &&
-          !block.appointment &&
-          !day.workable ? null : block.appointment ? (
-            <AgendaAppointmentCard appointment={block.appointment} {...actions} />
-          ) : block.continues ? (
-            <p className="flex items-center gap-2 rounded-xl border border-primary/30 bg-surface-low px-4 py-3 text-sm text-on-surface">
-              <Users aria-hidden className="h-4 w-4 text-primary" />
-              Continúa: {block.continues.clientName || 'Cliente'} (2 personas)
-            </p>
-          ) : block.state === 'blocked' ? (
-            <p className="rounded-xl border border-dashed border-outline-variant/40 px-4 py-3 text-sm text-on-surface-variant/60 line-through">
-              {block.reason ? `Bloqueado · ${block.reason}` : 'Bloqueado'}
-            </p>
-          ) : block.state === 'holding' ? (
-            <p className="flex items-center gap-2 rounded-xl border border-dashed border-primary/40 px-4 py-3 text-sm text-primary">
-              <Hourglass aria-hidden className="h-4 w-4" />
-              Reservando… (pago en curso)
-            </p>
-          ) : block.walkInOpen ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-outline-variant/40 py-2 pl-4 pr-2 text-sm text-on-surface-variant">
-              Libre
-              <Button
-                variant="tonal"
-                aria-label={`Registrar walk-in a las ${block.startTime}`}
-                onClick={() => onWalkIn(block.startTime)}
-              >
-                <UserPlus aria-hidden className="h-4 w-4" />
-                Registrar walk-in
-              </Button>
-            </div>
-          ) : (
-            <p
-              className={cn(
-                'rounded-xl border border-dashed border-outline-variant/40 px-4 py-3 text-sm',
-                block.started ? 'text-on-surface-variant/50' : 'text-on-surface-variant',
-              )}
-            >
-              Libre
-            </p>
-          )}
-        </HourRow>
-      ))}
+      {day.blocks.map((block) => {
+        const busy = blockingTime === block.startTime;
+        return (
+          <HourRow key={block.startTime} time={block.startTime} dim={block.started}>
+            {[...block.released, ...block.cancelled].map((a) => (
+              <AgendaAppointmentCard key={a.id} appointment={a} {...actions} />
+            ))}
+            {/* Una hora con solo canceladas y fuera del turno no muestra "Libre". */}
+            {block.cancelled.length + block.released.length > 0 &&
+            !block.appointment &&
+            !day.workable ? null : block.appointment ? (
+              <AgendaAppointmentCard appointment={block.appointment} {...actions} />
+            ) : block.continues ? (
+              <p className="flex items-center gap-2 rounded-xl border border-primary/30 bg-surface-low px-4 py-3 text-sm text-on-surface">
+                <Users aria-hidden className="h-4 w-4 text-primary" />
+                Continúa: {block.continues.clientName || 'Cliente'} (2 personas)
+              </p>
+            ) : block.state === 'blocked' ? (
+              !block.reason && !block.started ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-outline-variant/40 py-2 pl-4 pr-2 text-sm text-on-surface-variant/60">
+                  <span className="line-through">Bloqueado</span>
+                  <Button
+                    variant="secondary"
+                    aria-label={`Desbloquear las ${block.startTime}`}
+                    disabled={blockingTime !== null}
+                    loading={busy}
+                    onClick={() => onToggleBlock(block.startTime, false)}
+                  >
+                    <Unlock aria-hidden className="h-4 w-4" />
+                    Desbloquear
+                  </Button>
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed border-outline-variant/40 px-4 py-3 text-sm text-on-surface-variant/60 line-through">
+                  {block.reason ? `Bloqueado · ${block.reason}` : 'Bloqueado'}
+                </p>
+              )
+            ) : block.state === 'holding' ? (
+              <p className="flex items-center gap-2 rounded-xl border border-dashed border-primary/40 px-4 py-3 text-sm text-primary">
+                <Hourglass aria-hidden className="h-4 w-4" />
+                Reservando… (pago en curso)
+              </p>
+            ) : block.walkInOpen || !block.started ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-outline-variant/40 py-2 pl-4 pr-2 text-sm text-on-surface-variant">
+                <span>Libre</span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="secondary"
+                    aria-label={`Bloquear las ${block.startTime}`}
+                    disabled={blockingTime !== null}
+                    loading={busy}
+                    onClick={() => onToggleBlock(block.startTime, true)}
+                  >
+                    <Lock aria-hidden className="h-4 w-4" />
+                    Bloquear
+                  </Button>
+                  {block.walkInOpen && (
+                    <Button
+                      variant="tonal"
+                      aria-label={`Registrar walk-in a las ${block.startTime}`}
+                      onClick={() => onWalkIn(block.startTime)}
+                    >
+                      <UserPlus aria-hidden className="h-4 w-4" />
+                      Registrar walk-in
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-outline-variant/40 px-4 py-3 text-sm text-on-surface-variant/50">
+                Libre
+              </p>
+            )}
+          </HourRow>
+        );
+      })}
     </ol>
   );
 }
@@ -169,6 +205,8 @@ export default function BarberAgendaPage() {
   const [charging, setCharging] = useState<Appointment | null>(null);
   const [viewing, setViewing] = useState<Appointment | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [blockError, setBlockError] = useState<string | null>(null);
+  const [blockingTime, setBlockingTime] = useState<string | null>(null);
   const [walkIn, setWalkIn] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<Appointment | null>(null);
 
@@ -235,6 +273,32 @@ export default function BarberAgendaPage() {
     state?.status === 'ready' ? state.list.filter((a) => a.status === 'payment_review').length : 0;
   const selected = agenda.find((d) => d.date === picked) ?? agenda[0] ?? null;
 
+  const handleToggleBlock = (startTime: string, block: boolean) => {
+    if (!barber || !selected) return;
+    setBlockError(null);
+    setNotice(null);
+    setBlockingTime(startTime);
+    const call = block
+      ? blockHour(barber.id, selected.date, startTime)
+      : unblockHour(barber.id, selected.date, startTime);
+    call.then(
+      () => {
+        setBlockingTime(null);
+        setNotice(
+          block
+            ? `Bloqueaste las ${startTime} del ${selected.date}.`
+            : `Las ${startTime} vuelven a estar disponibles.`,
+        );
+      },
+      (failure: unknown) => {
+        setBlockingTime(null);
+        setBlockError(
+          failure instanceof Error ? failure.message : 'No pudimos actualizar el horario.',
+        );
+      },
+    );
+  };
+
   if (catalog.status === 'error') {
     return <SectionError message="No pudimos cargar tu agenda." onRetry={catalog.retry} />;
   }
@@ -279,6 +343,11 @@ export default function BarberAgendaPage() {
           {notice}
         </p>
       )}
+      {blockError && (
+        <p role="alert" className="rounded-xl bg-error/10 px-4 py-3 text-sm text-error">
+          {blockError}
+        </p>
+      )}
       {state?.status === 'error' && (
         <SectionError message="No pudimos cargar tus citas." onRetry={retry} />
       )}
@@ -304,7 +373,13 @@ export default function BarberAgendaPage() {
             ]}
           >
             <SegmentedTabs.Panel value="todos">
-              <Timeline day={selected} onWalkIn={setWalkIn} {...actions} />
+              <Timeline
+                day={selected}
+                onWalkIn={setWalkIn}
+                onToggleBlock={handleToggleBlock}
+                blockingTime={blockingTime}
+                {...actions}
+              />
             </SegmentedTabs.Panel>
             <SegmentedTabs.Panel value="pendientes">
               <List

@@ -3,15 +3,7 @@
  * y oferta. Diseño: openspec/changes/perfil-barbero-pantalla/design.md D1–D4.
  */
 import { FirebaseError } from 'firebase/app';
-import {
-  arrayRemove,
-  arrayUnion,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-} from 'firebase/firestore';
+import { arrayRemove, arrayUnion, doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db } from '@/config/firestore';
 import { functions } from '@/config/functions';
@@ -41,27 +33,44 @@ export function watchBarber(
 export const slotDocId = (barberId: string, date: string, startTime: string) =>
   `${barberId}_${date}_${startTime.replace(':', '')}`;
 
-/** Bloquea una hora libre. Falla si el bloque ya tiene cita, retención o bloqueo (reglas). */
-export async function blockHour(barberId: string, date: string, startTime: string) {
+/** Bloquea una hora libre vía servidor (valida ventana, jornada y citas/retenciones activas). */
+export async function blockHour(_barberId: string, date: string, startTime: string) {
   try {
-    await setDoc(doc(db, 'slots', slotDocId(barberId, date, startTime)), {
-      barberId,
-      date,
-      startTime,
-      status: 'blocked',
-      heldUntil: null,
-      appointmentId: '',
-    });
+    await httpsCallable(functions, 'toggleHourBlock')({ date, startTime, block: true });
   } catch (error) {
-    if (error instanceof FirebaseError && error.code === 'permission-denied') {
-      throw new Error('Ese horario ya tiene una cita o está en pago; no se puede bloquear.');
+    if (
+      error instanceof FirebaseError &&
+      [
+        'functions/invalid-argument',
+        'functions/failed-precondition',
+        'functions/permission-denied',
+        'functions/not-found',
+      ].includes(error.code)
+    ) {
+      throw new Error(error.message);
     }
     throw new Error('No pudimos bloquear la hora. Intenta de nuevo.');
   }
 }
 
-export async function unblockHour(barberId: string, date: string, startTime: string) {
-  await deleteDoc(doc(db, 'slots', slotDocId(barberId, date, startTime)));
+/** Desbloquea una hora bloqueada puntualmente vía servidor. */
+export async function unblockHour(_barberId: string, date: string, startTime: string) {
+  try {
+    await httpsCallable(functions, 'toggleHourBlock')({ date, startTime, block: false });
+  } catch (error) {
+    if (
+      error instanceof FirebaseError &&
+      [
+        'functions/invalid-argument',
+        'functions/failed-precondition',
+        'functions/permission-denied',
+        'functions/not-found',
+      ].includes(error.code)
+    ) {
+      throw new Error(error.message);
+    }
+    throw new Error('No pudimos desbloquear la hora. Intenta de nuevo.');
+  }
 }
 
 export async function setDayInactive(barberId: string, date: string, inactive: boolean) {

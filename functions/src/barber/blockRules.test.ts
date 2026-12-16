@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { applyBlockRule, parseBlockRule, ruleForDate, type BlockRuleInput } from './blockRules.js';
+import { Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  applyBlockRule,
+  parseBlockRule,
+  parseHourBlock,
+  ruleForDate,
+  toggleHourBlock,
+  validateHourBlock,
+  type BlockRuleInput,
+} from './blockRules.js';
 
 const barber = { shift: 'afternoon' as const, workDays: [1, 2, 3, 4, 5, 6] };
 const input = (over: Partial<BlockRuleInput> = {}): BlockRuleInput => ({
@@ -109,5 +118,130 @@ describe('ruleForDate', () => {
     expect(ruleForDate(rules, '2026-11-24', '14:00')?.reason).toBe('Almuerzo'); // martes
     expect(ruleForDate(rules, '2026-11-25', '14:00')).toBeNull();
     expect(ruleForDate(undefined, '2026-11-24', '14:00')).toBeNull();
+  });
+});
+
+describe('bloqueo puntual de horarios (bloquear-horarios-otros-dias)', () => {
+  // Lunes 23 nov 2026, 15:30 en Bolivia (UTC−4) = 19:30 UTC.
+  const now = new Date(Date.UTC(2026, 10, 23, 19, 30));
+
+  it('parseHourBlock valida fecha, hora en punto y flag block', () => {
+    expect(parseHourBlock({ date: '2026-11-25', startTime: '16:00', block: true })).toEqual({
+      date: '2026-11-25',
+      startTime: '16:00',
+      block: true,
+    });
+    expect(parseHourBlock({ date: '25/11/2026', startTime: '16:00', block: true })).toBeNull();
+    expect(parseHourBlock({ date: '2026-11-25', startTime: '16:30', block: true })).toBeNull();
+    expect(parseHourBlock({ date: '2026-11-25', startTime: '16:00', block: 'yes' })).toBeNull();
+  });
+
+  it('validateHourBlock acepta hoy y días futuros hasta el día 10; rechaza pasados y día 11', () => {
+    // Hoy hora futura
+    expect(
+      validateHourBlock(barber, { date: '2026-11-23', startTime: '16:00', block: true }, now),
+    ).toBeNull();
+    // Día 10 (hoy 23 nov + 9 = 2 dic, miércoles)
+    expect(
+      validateHourBlock(barber, { date: '2026-12-02', startTime: '16:00', block: true }, now),
+    ).toBeNull();
+    // Fecha pasada
+    expect(
+      validateHourBlock(barber, { date: '2026-11-22', startTime: '16:00', block: true }, now),
+    ).toMatch(/hoy o los 9 días/);
+    // Día 11 (fuera de ventana)
+    expect(
+      validateHourBlock(barber, { date: '2026-12-03', startTime: '16:00', block: true }, now),
+    ).toMatch(/hoy o los 9 días/);
+    // Hora de hoy que ya terminó
+    expect(
+      validateHourBlock(barber, { date: '2026-11-23', startTime: '14:00', block: true }, now),
+    ).toMatch(/ya pasó/);
+  });
+
+  function fakeDb(slotDoc: Record<string, unknown> | null) {
+    const writes: Record<string, unknown>[] = [];
+    const deleted: string[] = [];
+    const tx = {
+      get: vi.fn((ref: { path: string }) => {
+        if (ref.path.startsWith('barbers/')) {
+          return Promise.resolve({ exists: true, data: () => barber });
+        }
+        return Promise.resolve(
+          slotDoc
+            ? { exists: true, get: (k: string) => slotDoc[k] }
+            : { exists: false, get: () => undefined },
+        );
+      }),
+      set: vi.fn((_ref: { path: string }, data: Record<string, unknown>) => {
+        writes.push(data);
+      }),
+      delete: vi.fn((ref: { path: string }) => {
+        deleted.push(ref.path);
+      }),
+    };
+    const db = {
+      doc: (path: string) => ({ path }),
+      runTransaction: (fn: (t: typeof tx) => Promise<void>) => fn(tx),
+    } as unknown as Firestore;
+    return { db, writes, deleted };
+  }
+
+  it('toggleHourBlock bloquea un día futuro libre y desbloquea uno bloqueado', async () => {
+    const free = fakeDb(null);
+    await expect(
+      toggleHourBlock(
+        free.db,
+        'mateo',
+        { date: '2026-11-26', startTime: '16:00', block: true },
+        now,
+      ),
+    ).resolves.toEqual({ blocked: true });
+    expect(free.writes).toEqual([
+      {
+        barberId: 'mateo',
+        date: '2026-11-26',
+        startTime: '16:00',
+        status: 'blocked',
+        heldUntil: null,
+        appointmentId: '',
+      },
+    ]);
+
+    const blocked = fakeDb({ status: 'blocked' });
+    await expect(
+      toggleHourBlock(
+        blocked.db,
+        'mateo',
+        { date: '2026-11-26', startTime: '16:00', block: false },
+        now,
+      ),
+    ).resolves.toEqual({ blocked: false });
+    expect(blocked.deleted).toEqual(['slots/mateo_2026-11-26_1600']);
+  });
+
+  it('toggleHourBlock rechaza con motivo si hay cita activa o retención vigente', async () => {
+    const booked = fakeDb({ status: 'booked', heldUntil: null });
+    await expect(
+      toggleHourBlock(
+        booked.db,
+        'mateo',
+        { date: '2026-11-26', startTime: '16:00', block: true },
+        now,
+      ),
+    ).rejects.toThrow(/cita activa/);
+
+    const held = fakeDb({
+      status: 'held',
+      heldUntil: Timestamp.fromDate(new Date(now.getTime() + 5 * 60_000)),
+    });
+    await expect(
+      toggleHourBlock(
+        held.db,
+        'mateo',
+        { date: '2026-11-26', startTime: '16:00', block: true },
+        now,
+      ),
+    ).rejects.toThrow(/retenido/);
   });
 });

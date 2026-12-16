@@ -173,6 +173,13 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     expect(api.unblockHour).toHaveBeenCalledWith('mateo-silva', '2026-11-24', '16:00');
   });
 
+  it('muestra el motivo al seleccionar una hora con cita activa', async () => {
+    renderPage();
+    const hours = await screen.findByRole('list', { name: 'Horas' });
+    await userEvent.click(within(hours).getByRole('button', { name: /17:00/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/cita activa/);
+  });
+
   it('sin hora elegida, "Bloquear hora" abre la hoja y guarda un bloqueo recurrente', async () => {
     api.saveBlockRule.mockResolvedValue({ conflicts: 1 });
     renderPage();

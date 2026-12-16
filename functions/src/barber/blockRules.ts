@@ -2,10 +2,17 @@
  * Bloqueos recurrentes de horas del barbero ("Almuerzo", "Médico"…).
  * Diseño: openspec/changes/bloquear-horas-recurrentes/design.md D1–D2.
  */
-import type { Firestore } from 'firebase-admin/firestore';
-import { blockStarts, hoursOn, type BarberData } from '../booking/rules.js';
+import { Timestamp, type Firestore } from 'firebase-admin/firestore';
+import {
+  BOOKING_DAYS,
+  blockStarts,
+  blockStartsOn,
+  hoursOn,
+  slotId,
+  type BarberData,
+} from '../booking/rules.js';
 import { BookingError } from '../booking/store.js';
-import { laPazDateKey, weekdayOf } from '../booking/time.js';
+import { addDays, laPazDateKey, laPazInstant, weekdayOf } from '../booking/time.js';
 
 export const MAX_BLOCK_RULES = 10;
 
@@ -128,4 +135,110 @@ export async function setBlockRule(
     return date >= today && ruleForDate(rule, date, String(d.get('startTime'))) !== null;
   }).length;
   return { conflicts };
+}
+
+export interface HourBlockInput {
+  date: string;
+  startTime: string;
+  block: boolean;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^\d{2}:00$/;
+
+/** Parsea una solicitud de bloqueo o desbloqueo puntual de horario. */
+export function parseHourBlock(data: unknown): HourBlockInput | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const { date, startTime, block } = data as Record<string, unknown>;
+  if (
+    typeof date !== 'string' ||
+    typeof startTime !== 'string' ||
+    typeof block !== 'boolean' ||
+    !DATE_RE.test(date) ||
+    !TIME_RE.test(startTime)
+  ) {
+    return null;
+  }
+  return { date, startTime, block };
+}
+
+/** Valida ventana de reserva (hora de Bolivia), jornada del barbero y vigencia del bloque. */
+export function validateHourBlock(
+  barber: Pick<
+    BarberData,
+    'shift' | 'hours' | 'workDays' | 'schedule' | 'extraDays' | 'blockedDates'
+  >,
+  input: HourBlockInput,
+  now: Date,
+): string | null {
+  const today = laPazDateKey(now);
+  const last = addDays(today, BOOKING_DAYS - 1);
+  if (input.date < today || input.date > last) {
+    return `Solo puedes bloquear horarios de hoy o los ${BOOKING_DAYS - 1} días siguientes.`;
+  }
+  if (!input.block) return null;
+  if (
+    (barber.blockedDates ?? []).includes(input.date) ||
+    !blockStartsOn(barber, input.date).includes(input.startTime)
+  ) {
+    return 'Ese horario no pertenece a tu jornada de ese día.';
+  }
+  if (laPazInstant(input.date, input.startTime).getTime() + 60 * 60_000 <= now.getTime()) {
+    return 'Ese horario ya pasó.';
+  }
+  return null;
+}
+
+/** Bloquea o desbloquea una hora puntual en `slots`, validando citas activas y retenciones. */
+export async function toggleHourBlock(
+  db: Firestore,
+  barberId: string,
+  input: HourBlockInput,
+  now = new Date(),
+): Promise<{ blocked: boolean }> {
+  const barberRef = db.doc(`barbers/${barberId}`);
+  const slotRef = db.doc(`slots/${slotId(barberId, input.date, input.startTime)}`);
+
+  await db.runTransaction(async (tx) => {
+    const [barberSnap, slotSnap] = await Promise.all([tx.get(barberRef), tx.get(slotRef)]);
+    if (!barberSnap.exists) throw new BookingError('not-found', 'Tu perfil de barbero no existe.');
+    const error = validateHourBlock(barberSnap.data() as BarberData, input, now);
+    if (error) throw new BookingError('invalid', error);
+
+    if (input.block) {
+      if (slotSnap.exists) {
+        const status = String(slotSnap.get('status') ?? '');
+        if (status === 'blocked') return;
+        const heldRaw: unknown = slotSnap.get('heldUntil');
+        const heldUntil = heldRaw instanceof Timestamp ? heldRaw.toDate() : null;
+        if (status === 'held' && heldUntil && heldUntil.getTime() > now.getTime()) {
+          throw new BookingError(
+            'precondition',
+            'Ese horario está retenido por un cliente en pago; no se puede bloquear.',
+          );
+        }
+        if (status === 'booked' || status === 'walk_in') {
+          throw new BookingError(
+            'precondition',
+            'Ese horario ya tiene una cita activa; no se puede bloquear.',
+          );
+        }
+      }
+      tx.set(slotRef, {
+        barberId,
+        date: input.date,
+        startTime: input.startTime,
+        status: 'blocked',
+        heldUntil: null,
+        appointmentId: '',
+      });
+      return;
+    }
+
+    if (slotSnap.exists && slotSnap.get('status') === 'blocked') {
+      tx.delete(slotRef);
+    }
+  });
+
+  return { blocked: input.block };
 }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from '@/store/session';
-import type { Appointment, Barber } from '@/types';
+import type { Appointment, Barber, Slot } from '@/types';
 
 const api = vi.hoisted(() => ({
   watch:
@@ -15,6 +15,15 @@ const api = vi.hoisted(() => ({
         onError: (error: Error) => void,
       ) => () => void
     >(),
+  watchSlots:
+    vi.fn<
+      (
+        barberId: string,
+        days: string[],
+        onChange: (slots: Slot[]) => void,
+        onError: (error: Error) => void,
+      ) => () => void
+    >(),
   listServices: vi.fn(() => Promise.resolve([])),
   complete: vi.fn(),
   file: vi.fn(),
@@ -23,6 +32,8 @@ const api = vi.hoisted(() => ({
   walkIn: vi.fn(),
   cancel: vi.fn(),
   review: vi.fn(),
+  blockHour: vi.fn(() => Promise.resolve()),
+  unblockHour: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/config/functions', () => ({ functions: {} }));
@@ -38,7 +49,12 @@ vi.mock('@/services/agendaService', async (importOriginal) => ({
 }));
 vi.mock('@/services/availabilityService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/availabilityService')>()),
-  watchTakenSlots: () => () => undefined,
+  watchTakenSlots: api.watchSlots,
+}));
+vi.mock('@/services/barberProfileService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/barberProfileService')>()),
+  blockHour: api.blockHour,
+  unblockHour: api.unblockHour,
 }));
 vi.mock('@/services/catalogService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/catalogService')>()),
@@ -50,6 +66,7 @@ const { default: BarberAgendaPage } = await import('./BarberAgendaPage');
 
 const NOW = new Date(2026, 10, 24, 15, 30); // martes
 let emit: (list: Appointment[]) => void = () => undefined;
+let emitSlots: (slots: Slot[]) => void = () => undefined;
 
 const barber = {
   id: 'mateo-silva',
@@ -91,6 +108,13 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.clearAllMocks();
+  api.watchSlots.mockImplementation((_id, _days, onChange) => {
+    emitSlots = onChange;
+    queueMicrotask(() => onChange([]));
+    return () => undefined;
+  });
+  api.blockHour.mockResolvedValue(undefined);
+  api.unblockHour.mockResolvedValue(undefined);
   useSession.setState({
     status: 'signed-in',
     user: { uid: 'u-barber', displayName: 'Mateo', email: null },
@@ -449,6 +473,38 @@ describe('Agenda del barbero', () => {
     expect(within(card).getByText(/2 personas · 19:00 – 21:00/)).toBeInTheDocument();
     expect(screen.getByText('Continúa: Rosa (2 personas)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Registrar walk-in a las 20:00' })).toBeNull();
+  });
+
+  it('bloquea y desbloquea un horario de un día futuro y muestra error si falla', async () => {
+    renderAgenda();
+    await screen.findByRole('article', { name: /17:00 Juan Pérez/ });
+    // Seleccionar mañana (miércoles 25)
+    await userEvent.click(screen.getByRole('button', { name: /25 de noviembre/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bloquear las 16:00' }));
+    expect(api.blockHour).toHaveBeenCalledWith('mateo-silva', '2026-11-25', '16:00');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Bloqueaste las 16:00 del 2026-11-25.',
+    );
+    act(() =>
+      emitSlots([
+        {
+          barberId: 'mateo-silva',
+          date: '2026-11-25',
+          startTime: '16:00',
+          status: 'blocked',
+          heldUntil: null,
+          appointmentId: '',
+        },
+      ]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear las 16:00' }));
+    expect(api.unblockHour).toHaveBeenCalledWith('mateo-silva', '2026-11-25', '16:00');
+
+    api.blockHour.mockRejectedValueOnce(
+      new Error('Ese horario ya tiene una cita activa; no se puede bloquear.'),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Bloquear las 18:00' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/cita activa/);
   });
 
   it('cuenta sin barbero vinculado', async () => {
