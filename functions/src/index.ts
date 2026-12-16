@@ -12,6 +12,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { requireAdmin, requireBarber, requireClient } from './access.js';
 import { getAdminSummary as getAdminSummaryInDb, parseSummaryInput } from './admin/summary.js';
 import { getAdminConversion as getAdminConversionInDb } from './admin/conversion.js';
+import { getAdminDemand as getAdminDemandInDb } from './admin/demand.js';
 import {
   confirmedToCount,
   countConfirmedBooking as countConfirmedBookingInDb,
@@ -478,4 +479,14 @@ export const trackFunnelEvent = onCall(async (request) => {
 export const countConfirmedBooking = onDocumentWritten('appointments/{id}', async (event) => {
   if (!confirmedToCount(event.data?.before.data(), event.data?.after.data())) return;
   await countConfirmedBookingInDb(db, event.params.id);
+});
+
+/** Resumen · Demanda del panel: ocupación, cupos y retención (resumen-demanda D1, AD3). */
+export const getAdminDemand = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await getAdminDemandInDb(db, parseSummaryInput(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
 });

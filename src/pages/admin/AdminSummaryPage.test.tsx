@@ -3,12 +3,21 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminConversion } from '@/services/adminConversionService';
+import type { AdminDemand } from '@/services/adminDemandService';
 import type { AdminSummary } from '@/services/adminSummaryService';
 
-const service = vi.hoisted(() => ({ getAdminSummary: vi.fn(), getAdminConversion: vi.fn() }));
+const service = vi.hoisted(() => ({
+  getAdminSummary: vi.fn(),
+  getAdminConversion: vi.fn(),
+  getAdminDemand: vi.fn(),
+}));
 vi.mock('@/services/adminSummaryService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getAdminSummary: service.getAdminSummary,
+}));
+vi.mock('@/services/adminDemandService', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getAdminDemand: service.getAdminDemand,
 }));
 vi.mock('@/services/adminConversionService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -80,6 +89,39 @@ const conversion: AdminConversion = {
   },
 };
 
+const cell = (percent: number | null) => ({
+  available: percent === null ? 0 : 10,
+  occupied: percent === null ? 0 : percent / 10,
+  percent,
+});
+const demand: AdminDemand = {
+  period: { from: '2026-12-01', to: '2026-12-16' },
+  occupancy: {
+    // Fila 09:00: L 20 %, M 50 %, X 90 %, J–D sin turnos; el resto, sin turnos.
+    grid: Array.from({ length: 12 }, (_, r) =>
+      Array.from({ length: 7 }, (_, c) => cell(r === 0 ? ([20, 50, 90][c] ?? null) : null)),
+    ),
+    weekdays: [1, 2, 3, 4, 5, 6, 0].map((weekday, i) => ({
+      weekday,
+      available: i < 3 ? 10 : 0,
+      occupied: [2, 5, 9][i] ?? 0,
+      free: [8, 5, 1][i] ?? 0,
+      percent: [20, 50, 90][i] ?? null,
+    })),
+    available: 30,
+  },
+  slow: { weekdays: [1], hours: ['09:00'] },
+  retention: {
+    total: 20,
+    recurring: 15,
+    lapsed: 3,
+    newClients: 2,
+    frequencyDays: 26,
+    almostReward: 4,
+    cutsRequired: 5,
+  },
+};
+
 function renderAt(path = '/admin') {
   const router = createMemoryRouter([{ path: '/admin', element: <AdminSummaryPage /> }], {
     initialEntries: [path],
@@ -93,6 +135,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 11, 16, 10));
   service.getAdminSummary.mockReset().mockResolvedValue(summary);
   service.getAdminConversion.mockReset().mockResolvedValue(conversion);
+  service.getAdminDemand.mockReset().mockResolvedValue(demand);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -267,8 +310,55 @@ describe('Resumen · Caja', () => {
     expect(await screen.findByRole('region', { name: 'Conversión de la web' })).toBeInTheDocument();
   });
 
-  it('abre directo en Demanda con ?tab=demanda', () => {
+  it('Demanda: grilla con niveles, cupos, cupón con horas flojas y retención', async () => {
     renderAt('/admin?tab=demanda');
-    expect(screen.getByText('[admin] resumen-demanda')).toBeInTheDocument();
+    const grid = await screen.findByRole('region', { name: /Ocupación por hora/ });
+    expect(service.getAdminDemand).toHaveBeenCalledWith({
+      mode: 'month',
+      anchor: '2026-12-16',
+      month: '2026-12',
+    });
+    expect(within(grid).getByLabelText('lunes 09:00: 20%')).toHaveClass('text-error');
+    expect(within(grid).getByLabelText('martes 09:00: 50%')).toHaveClass('text-primary');
+    expect(within(grid).getByLabelText('miércoles 09:00: 90%')).toHaveClass('text-success');
+    expect(within(grid).getByLabelText('domingo 09:00: sin turnos')).toHaveTextContent('—');
+
+    expect(screen.getByLabelText('L: 20% ocupado, 8 libres')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Crear cupón para horas flojas/ })).toHaveAttribute(
+      'href',
+      '/admin/negocio?tab=cupones&dias=1&horas=09:00',
+    );
+
+    const retention = screen.getByRole('region', { name: 'Retención de clientes' });
+    expect(retention).toHaveTextContent('20 en total');
+    expect(retention).toHaveTextContent('75%recurrentes');
+    expect(retention).toHaveTextContent('Nuevos este mes2 (10%)');
+    expect(retention).toHaveTextContent('Frecuencia prom.: cada 26 días');
+    expect(retention).toHaveTextContent('4/5 sellos: 4');
+  });
+
+  it('Demanda sin turnos ni clientes y sin horas flojas', async () => {
+    service.getAdminDemand.mockResolvedValue({
+      ...demand,
+      occupancy: { ...demand.occupancy, available: 0 },
+      retention: { ...demand.retention, total: 0, frequencyDays: null },
+    });
+    renderAt('/admin?tab=demanda');
+    expect(
+      await screen.findByText('No hubo turnos disponibles en este periodo.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Todavía no hay clientes con cortes completados.')).toBeInTheDocument();
+    expect(screen.getByText(/sin datos/)).toBeInTheDocument();
+  });
+
+  it('Demanda con error y reintento', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    service.getAdminDemand
+      .mockRejectedValueOnce(new Error('No pudimos cargar la demanda. Intenta de nuevo.'))
+      .mockResolvedValue(demand);
+    renderAt('/admin?tab=demanda');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar la demanda.');
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByRole('region', { name: /Ocupación por hora/ })).toBeInTheDocument();
   });
 });

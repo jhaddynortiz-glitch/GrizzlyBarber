@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BarberPerformance } from '@/components/admin/summary/BarberPerformance';
+import { ClientRetention } from '@/components/admin/summary/ClientRetention';
+import { OccupancyGrid } from '@/components/admin/summary/OccupancyGrid';
+import { WeekdaySlots } from '@/components/admin/summary/WeekdaySlots';
 import { CancellationReasons } from '@/components/admin/summary/CancellationReasons';
 import { ConversionCard } from '@/components/admin/summary/ConversionCard';
 import { FunnelChart } from '@/components/admin/summary/FunnelChart';
@@ -15,10 +18,10 @@ import { SegmentedTabs } from '@/components/ui';
 import { useNow } from '@/hooks/useNow';
 import { changeLabel, getAdminSummary, type AdminSummary } from '@/services/adminSummaryService';
 import { getAdminConversion, type AdminConversion } from '@/services/adminConversionService';
+import { getAdminDemand, type AdminDemand } from '@/services/adminDemandService';
 import { localDateKey } from '@/services/appointmentService';
 import { dateAt } from '@/services/availabilityService';
 import { monthOf, periodRange, type CashMode } from '@/services/cashService';
-import { ComingSoon } from '../ComingSoon';
 
 const TABS = [
   { value: 'caja', label: 'Caja' },
@@ -92,6 +95,56 @@ function ConversionTab({
   );
 }
 
+type DemandState =
+  | { key: string; status: 'ready'; data: AdminDemand }
+  | { key: string; status: 'error'; message: string };
+
+const NEW_LABEL: Record<CashMode, string> = {
+  day: 'Nuevos este día',
+  week: 'Nuevos esta semana',
+  month: 'Nuevos este mes',
+};
+
+/** Contenido de la pestaña Demanda (resumen-demanda D5). */
+function DemandTab({
+  state,
+  mode,
+  onRetry,
+}: {
+  state: DemandState | null;
+  mode: CashMode;
+  onRetry: () => void;
+}) {
+  if (state?.status === 'error') return <SectionError message={state.message} onRetry={onRetry} />;
+  if (!state) {
+    return (
+      <div aria-busy="true" aria-label="Cargando demanda" className="flex flex-col gap-3">
+        <Skeleton className="h-[420px]" />
+        <Skeleton className="h-[220px]" />
+        <Skeleton className="h-[180px]" />
+      </div>
+    );
+  }
+  const { data } = state;
+  return (
+    <div className="flex flex-col gap-4">
+      {data.occupancy.available === 0 ? (
+        <p className="rounded-xl bg-surface-low px-4 py-6 text-center text-sm text-on-surface-variant">
+          {data.period
+            ? 'No hubo turnos disponibles en este periodo.'
+            : 'Este periodo todavía no empezó.'}
+        </p>
+      ) : (
+        <>
+          <OccupancyGrid data={data} />
+          <WeekdaySlots data={data} />
+        </>
+      )}
+      <ClientRetention data={data} newLabel={NEW_LABEL[mode]} />
+    </div>
+  );
+}
+
 /** Contenido de la pestaña Caja (resumen-caja D3). */
 function CashTab({
   state,
@@ -148,6 +201,7 @@ export default function AdminSummaryPage() {
   // Puntos del calendario de la última respuesta, para que no parpadeen mientras carga.
   const [dots, setDots] = useState<ReadonlySet<string>>(new Set());
   const [conversion, setConversion] = useState<ConversionState | null>(null);
+  const [demand, setDemand] = useState<DemandState | null>(null);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   const key = `${mode}|${anchor}|${month}|${attempt}`;
@@ -171,7 +225,7 @@ export default function AdminSummaryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  // La conversión solo se pide con su pestaña abierta (misma clave de periodo).
+  // Conversión y Demanda solo se piden con su pestaña abierta (misma clave de periodo).
   const conversionKey = `${mode}|${anchor}|${attempt}`;
   useEffect(() => {
     if (tab !== 'conversion') return;
@@ -181,6 +235,23 @@ export default function AdminSummaryPage() {
       (error: Error) => {
         console.error('Conversión: no se pudo cargar', error);
         if (live) setConversion({ key: conversionKey, status: 'error', message: error.message });
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // `conversionKey` resume periodo e intento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversionKey, tab]);
+
+  useEffect(() => {
+    if (tab !== 'demanda') return;
+    let live = true;
+    getAdminDemand({ mode, anchor, month }).then(
+      (data) => live && setDemand({ key: conversionKey, status: 'ready', data }),
+      (error: Error) => {
+        console.error('Demanda: no se pudo cargar', error);
+        if (live) setDemand({ key: conversionKey, status: 'error', message: error.message });
       },
     );
     return () => {
@@ -229,7 +300,11 @@ export default function AdminSummaryPage() {
           />
         </SegmentedTabs.Panel>
         <SegmentedTabs.Panel value="demanda" className="pt-4">
-          <ComingSoon title="Demanda" card="[admin] resumen-demanda" />
+          <DemandTab
+            state={demand?.key === conversionKey ? demand : null}
+            mode={mode}
+            onRetry={retry}
+          />
         </SegmentedTabs.Panel>
       </SegmentedTabs>
     </div>
