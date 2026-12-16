@@ -1,5 +1,5 @@
 /**
- * Disponibilidad en vivo de un barbero para los 5 días reservables (reservar-dia-y-hora D3).
+ * Disponibilidad en vivo de un barbero para los días reservables (`BOOKING_DAYS`, reservar-dia-y-hora D3).
  * Reloj de 1 minuto: los bloques de hoy desaparecen al empezar y las retenciones vencen.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';

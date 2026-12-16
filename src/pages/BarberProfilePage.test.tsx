@@ -140,7 +140,7 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     expect(screen.getByText('4.67')).toBeInTheDocument();
     expect(screen.getByText('12 cortes realizados')).toBeInTheDocument();
     const days = within(screen.getByRole('list', { name: 'Día' })).getAllByRole('button');
-    expect(days).toHaveLength(5);
+    expect(days).toHaveLength(10);
     expect(days[0]).toHaveTextContent('Hoy');
     // Hoy 15:30: libres que no empezaron 16, 18, 19, 20 (17 tiene cita).
     expect(days[0]).toHaveTextContent('4 cupos');

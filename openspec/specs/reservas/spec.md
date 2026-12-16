@@ -35,11 +35,11 @@ The booking flow SHALL consist of: (1) service, (2) barber, (3) day and time blo
 - **THEN** el sistema MUST ignorarlo y mostrar la lista completa sin selección
 
 ### Requirement: Ventana de reserva y bloques
-Bookable days SHALL be today and the next 4 days; each day SHALL be divided into 1-hour blocks within the barber's shift, and each appointment MUST occupy exactly one block. Block start times SHALL be 09:00–13:00 for the morning shift and 14:00–20:00 for the afternoon shift.
+Bookable days SHALL be today and the next 9 days (10 days in total by default); each day SHALL be divided into 1-hour blocks within the barber's shift, and each appointment MUST occupy exactly one block. Block start times SHALL be 09:00–13:00 for the morning shift and 14:00–20:00 for the afternoon shift.
 
 #### Scenario: Días disponibles
 - **WHEN** el cliente llega al paso 3
-- **THEN** el sistema MUST mostrar hoy y los 4 días siguientes, con la cantidad de bloques libres de cada día
+- **THEN** el sistema MUST mostrar hoy y los 9 días siguientes (10 días en total), con la cantidad de bloques libres de cada día
 - **AND** MUST mostrar sin cupos los días no laborables o bloqueados del barbero
 
 #### Scenario: Bloques de hoy
@@ -80,7 +80,7 @@ When entering step 4 the system SHALL create the appointment in `awaiting_paymen
 - **THEN** Firestore MUST rechazar la escritura
 
 #### Scenario: Validación en el servidor
-- **WHEN** la solicitud de reserva trae un bloque fuera de la ventana de 5 días, fuera del turno del barbero o que ya empezó según la hora de Bolivia
+- **WHEN** la solicitud de reserva trae un bloque fuera de la ventana de 10 días (antes de hoy o a partir del día 11), fuera del turno del barbero o que ya empezó según la hora de Bolivia
 - **THEN** el servidor MUST rechazarla sin crear la cita
 
 #### Scenario: Nueva retención del mismo cliente

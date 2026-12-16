@@ -113,21 +113,35 @@ afterEach(() => vi.useRealTimers());
 const continueButton = () => screen.getByRole('button', { name: /Continuar/ });
 
 describe('Paso 3 · Selecciona día y hora', () => {
-  it('muestra 5 días con cupos y deshabilita las horas de hoy que ya pasaron', async () => {
+  it('muestra 10 días con cupos y deshabilita las horas de hoy que ya pasaron', async () => {
     renderStep();
     expect(await screen.findByRole('radio', { name: '16:00' })).toBeEnabled();
     expect(screen.getByText('Fade Signature · Mateo Silva')).toBeInTheDocument();
     expect(api.watchTakenSlots).toHaveBeenCalledWith(
       'mateo',
-      ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'],
+      [
+        '2026-11-23',
+        '2026-11-24',
+        '2026-11-25',
+        '2026-11-26',
+        '2026-11-27',
+        '2026-11-28',
+        '2026-11-29',
+        '2026-11-30',
+        '2026-12-01',
+        '2026-12-02',
+      ],
       expect.any(Function),
       expect.any(Function),
     );
     const days = screen.getByRole('list', { name: 'Día' }).querySelectorAll('button');
-    expect(days).toHaveLength(5);
+    expect(days).toHaveLength(10);
     // Hoy: 16–20 (5 bloques) menos 17:00 ocupado = 4 libres.
     expect(days[0]).toHaveTextContent('4 cupos');
     expect(days[0]).toHaveAttribute('aria-pressed', 'true');
+    // Día 10 (2 de diciembre): seleccionable; día 11 (3 de diciembre): no existe.
+    expect(screen.getByRole('button', { name: /2 de diciembre/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /3 de diciembre/ })).toBeNull();
     expect(screen.getByRole('radio', { name: '15:00 (ya pasó)' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: /17:00/ })).toBeDisabled();
   });
@@ -158,7 +172,7 @@ describe('Paso 3 · Selecciona día y hora', () => {
   it('si hoy no tiene horarios, hoy queda elegido sin horario', async () => {
     vi.setSystemTime(new Date(2026, 10, 22, 10, 0)); // domingo
     renderStep();
-    const today = await screen.findByRole('button', { name: /domingo/ });
+    const today = await screen.findByRole('button', { name: /^Hoy, domingo/ });
     expect(today).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('No quedan horarios para este día.')).toBeInTheDocument();
     expect(useBooking.getState().startTime).toBeNull();
@@ -287,6 +301,12 @@ describe('Paso 3 · Selecciona día y hora', () => {
     useBooking.getState().reset();
     renderStep();
     expect(await screen.findByText('Paso 1')).toBeInTheDocument();
+  });
+
+  it('muestra aviso de 10 días cuando no hay horarios libres en toda la ventana', async () => {
+    api.listBarbers.mockResolvedValue([{ ...barber, workDays: [] }]);
+    renderStep();
+    expect(await screen.findByText(/en los próximos 10 días/)).toBeInTheDocument();
   });
 
   it('error al leer horarios con Reintentar', async () => {

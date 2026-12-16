@@ -68,7 +68,7 @@ The barber SHALL be able to enable or disable sound alerts when a scheduled clie
 - **AND** el comportamiento de la alerta MUST definirse junto con la llegada del cliente (pendiente)
 
 ### Requirement: Disponibilidad en el perfil
-The barber profile SHALL show today and the next 4 days with their free slots and the hour blocks of the selected day, and let the barber mark a whole day as inactive or block and unblock individual free hours.
+The barber profile SHALL show today and the next 9 days with their free slots and the hour blocks of the selected day, and let the barber mark a whole day as inactive or block and unblock individual free hours.
 
 #### Scenario: Día inactivo
 - **WHEN** el barbero activa "Inactivo todo el día" en un día

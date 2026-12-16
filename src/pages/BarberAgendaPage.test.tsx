@@ -126,14 +126,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('Agenda del barbero', () => {
-  it('lee solo sus citas de los 5 días y muestra la jornada', async () => {
+  it('lee solo sus citas de los 10 días y muestra la jornada', async () => {
     renderAgenda();
     expect(await screen.findByRole('tab', { name: 'Todos 3' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
     expect(api.watch.mock.calls[0][0]).toBe('mateo-silva');
-    expect(api.watch.mock.calls[0][1]).toHaveLength(5);
+    expect(api.watch.mock.calls[0][1]).toHaveLength(10);
     expect(screen.getByRole('tab', { name: 'Pendientes 1' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Finalizado 1' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Cancelados 1' })).toBeInTheDocument();

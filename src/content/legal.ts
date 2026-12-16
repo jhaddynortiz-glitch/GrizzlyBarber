@@ -46,7 +46,7 @@ export const TERMS: LegalDocument = {
     {
       title: '3. Reservas',
       body: [
-        'Puedes reservar para el día de hoy y los cuatro días siguientes, según el horario de cada barbero. Cada turno es un bloque de una hora.',
+        'Puedes reservar para el día de hoy y los nueve días siguientes, según el horario de cada barbero. Cada turno es un bloque de una hora.',
         'La reserva queda apartada mientras pagas el adelanto y se confirma cuando el pago es verificado. Al confirmarse recibes un código de turno.',
       ],
     },

@@ -24,10 +24,10 @@ import { localDateKey } from './appointmentService';
  */
 export const ALLOW_PAST_BOOKINGS = import.meta.env.VITE_ALLOW_PAST_BOOKINGS === 'true';
 
-/** Días reservables: hoy y los 4 siguientes (§6.3 A4). */
-export const BOOKING_DAYS = 5;
+/** Días reservables por defecto: hoy y los 9 siguientes (§6.3 A4). */
+export const BOOKING_DAYS = 10;
 
-/** Fechas "YYYY-MM-DD" de hoy y los 4 días siguientes, en hora local. */
+/** Fechas "YYYY-MM-DD" de hoy y los `BOOKING_DAYS - 1` días siguientes, en hora local. */
 export function bookingDays(now: Date): string[] {
   return Array.from({ length: BOOKING_DAYS }, (_, i) =>
     localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)),
@@ -101,7 +101,7 @@ export function dayAvailability(
   };
 }
 
-/** Disponibilidad de los 5 días a partir de los slots leídos. */
+/** Disponibilidad de los `BOOKING_DAYS` días a partir de los slots leídos. */
 export function weekAvailability(
   barber: ScheduleSource & Pick<Barber, 'blockedDates' | 'blockRules'>,
   slots: Pick<Slot, 'date' | 'startTime' | 'status' | 'heldUntil'>[],

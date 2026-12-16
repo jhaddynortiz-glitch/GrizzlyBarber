@@ -8,7 +8,7 @@ import { addDays, laPazDateKey, laPazInstant, weekdayOf } from './time.js';
 export const DEFAULT_DEPOSIT = 10;
 /** Minutos para pagar con el QR y tocar "Ya pagué" (retención del horario): 10 (producto P3). */
 export const HOLD_MINUTES = 10;
-export const BOOKING_DAYS = 5;
+export const BOOKING_DAYS = 10;
 
 /**
  * Modo de pruebas (provisional): `ALLOW_PAST_BOOKINGS=true` en functions/.env.<proyecto> permite
@@ -195,7 +195,7 @@ export function validateBooking(
   const today = laPazDateKey(now);
   const last = addDays(today, BOOKING_DAYS - 1);
   if (request.date < today || request.date > last) {
-    return 'Solo se puede reservar hoy y los 4 días siguientes.';
+    return `Solo se puede reservar hoy y los ${BOOKING_DAYS - 1} días siguientes.`;
   }
   const weekday = weekdayOf(request.date);
   if (

@@ -11,7 +11,7 @@ const longDate = new Intl.DateTimeFormat('es-BO', {
 });
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replace('.', '');
 
-/** Selector de día del barbero: hoy y los 4 siguientes con citas y libres (agenda-barbero D4). */
+/** Selector de día del barbero: hoy y los días siguientes de la ventana con citas y libres (agenda-barbero D4). */
 export function AgendaDayPicker({
   days,
   selected,

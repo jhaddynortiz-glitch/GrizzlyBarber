@@ -9,7 +9,7 @@ import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { useAvailability } from '@/hooks/useAvailability';
 import { useCatalog } from '@/hooks/useCatalog';
 import { forPair } from '@/lib/coupon';
-import type { DayAvailability } from '@/services/availabilityService';
+import { BOOKING_DAYS, type DayAvailability } from '@/services/availabilityService';
 import { useBooking } from '@/store/booking';
 
 const isFree = (days: DayAvailability[], date: string | null, time: string | null) => {
@@ -165,8 +165,8 @@ export default function ScheduleStepPage() {
           {days.every((d) => d.freeCount === 0) && (
             <p className="text-sm text-on-surface-variant">
               {barber?.name} no tiene horarios libres
-              {coupon?.type === 'pair' ? ' para 2 personas' : ''} en los próximos 5 días. Puedes
-              elegir otro barbero.
+              {coupon?.type === 'pair' ? ' para 2 personas' : ''} en los próximos {BOOKING_DAYS}{' '}
+              días. Puedes elegir otro barbero.
             </p>
           )}
         </>

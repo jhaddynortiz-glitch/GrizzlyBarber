@@ -18,14 +18,21 @@ const now = new Date(2026, 10, 23, 15, 30);
 const afternoon = { shift: 'afternoon' as const, workDays: [1, 2, 3, 4, 5, 6] };
 
 describe('bookingDays', () => {
-  it('hoy y los 4 siguientes, cruzando de mes', () => {
-    expect(bookingDays(new Date(2026, 10, 28, 10))).toEqual([
+  it('hoy y los 9 siguientes (10 días), cruzando de mes y excluyendo el día 11', () => {
+    const days = bookingDays(new Date(2026, 10, 28, 10));
+    expect(days).toEqual([
       '2026-11-28',
       '2026-11-29',
       '2026-11-30',
       '2026-12-01',
       '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-06',
+      '2026-12-07',
     ]);
+    expect(days).not.toContain('2026-12-08');
   });
 });
 
@@ -182,7 +189,7 @@ describe('weekAvailability', () => {
       ],
       now,
     );
-    expect(week).toHaveLength(5);
+    expect(week).toHaveLength(10);
     const tuesday = week[1];
     expect(tuesday.blocks.find((b) => b.startTime === '15:00')?.state).toBe('taken');
     expect(tuesday.blocks.find((b) => b.startTime === '16:00')?.state).toBe('free');

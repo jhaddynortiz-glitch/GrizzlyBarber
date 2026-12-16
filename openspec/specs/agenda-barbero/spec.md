@@ -6,7 +6,7 @@ Agenda diaria del barbero, registro de walk-ins, cobro del saldo y gestión de d
 ## Requirements
 
 ### Requirement: Agenda del día
-The barber SHALL see their schedule for the selected day (today and the next 4 days) as 1-hour blocks within their shift, each showing the appointment or "free", with tabs All, Pending, Finished and Cancelled including counters.
+The barber SHALL see their schedule for the selected day (today and the next 9 days) as 1-hour blocks within their shift, each showing the appointment or "free", with tabs All, Pending, Finished and Cancelled including counters.
 
 #### Scenario: Ver agenda
 - **WHEN** el barbero abre `/barbero/agenda`
@@ -24,7 +24,7 @@ The barber SHALL see their schedule for the selected day (today and the next 4 d
 
 #### Scenario: Selector de día
 - **WHEN** el barbero cambia de día
-- **THEN** el sistema MUST mostrar hoy y los 4 días siguientes con la cantidad de citas y de bloques libres de cada uno
+- **THEN** el sistema MUST mostrar hoy y los 9 días siguientes con la cantidad de citas y de bloques libres de cada uno
 
 #### Scenario: Bloque retenido por un pago en curso
 - **WHEN** un cliente está pagando el adelanto de un bloque

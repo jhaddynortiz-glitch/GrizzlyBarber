@@ -46,15 +46,20 @@ describe('applyExtraDay', () => {
       extraDays: {},
     });
   });
-  it('rechaza días que ya trabaja o fuera de los próximos 5 días', () => {
+  it('acepta hasta el día 10 y rechaza días que ya trabaja o desde el día 11', () => {
     expect(applyExtraDay(marco, { ...tuesday, date: '2026-12-02' }, today)).toEqual({
       error: 'Ese día ya trabajas según tu horario.',
     });
-    expect(applyExtraDay(marco, { ...tuesday, date: '2026-12-08' }, today)).toMatchObject({
-      error: /hoy o los 4 días/,
+    // Día 10 (29 nov + 9 = 8 dic, martes de descanso): permitido.
+    expect(applyExtraDay(marco, { ...tuesday, date: '2026-12-08' }, '2026-11-29')).toEqual({
+      extraDays: { '2026-12-08': { start: 10, end: 18 } },
+    });
+    // Día 11 (30 nov + 10 = 10 dic): rechazado.
+    expect(applyExtraDay(marco, { ...tuesday, date: '2026-12-10' }, today)).toMatchObject({
+      error: /hoy o los 9 días/,
     });
     expect(applyExtraDay(marco, { ...tuesday, date: '2026-11-24' }, today)).toMatchObject({
-      error: /hoy o los 4 días/,
+      error: /hoy o los 9 días/,
     });
   });
 });

@@ -43,7 +43,7 @@ export function applyExtraDay(
   );
   if (input.hours === null) return { extraDays: kept };
   if (input.date < today || input.date > addDays(today, BOOKING_DAYS - 1)) {
-    return { error: 'Solo puedes habilitar hoy o los 4 días siguientes.' };
+    return { error: `Solo puedes habilitar hoy o los ${BOOKING_DAYS - 1} días siguientes.` };
   }
   if (hoursOn(barber, weekdayOf(input.date)) !== null) {
     return { error: 'Ese día ya trabajas según tu horario.' };

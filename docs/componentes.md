@@ -110,7 +110,7 @@ Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA 
 
 | Componente           | Descripción                                                                                                                                         | Usado en               |
 | :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------- |
-| `DayPicker`          | Tarjetas de día (nombre completo, número, "N cupos"), 5 días; "HOY" en el día actual y borde dorado al elegir (Figma 269:6648)                      | Paso 3                 |
+| `DayPicker`          | Tarjetas de día (nombre completo, número, "N cupos"), 10 días por defecto; "HOY" en el día actual y borde dorado al elegir (Figma 269:6648)         | Paso 3                 |
 | `TimeSlotGrid`       | Bloques de 1 h en 24 h con "DISPONIBLE"/"OCUPADO"; estados libre / seleccionado / ocupado y "AHORA" en el libre más cercano de hoy (Figma 269:6903) | Paso 3                 |
 | `BookingSummaryCard` | Servicio, barbero, fecha y hora, total, adelanto 20%                                                                                                | Paso 4                 |
 | `QrPaymentPanel`     | QR, descargar, countdown, estados `waiting \| verifying \| expired`                                                                                 | Paso 4                 |

@@ -60,14 +60,16 @@ describe('validateBooking', () => {
       /no ofrece/,
     );
   });
-  it('rechaza fuera de la ventana de 5 días', () => {
+  it('acepta hasta el día 10 y rechaza desde el día 11 o antes de hoy', () => {
     expect(validateBooking({ ...request, date: '2026-11-22' }, service, barber, now)).toMatch(
-      /hoy/,
+      /hoy y los 9 días/,
     );
-    expect(validateBooking({ ...request, date: '2026-11-28' }, service, barber, now)).toMatch(
-      /hoy/,
+    // Día 10 (hoy 23 nov + 9 = 2 dic, miércoles): permitido.
+    expect(validateBooking({ ...request, date: '2026-12-02' }, service, barber, now)).toBeNull();
+    // Día 11 (hoy 23 nov + 10 = 3 dic): rechazado.
+    expect(validateBooking({ ...request, date: '2026-12-03' }, service, barber, now)).toMatch(
+      /hoy y los 9 días/,
     );
-    expect(validateBooking({ ...request, date: '2026-11-27' }, service, barber, now)).toBeNull();
   });
   it('rechaza domingo, día no laborable y fecha bloqueada', () => {
     const sunday = new Date(Date.UTC(2026, 10, 26, 14));

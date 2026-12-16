@@ -21,7 +21,7 @@ export function EdgeBadge({ children, id }: { children: string; id?: string }) {
   );
 }
 
-/** Selector de los 5 días reservables con sus cupos (Figma 269:6648; docs/componentes.md `DayPicker`). */
+/** Selector horizontal de los días reservables (`BOOKING_DAYS`) con sus cupos (Figma 269:6648; docs/componentes.md `DayPicker`). */
 export function DayPicker({
   days,
   selected,
