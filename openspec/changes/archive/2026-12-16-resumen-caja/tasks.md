@@ -14,4 +14,4 @@
 ## 3. Cierre
 
 - [x] 3.1 `docs/componentes.md` y `npm run check`.
-- [ ] 3.2 Comparar con el frame `12-5575`, desplegar en dev (`deploy:backend`, `deploy:hosting`) y probar con datos de dev.
+- [x] 3.2 Comparar con el frame `12-5575`, desplegar en dev (`deploy:backend`, `deploy:hosting`) y probar con datos de dev.
