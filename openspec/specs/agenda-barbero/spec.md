@@ -35,7 +35,7 @@ The barber SHALL see their schedule for the selected day (today and the next 9 d
 - **THEN** la tarjeta MUST mostrar "1ª vez"
 
 ### Requirement: Registro de walk-in
-The barber SHALL be able to register a walk-in client in a free block of today that has not ended, with name, phone and one of the services they offer; no deposit is charged. The server SHALL create the appointment and link it to a registered client when the phone matches.
+The barber SHALL be able to register a walk-in client in a free block of today that has not ended, with name, phone (with country code, Bolivia +591 by default) and one of the services they offer; no deposit is charged. The server SHALL validate the phone with the same rule as the client profile, store it in E.164, create the appointment and link it to a registered client when the phone matches.
 
 #### Scenario: Registrar walk-in
 - **WHEN** el barbero registra un walk-in en un bloque libre
@@ -53,6 +53,10 @@ The barber SHALL be able to register a walk-in client in a free block of today t
 #### Scenario: Bloque no permitido
 - **WHEN** el barbero intenta registrar un walk-in en otro día, en un bloque que ya terminó, fuera de su turno o en un día inactivo
 - **THEN** el servidor MUST rechazarlo
+
+#### Scenario: Celular inválido en el servidor
+- **WHEN** llega al servidor un walk-in con un celular que no cumple la regla de "Celular con código de país"
+- **THEN** el servidor MUST rechazarlo sin crear la cita
 
 ### Requirement: Cobro y cierre de la cita
 The barber SHALL close an attended appointment by recording the balance payment method ("QR / Banco" or "Pagar en caja"); the appointment then becomes `completed`. Only the assigned barber can close it, and only once its start time has arrived.
