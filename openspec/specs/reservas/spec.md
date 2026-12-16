@@ -35,7 +35,7 @@ The booking flow SHALL consist of: (1) service, (2) barber, (3) day and time blo
 - **THEN** el sistema MUST ignorarlo y mostrar la lista completa sin selección
 
 ### Requirement: Ventana de reserva y bloques
-Bookable days SHALL be today and the next 9 days (10 days in total by default); each day SHALL be divided into 1-hour blocks within the barber's shift, and each appointment MUST occupy exactly one block. Block start times SHALL be 09:00–13:00 for the morning shift and 14:00–20:00 for the afternoon shift.
+Bookable days SHALL be today and the next 9 days (10 days in total by default); each day SHALL be divided into 1-hour blocks within the barber's shift, and each appointment MUST occupy exactly one block. Block start times SHALL be 09:00–13:00 for the morning shift and 14:00–20:00 for the afternoon shift. Today's block that has already started SHALL only be bookable via "Reservar ahora" during its first 15 minutes (up to `mm:14:59` Bolivia time, UTC−4).
 
 #### Scenario: Días disponibles
 - **WHEN** el cliente llega al paso 3
@@ -43,8 +43,9 @@ Bookable days SHALL be today and the next 9 days (10 days in total by default); 
 - **AND** MUST mostrar sin cupos los días no laborables o bloqueados del barbero
 
 #### Scenario: Bloques de hoy
-- **WHEN** el cliente elige el día de hoy
-- **THEN** el sistema MUST mostrar solo los bloques cuya hora de inicio aún no pasó
+- **WHEN** el cliente elige el día de hoy y existe un bloque libre cuya hora ya empezó
+- **THEN** si la hora actual en Bolivia (UTC−4) es menor o igual a `HH:14:59` (por ejemplo, `12:14:59` para el bloque de `12:00`), el sistema MUST ofrecer ese bloque mediante "Reservar ahora"
+- **AND** a partir de `HH:15:00` (por ejemplo, `12:15:00`) el sistema MUST ocultar "Reservar ahora" para ese bloque y mostrarlo como pasado/deshabilitado en la grilla
 
 #### Scenario: Bloque ocupado
 - **WHEN** un bloque tiene una cita `awaiting_payment`, `confirmed` o un walk-in
@@ -80,8 +81,8 @@ When entering step 4 the system SHALL create the appointment in `awaiting_paymen
 - **THEN** Firestore MUST rechazar la escritura
 
 #### Scenario: Validación en el servidor
-- **WHEN** la solicitud de reserva trae un bloque fuera de la ventana de 10 días (antes de hoy o a partir del día 11), fuera del turno del barbero o que ya empezó según la hora de Bolivia
-- **THEN** el servidor MUST rechazarla sin crear la cita
+- **WHEN** la solicitud de reserva trae un bloque fuera de la ventana de 10 días, fuera del turno del barbero, que ya terminó o cuyo bloque en curso alcanzó o superó el minuto `15:00` en hora de Bolivia (UTC−4)
+- **THEN** el servidor MUST rechazarla sin crear la cita con un mensaje claro para el cliente
 
 #### Scenario: Nueva retención del mismo cliente
 - **WHEN** un cliente con una cita `awaiting_payment` crea otra reserva

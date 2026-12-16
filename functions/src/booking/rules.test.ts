@@ -79,11 +79,28 @@ describe('validateBooking', () => {
     const blocked = { ...barber, blockedDates: ['2026-11-24'] };
     expect(validateBooking(request, service, blocked, now)).toMatch(/no atiende/);
   });
-  it('el bloque en curso se puede reservar ("Reservar ahora")', () => {
-    // 15:30 en La Paz: el bloque de las 15:00 sigue en curso.
+  it('el bloque en curso solo se puede reservar hasta el minuto 14:59 en Bolivia', () => {
+    const morningBarber: BarberData = { ...barber, shift: 'morning' };
+    // 12:14:59 en Bolivia (UTC−4) = 16:14:59 UTC → permitido.
+    const beforeCutoff = new Date(Date.UTC(2026, 10, 23, 16, 14, 59));
     expect(
-      validateBooking({ ...request, date: '2026-11-23', startTime: '15:00' }, service, barber, now),
+      validateBooking(
+        { ...request, date: '2026-11-23', startTime: '12:00' },
+        service,
+        morningBarber,
+        beforeCutoff,
+      ),
     ).toBeNull();
+    // 12:15:00 en Bolivia (UTC−4) = 16:15:00 UTC → rechazado con mensaje claro.
+    const atCutoff = new Date(Date.UTC(2026, 10, 23, 16, 15, 0));
+    expect(
+      validateBooking(
+        { ...request, date: '2026-11-23', startTime: '12:00' },
+        service,
+        morningBarber,
+        atCutoff,
+      ),
+    ).toMatch(/15 minutos/);
   });
 
   it('modo de pruebas: permite horas de hoy que ya pasaron', () => {

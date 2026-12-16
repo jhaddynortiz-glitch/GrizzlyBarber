@@ -4,6 +4,7 @@
  */
 import { collection, onSnapshot, query, Timestamp, where } from 'firebase/firestore';
 import { db } from '@/config/firestore';
+import { addLaPazDays, laPazDateKey, laPazInstant } from '@/lib/boliviaTime';
 import type { Barber, Slot, SlotStatus } from '@/types';
 import { blockStartsOn, hoursOnDate, type ScheduleSource } from './schedule';
 
@@ -16,7 +17,6 @@ export {
   workingWeekdays,
   type ScheduleSource,
 } from './schedule';
-import { localDateKey } from './appointmentService';
 
 /**
  * Modo de pruebas (provisional): permite registrar walk-ins en bloques de hoy que ya terminaron.
@@ -27,11 +27,13 @@ export const ALLOW_PAST_BOOKINGS = import.meta.env.VITE_ALLOW_PAST_BOOKINGS === 
 /** Días reservables por defecto: hoy y los 9 siguientes (§6.3 A4). */
 export const BOOKING_DAYS = 10;
 
-/** Fechas "YYYY-MM-DD" de hoy y los `BOOKING_DAYS - 1` días siguientes, en hora local. */
+/** Minutos desde el inicio de la hora en curso durante los cuales se permite "Reservar ahora". */
+export const CURRENT_BLOCK_CUTOFF_MINUTES = 15;
+
+/** Fechas "YYYY-MM-DD" de hoy y los `BOOKING_DAYS - 1` días siguientes en hora de Bolivia (UTC−4). */
 export function bookingDays(now: Date): string[] {
-  return Array.from({ length: BOOKING_DAYS }, (_, i) =>
-    localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)),
-  );
+  const today = laPazDateKey(now);
+  return Array.from({ length: BOOKING_DAYS }, (_, i) => addLaPazDays(today, i));
 }
 
 /** Fecha local de un "YYYY-MM-DD" a una hora "HH:mm". */
@@ -81,16 +83,20 @@ export function dayAvailability(
       ? 'taken'
       : 'free';
   const starts = blockStartsOn(barber, date);
-  // Las horas que ya empezaron se muestran deshabilitadas; el bloque en curso se toma con "Reservar ahora".
+  const cutoffMs = CURRENT_BLOCK_CUTOFF_MINUTES * 60_000;
+  // Las horas que ya empezaron se muestran deshabilitadas; el bloque en curso solo se toma con
+  // "Reservar ahora" durante los primeros `CURRENT_BLOCK_CUTOFF_MINUTES` minutos (hora de Bolivia).
   const blocks = starts.map((startTime) => ({
     startTime,
     state:
-      dateAt(date, startTime).getTime() <= now.getTime() ? ('past' as const) : stateOf(startTime),
+      laPazInstant(date, startTime).getTime() <= now.getTime()
+        ? ('past' as const)
+        : stateOf(startTime),
   }));
   const current =
     starts.find((startTime) => {
-      const start = dateAt(date, startTime).getTime();
-      return start <= now.getTime() && now.getTime() < start + 3_600_000;
+      const start = laPazInstant(date, startTime).getTime();
+      return start <= now.getTime() && now.getTime() < start + cutoffMs;
     }) ?? null;
   return {
     date,

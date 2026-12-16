@@ -189,10 +189,11 @@ describe('Paso 3 · Selecciona día y hora', () => {
     );
   });
 
-  it('"Reservar ahora" elige el bloque en curso de hoy y lleva al pago', async () => {
+  it('"Reservar ahora" elige el bloque en curso hasta el minuto 14:59 y desaparece a las :15', async () => {
+    // 15:14:59 en Bolivia (UTC−4) = 19:14:59 UTC: el bloque de las 15:00 aún permite "Reservar ahora".
+    vi.setSystemTime(new Date(Date.UTC(2026, 10, 23, 19, 14, 59)));
     const router = renderStep();
     await screen.findByRole('radio', { name: '16:00' });
-    // 15:30: el bloque de las 15:00 ya empezó: deshabilitado en la grilla, se toma con el botón.
     expect(screen.getByRole('radio', { name: '15:00 (ya pasó)' })).toBeDisabled();
     const now = screen.getByRole('region', { name: 'Reservar ahora' });
     expect(now).toHaveTextContent('bloque de las 15:00');
@@ -201,10 +202,11 @@ describe('Paso 3 · Selecciona día y hora', () => {
     expect(router.state.location.pathname).toBe('/reservar/pago');
   });
 
-  it('sin "Reservar ahora" si el bloque en curso está ocupado', async () => {
+  it('sin "Reservar ahora" a partir del minuto 15:00 ni si está ocupado', async () => {
+    // 15:15:00 en Bolivia (UTC−4) = 19:15:00 UTC: el corte de 15 minutos ya venció.
+    vi.setSystemTime(new Date(Date.UTC(2026, 10, 23, 19, 15, 0)));
     renderStep();
     await screen.findByRole('radio', { name: '16:00' });
-    act(() => emit([slot('2026-11-23', '15:00')]));
     expect(screen.queryByRole('region', { name: 'Reservar ahora' })).toBeNull();
   });
 

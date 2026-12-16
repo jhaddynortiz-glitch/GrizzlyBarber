@@ -9,6 +9,8 @@ export const DEFAULT_DEPOSIT = 10;
 /** Minutos para pagar con el QR y tocar "Ya pagué" (retención del horario): 10 (producto P3). */
 export const HOLD_MINUTES = 10;
 export const BOOKING_DAYS = 10;
+/** Minutos desde el inicio de la hora en curso durante los cuales se permite reservarla. */
+export const CURRENT_BLOCK_CUTOFF_MINUTES = 15;
 
 /**
  * Modo de pruebas (provisional): `ALLOW_PAST_BOOKINGS=true` en functions/.env.<proyecto> permite
@@ -207,12 +209,16 @@ export function validateBooking(
   if (!blockStartsOn(barber, request.date).includes(request.startTime)) {
     return 'Ese horario no es del horario del barbero.';
   }
-  // El bloque en curso se puede reservar ("Reservar ahora"); los que ya terminaron, no.
-  if (
-    !pastBookingsAllowed() &&
-    laPazInstant(request.date, request.startTime).getTime() + 60 * 60_000 <= now.getTime()
-  ) {
-    return 'Ese horario ya pasó.';
+  // El bloque en curso se puede reservar solo durante los primeros `CURRENT_BLOCK_CUTOFF_MINUTES`
+  // minutos en hora de Bolivia (UTC−4); después se rechaza.
+  if (!pastBookingsAllowed()) {
+    const startMs = laPazInstant(request.date, request.startTime).getTime();
+    if (startMs + 60 * 60_000 <= now.getTime()) {
+      return 'Ese horario ya pasó.';
+    }
+    if (startMs + CURRENT_BLOCK_CUTOFF_MINUTES * 60_000 <= now.getTime()) {
+      return `El plazo de ${CURRENT_BLOCK_CUTOFF_MINUTES} minutos para reservar esta hora ya pasó.`;
+    }
   }
   if (
     (barber.blockRules ?? []).some(

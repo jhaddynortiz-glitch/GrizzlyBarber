@@ -137,10 +137,21 @@ describe('dayAvailability', () => {
     expect(day.freeCount).toBe(5);
   });
 
-  it('bloque en curso libre para "Reservar ahora"; ocupado o fuera de horario, ninguno', () => {
-    expect(dayAvailability(afternoon, '2026-11-23', new Set(), now).current).toBe('15:00');
-    expect(dayAvailability(afternoon, '2026-11-23', new Set(['15:00']), now).current).toBeNull();
-    expect(dayAvailability(afternoon, '2026-11-24', new Set(), now).current).toBeNull();
+  it('bloque en curso libre para "Reservar ahora" solo hasta el minuto 14:59 en Bolivia (UTC−4)', () => {
+    const morning = { shift: 'morning' as const, workDays: [1, 2, 3, 4, 5, 6] };
+    // 12:14:59 en Bolivia = 16:14:59 UTC (independiente de la zona del dispositivo).
+    const beforeCutoff = new Date(Date.UTC(2026, 10, 23, 16, 14, 59));
+    expect(dayAvailability(morning, '2026-11-23', new Set(), beforeCutoff).current).toBe('12:00');
+    expect(
+      dayAvailability(morning, '2026-11-23', new Set(['12:00']), beforeCutoff).current,
+    ).toBeNull();
+    // 12:15:00 en Bolivia = 16:15:00 UTC → deja de ofrecerse y queda como pasado.
+    const atCutoff = new Date(Date.UTC(2026, 10, 23, 16, 15, 0));
+    const afterDay = dayAvailability(morning, '2026-11-23', new Set(), atCutoff);
+    expect(afterDay.current).toBeNull();
+    expect(afterDay.blocks.find((b) => b.startTime === '12:00')?.state).toBe('past');
+    // Otro día nunca tiene bloque en curso.
+    expect(dayAvailability(morning, '2026-11-24', new Set(), beforeCutoff).current).toBeNull();
   });
 
   it('marca ocupados y los descuenta de los cupos', () => {
