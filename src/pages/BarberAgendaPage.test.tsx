@@ -166,7 +166,7 @@ describe('Agenda del barbero', () => {
     const pending = screen.getByRole('article', { name: /17:00 Juan Pérez/ });
     expect(within(pending).getByText('1ª vez')).toBeInTheDocument();
     expect(within(pending).getByText('Saldo Bs 40')).toBeInTheDocument();
-    expect(within(pending).getByRole('link', { name: /\+59170000000/ })).toHaveAttribute(
+    expect(within(pending).getByRole('link', { name: /\+591 70000000/ })).toHaveAttribute(
       'href',
       'tel:+59170000000',
     );
@@ -334,7 +334,7 @@ describe('Agenda del barbero', () => {
     expect(await within(sheet).findByText('Fade medio')).toBeInTheDocument();
     expect(within(sheet).getByText('#GZ-AB12')).toBeInTheDocument();
     expect(within(sheet).getByText('Juan Pérez')).toBeInTheDocument();
-    expect(within(sheet).getByRole('link', { name: /\+59171234567/ })).toHaveAttribute(
+    expect(within(sheet).getByRole('link', { name: /\+591 71234567/ })).toHaveAttribute(
       'href',
       'tel:+59171234567',
     );
@@ -367,7 +367,7 @@ describe('Agenda del barbero', () => {
       startTime: '15:00',
       serviceId: 'fade',
       clientName: 'Carlos Rojas',
-      phone: '71234567',
+      phone: '+59171234567',
     });
     expect(await screen.findByRole('status')).toHaveTextContent('Walk-in registrado');
   });

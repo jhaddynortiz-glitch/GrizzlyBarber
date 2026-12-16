@@ -248,7 +248,7 @@ export interface WalkInInput {
   startTime: string;
   serviceId: string;
   clientName: string;
-  /** 8 dígitos locales; el servidor antepone +591. */
+  /** Celular en E.164; el servidor lo valida con la misma regla. */
   phone: string;
 }
 

@@ -114,7 +114,7 @@ describe('Perfil del cliente', () => {
     await userEvent.clear(phone);
     await userEvent.type(phone, '61234567');
     await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar cambios' }));
-    expect(api.updateContact).toHaveBeenCalledWith('u1', 'Juan Pérez', '61234567');
+    expect(api.updateContact).toHaveBeenCalledWith('u1', 'Juan Pérez', '+59161234567');
     expect(await screen.findByRole('status')).toHaveTextContent('Tus datos se guardaron.');
   });
 
@@ -145,7 +145,7 @@ describe('Perfil del cliente', () => {
     expect(api.createProfile).toHaveBeenCalledWith('u1', {
       displayName: 'Juan Google',
       email: 'juan@gmail.com',
-      phone: '71234567',
+      phone: '+59171234567',
       authProvider: 'google',
     });
     expect(await screen.findByRole('heading', { name: 'Juan Pérez' })).toBeInTheDocument();

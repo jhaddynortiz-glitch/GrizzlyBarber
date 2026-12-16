@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { formatBs } from '@/components/booking/format';
-import { BottomSheet, Button, PhoneField, TextField } from '@/components/ui';
+import { BottomSheet, Button, TextField } from '@/components/ui';
+import { PhoneField } from '@/components/ui/PhoneField';
 import { cn } from '@/lib/cn';
 import { registerWalkIn } from '@/services/agendaService';
-import { BOLIVIA_MOBILE } from '@/services/userProfileService';
+import { usePhoneInput } from '@/hooks/usePhoneInput';
 import type { Offering } from '@/types';
 
 export interface WalkInService {
@@ -28,7 +29,7 @@ export function WalkInSheet({
   onDone: (result: { linked: boolean }) => void;
 }) {
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const phone = usePhoneInput();
   const [serviceId, setServiceId] = useState(services.length === 1 ? services[0].id : '');
   const [errors, setErrors] = useState<{
     name?: string;
@@ -42,12 +43,13 @@ export function WalkInSheet({
     const next: typeof errors = {};
     const trimmed = name.trim();
     if (trimmed.length < 3 || trimmed.length > 60) next.name = 'Escribe entre 3 y 60 caracteres.';
-    if (!BOLIVIA_MOBILE.test(phone)) next.phone = 'Celular de 8 dígitos que empiece con 6 o 7.';
+    const phoneError = phone.error();
+    if (phoneError) next.phone = phoneError;
     if (!serviceId) next.service = 'Elige el servicio.';
     setErrors(next);
     if (next.name || next.phone || next.service) return;
     setSending(true);
-    registerWalkIn({ date, startTime, serviceId, clientName: trimmed, phone }).then(
+    registerWalkIn({ date, startTime, serviceId, clientName: trimmed, phone: phone.e164() }).then(
       ({ linked }) => {
         setSending(false);
         onDone({ linked });
@@ -84,8 +86,7 @@ export function WalkInSheet({
         />
         <PhoneField
           label="Número de celular"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 8))}
+          {...phone.field}
           error={errors.phone}
           hint="Si ya tiene cuenta, el corte suma a su Tarjeta Grizzly."
           disabled={sending}

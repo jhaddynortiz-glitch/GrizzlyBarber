@@ -20,6 +20,7 @@ import {
 import { useProfileStatus } from '@/store/profileStatus';
 import { useSession } from '@/store/session';
 import type { UserProfile } from '@/types';
+import { formatPhone } from '@/lib/phone';
 
 const initials = (name: string) =>
   name
@@ -180,7 +181,7 @@ export default function ProfilePage() {
           <div className="flex items-center gap-3">
             <Phone aria-hidden className="h-4 w-4 text-primary" />
             <dt className="sr-only">Celular</dt>
-            <dd className="text-on-surface">{data.phone}</dd>
+            <dd className="text-on-surface">{formatPhone(data.phone)}</dd>
           </div>
         </dl>
       </section>

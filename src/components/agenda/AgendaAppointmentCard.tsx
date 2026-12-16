@@ -6,6 +6,7 @@ import { Badge, Button } from '@/components/ui';
 import { appointmentStart } from '@/services/appointmentService';
 import { PaymentReviewPanel } from './PaymentReviewPanel';
 import { BALANCE_METHOD_LABEL, type BalanceMethod } from '@/services/agendaService';
+import { formatPhone } from '@/lib/phone';
 import type { Appointment } from '@/types';
 import { CouponNote } from '@/components/booking/CouponNote';
 
@@ -71,7 +72,7 @@ export function AgendaAppointmentCard({
           className="flex w-fit items-center gap-2 text-sm text-on-surface hover:text-primary"
         >
           <Phone aria-hidden className="h-4 w-4 text-primary" />
-          {appointment.clientPhone}
+          {formatPhone(appointment.clientPhone)}
         </a>
       )}
 

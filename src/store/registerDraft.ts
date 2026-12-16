@@ -4,10 +4,13 @@
  * y sin persistir contraseñas en storage del navegador (correcciones-navegacion-y-ui-terminos-privacidad D3).
  */
 import { create } from 'zustand';
+import { DEFAULT_COUNTRY, type CountryCode } from '@/lib/phone';
 
 export interface RegisterDraftFields {
   name: string;
+  /** Número nacional (solo dígitos) del país `phoneCountry`. */
   phone: string;
+  phoneCountry: CountryCode;
   email: string;
   password: string;
   terms: boolean;
@@ -21,6 +24,7 @@ interface RegisterDraftState extends RegisterDraftFields {
 const INITIAL: RegisterDraftFields = {
   name: '',
   phone: '',
+  phoneCountry: DEFAULT_COUNTRY,
   email: '',
   password: '',
   terms: false,

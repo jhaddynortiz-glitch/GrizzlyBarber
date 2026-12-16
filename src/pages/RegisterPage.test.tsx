@@ -115,7 +115,7 @@ describe('RegisterPage', () => {
       'Ingresa tu nombre completo.',
     );
     expect(screen.getByLabelText(/Número de celular/)).toHaveAccessibleDescription(
-      'Ingresa un celular de 8 dígitos (ej. 71234567).',
+      'Celular de 8 dígitos que empiece con 5, 6 o 7.',
     );
     expect(screen.getByRole('checkbox')).toHaveAccessibleDescription(
       'Debes aceptar los términos para continuar.',
@@ -130,6 +130,28 @@ describe('RegisterPage', () => {
     expect(phone).toHaveValue('71234567');
   });
 
+  it('acepta un celular de otro país y lo guarda en E.164', async () => {
+    renderPage();
+    await fillForm();
+    await userEvent.click(screen.getByRole('button', { name: /País: Bolivia/ }));
+    await userEvent.type(screen.getByLabelText('Buscar país'), 'españa');
+    await userEvent.click(screen.getByRole('button', { name: /España/ }));
+    const phone = screen.getByLabelText(/Número de celular/);
+    await userEvent.clear(phone);
+    await userEvent.type(phone, '0123');
+    await userEvent.click(submit());
+    expect(phone).toHaveAccessibleDescription('Número no válido para España.');
+    expect(profiles.createProfile).not.toHaveBeenCalled();
+
+    await userEvent.clear(phone);
+    await userEvent.type(phone, '612345678');
+    await userEvent.click(submit());
+    expect(profiles.createProfile).toHaveBeenCalledWith(
+      'nuevo-uid',
+      expect.objectContaining({ phone: '+34612345678' }),
+    );
+  });
+
   it('crea la cuenta y el perfil, y libera la redirección al terminar', async () => {
     renderPage();
     await fillForm();
@@ -142,7 +164,7 @@ describe('RegisterPage', () => {
     expect(profiles.createProfile).toHaveBeenCalledWith('nuevo-uid', {
       displayName: 'Carlos Montenegro',
       email: 'carlos@ejemplo.com',
-      phone: '71234567',
+      phone: '+59171234567',
       authProvider: 'password',
     });
     expect(useSession.getState().holdRedirect).toBe(false);
@@ -196,7 +218,7 @@ describe('RegisterPage', () => {
     expect(profiles.createProfile).toHaveBeenCalledWith('g1', {
       displayName: 'Juan Andrés',
       email: 'juan@gmail.com',
-      phone: '61234567',
+      phone: '+59161234567',
       authProvider: 'google',
     });
     expect(useSession.getState().holdRedirect).toBe(false);

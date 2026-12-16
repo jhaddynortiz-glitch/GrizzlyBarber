@@ -63,3 +63,26 @@ describe('storage.rules · admin', () => {
     expect(receipts.match(/allow create, update[^;]*;/)?.[0]).not.toContain('admin');
   });
 });
+
+describe('firestore.rules · celular (celular-internacional D5)', () => {
+  const body = firestore.match(/function validPhone\(p\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+  const patterns = [...body.matchAll(/matches\('([^']+)'\)/g)].map((m) => new RegExp(m[1]));
+  // Mismo orden que en la regla: E.164, "es +591", Bolivia válido.
+  const validPhone = (p: string) =>
+    patterns[0].test(p) && (!patterns[1].test(p) || patterns[2].test(p));
+
+  it('la regla de perfil usa validPhone', () => {
+    expect(patterns).toHaveLength(3);
+    expect(firestore).toMatch(/&& validPhone\(d\.phone\)/);
+  });
+
+  it.each(['+59151234567', '+59161234567', '+59171234567', '+34612345678', '+12015550123'])(
+    'acepta %s',
+    (phone) => expect(validPhone(phone)).toBe(true),
+  );
+
+  it.each(['71234567', '+59141234567', '+5917123456', '+591712345678', '+0123456789', '+34 612'])(
+    'rechaza %s',
+    (phone) => expect(validPhone(phone)).toBe(false),
+  );
+});

@@ -19,7 +19,7 @@ export interface UserProfile {
   id: string;
   displayName: string;
   email: string;
-  /** "+591" + 8 dígitos (6xxxxxxx / 7xxxxxxx). */
+  /** E.164: "+591" + 8 dígitos (5/6/7…) o un celular válido de otro país (celular-internacional). */
   phone: string;
   authProvider: AuthProvider;
   termsAcceptedAt: Date | null;

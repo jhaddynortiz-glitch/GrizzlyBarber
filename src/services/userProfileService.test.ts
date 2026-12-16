@@ -9,7 +9,7 @@ const fs = vi.hoisted(() => ({
 vi.mock('firebase/firestore', () => fs);
 vi.mock('@/config/firestore', () => ({ db: {} }));
 
-const { createProfile, getProfile, toE164Bolivia } = await import('./userProfileService');
+const { createProfile, getProfile } = await import('./userProfileService');
 
 const snapshot = (data: Record<string, unknown> | null) => ({
   id: 'u1',
@@ -20,16 +20,12 @@ const snapshot = (data: Record<string, unknown> | null) => ({
 beforeEach(() => vi.clearAllMocks());
 
 describe('userProfileService', () => {
-  it('convierte el celular al formato +591', () => {
-    expect(toE164Bolivia('71234567')).toBe('+59171234567');
-  });
-
-  it('crea el perfil con createdAt, sin role y con el celular en formato +591', async () => {
+  it('crea el perfil con createdAt, sin role y con el celular en E.164', async () => {
     fs.getDoc.mockResolvedValueOnce(snapshot(null));
     await createProfile('u1', {
       displayName: ' Carlos Montenegro ',
       email: 'carlos@ejemplo.com',
-      phone: '71234567',
+      phone: '+59171234567',
       authProvider: 'password',
     });
     expect(fs.setDoc).toHaveBeenCalledWith(
@@ -52,7 +48,7 @@ describe('userProfileService', () => {
     await createProfile('u1', {
       displayName: 'Juan',
       email: 'juan@gmail.com',
-      phone: '61234567',
+      phone: '+34612345678',
       authProvider: 'google',
     });
     const [, data] = fs.setDoc.mock.calls[0] as unknown as [string, Record<string, unknown>];
@@ -60,7 +56,7 @@ describe('userProfileService', () => {
     expect(data).not.toHaveProperty('role');
   });
 
-  it('rechaza celulares que no son bolivianos', async () => {
+  it('rechaza celulares inválidos o sin código de país', async () => {
     await expect(
       createProfile('u1', {
         displayName: 'X',

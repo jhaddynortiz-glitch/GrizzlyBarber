@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Smartphone } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
@@ -141,25 +141,3 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>((p
   );
 });
 PasswordField.displayName = 'PasswordField';
-
-export type PhoneFieldProps = Omit<TextFieldProps, 'type' | 'leading' | 'icon'>;
-
-/** Celular de Bolivia: prefijo fijo +591 y 8 dígitos. */
-export const PhoneField = forwardRef<HTMLInputElement, PhoneFieldProps>((props, ref) => (
-  <TextField
-    ref={ref}
-    type="tel"
-    inputMode="numeric"
-    autoComplete="tel-national"
-    maxLength={8}
-    pattern="[0-9]{8}"
-    leading={
-      <span className="flex items-center gap-2 border-r border-surface-high pr-3 font-display text-xs font-bold text-on-surface">
-        <Smartphone aria-hidden className="h-[18px] w-[18px] text-outline" />
-        <span aria-label="Prefijo de Bolivia">BO +591</span>
-      </span>
-    }
-    {...props}
-  />
-));
-PhoneField.displayName = 'PhoneField';

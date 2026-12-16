@@ -19,12 +19,19 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
     
+    // Celular en E.164; si es de Bolivia, 8 dígitos que empiezan con 5, 6 o 7
+    // (celular-internacional D5). La validación por país la hacen la app y el servidor.
+    function validPhone(p) {
+      return p is string && p.matches('^[+][1-9][0-9]{6,14}$')
+        && (!p.matches('^[+]591.*') || p.matches('^[+]591[567][0-9]{7}$'));
+    }
+
     // Perfiles de usuario (crear-cuenta D2): cada usuario solo su propio perfil, sin `role`.
     function validProfile() {
       let d = request.resource.data;
       return d.displayName is string && d.displayName.size() >= 3 && d.displayName.size() <= 60
         && d.email is string && d.email.size() <= 254
-        && d.phone is string && d.phone.matches('^[+]591[67][0-9]{7}$')
+        && validPhone(d.phone)
         && d.authProvider in ['password', 'google'];
     }
 

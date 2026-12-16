@@ -1,8 +1,10 @@
 import { UserRoundPlus } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Checkbox, PhoneField, TextField } from '@/components/ui';
+import { Button, Checkbox, TextField } from '@/components/ui';
+import { PhoneField } from '@/components/ui/PhoneField';
 import { currentUser, updateDisplayName } from '@/services/authService';
-import { BOLIVIA_MOBILE, createProfile } from '@/services/userProfileService';
+import { usePhoneInput } from '@/hooks/usePhoneInput';
+import { createProfile } from '@/services/userProfileService';
 
 /**
  * Cuenta sin `users/{uid}` (p. ej. entró con Google desde el login): pide nombre, celular y
@@ -11,7 +13,7 @@ import { BOLIVIA_MOBILE, createProfile } from '@/services/userProfileService';
 export function CompleteProfileCard({ onCreated }: { onCreated: (name: string) => void }) {
   const user = currentUser();
   const [name, setName] = useState(user?.displayName ?? '');
-  const [phone, setPhone] = useState('');
+  const phone = usePhoneInput();
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<{
     name?: string;
@@ -25,7 +27,8 @@ export function CompleteProfileCard({ onCreated }: { onCreated: (name: string) =
     const found: typeof errors = {};
     const trimmed = name.trim();
     if (trimmed.length < 3 || trimmed.length > 60) found.name = 'Escribe entre 3 y 60 caracteres.';
-    if (!BOLIVIA_MOBILE.test(phone)) found.phone = 'Celular de 8 dígitos que empiece con 6 o 7.';
+    const phoneError = phone.error();
+    if (phoneError) found.phone = phoneError;
     if (!terms) found.terms = 'Debes aceptar los términos para continuar.';
     setErrors(found);
     if (Object.keys(found).length > 0 || !user) return;
@@ -34,7 +37,7 @@ export function CompleteProfileCard({ onCreated }: { onCreated: (name: string) =
       createProfile(user.uid, {
         displayName: trimmed,
         email: user.email ?? '',
-        phone,
+        phone: phone.e164(),
         authProvider: user.provider === 'google.com' ? 'google' : 'password',
       }),
       updateDisplayName(trimmed),
@@ -80,8 +83,7 @@ export function CompleteProfileCard({ onCreated }: { onCreated: (name: string) =
         <PhoneField
           label="Número de celular"
           placeholder="71234567"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 8))}
+          {...phone.field}
           error={errors.phone}
           disabled={saving}
         />

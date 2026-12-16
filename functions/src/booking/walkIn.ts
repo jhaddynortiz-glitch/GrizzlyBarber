@@ -14,6 +14,7 @@ import {
   type ServiceData,
   type SlotData,
 } from './rules.js';
+import { normalizePhone } from '../profile/phone.js';
 import { BookingError } from './store.js';
 import { laPazDateKey, laPazInstant, weekdayOf } from './time.js';
 
@@ -22,7 +23,7 @@ export interface WalkInRequest {
   startTime: string;
   serviceId: string;
   clientName: string;
-  /** "+591" + 8 dígitos. */
+  /** Celular en E.164 (celular-internacional D4). */
   phone: string;
 }
 
@@ -36,9 +37,9 @@ export function parseWalkIn(data: unknown): WalkInRequest | null {
   const name = clientName.trim();
   if (name.length < 3 || name.length > 60) return null;
   if (typeof phone !== 'string') return null;
-  const local = phone.replace(/^\+591/, '');
-  if (!/^[67]\d{7}$/.test(local)) return null;
-  return { date, startTime, serviceId, clientName: name, phone: `+591${local}` };
+  const e164 = normalizePhone(phone);
+  if (!e164) return null;
+  return { date, startTime, serviceId, clientName: name, phone: e164 };
 }
 
 /** Mensaje de error, o `null` si el walk-in es válido. */

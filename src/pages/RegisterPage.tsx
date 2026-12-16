@@ -5,7 +5,8 @@
 import { ArrowRight, Lock, Mail, User } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { Button, Checkbox, PasswordField, PhoneField, TextField } from '@/components/ui';
+import { Button, Checkbox, PasswordField, TextField } from '@/components/ui';
+import { PhoneField } from '@/components/ui/PhoneField';
 import { focusRing } from '@/components/ui/focus';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
 import { cn } from '@/lib/cn';
@@ -16,7 +17,15 @@ import {
   registerWithEmail,
   signInWithGoogle,
 } from '@/services/authService';
-import { BOLIVIA_MOBILE, createProfile, getProfile } from '@/services/userProfileService';
+import {
+  isValidPhone,
+  maxNationalLength,
+  onlyDigits,
+  phoneError,
+  toE164,
+  type CountryCode,
+} from '@/lib/phone';
+import { createProfile, getProfile } from '@/services/userProfileService';
 import { useRegisterDraft } from '@/store/registerDraft';
 import { useSession } from '@/store/session';
 
@@ -25,27 +34,33 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Field = 'name' | 'phone' | 'email' | 'password' | 'terms';
 type Errors = Partial<Record<Field, string>>;
 
-const MESSAGES: Record<Field, string> = {
+/** El mensaje del celular depende del país (`phoneError`). */
+const MESSAGES: Record<Exclude<Field, 'phone'>, string> = {
   name: 'Ingresa tu nombre completo.',
-  phone: 'Ingresa un celular de 8 dígitos (ej. 71234567).',
   email: 'Ingresa un correo válido.',
   password: 'La contraseña debe tener al menos 8 caracteres.',
   terms: 'Debes aceptar los términos para continuar.',
 };
 
-function validate(values: Record<Field, string | boolean>, fields: Field[]): Errors {
+function validate(
+  values: Record<Field, string | boolean>,
+  country: CountryCode,
+  fields: Field[],
+): Errors {
   const checks: Record<Field, () => boolean> = {
     name: () => {
       const name = String(values.name).trim();
       return name.length >= 3 && name.length <= 60 && /\p{L}/u.test(name);
     },
-    phone: () => BOLIVIA_MOBILE.test(String(values.phone)),
+    phone: () => isValidPhone(country, String(values.phone)),
     email: () => EMAIL_PATTERN.test(String(values.email).trim()),
     password: () => String(values.password).length >= 8,
     terms: () => values.terms === true,
   };
   return Object.fromEntries(
-    fields.filter((field) => !checks[field]()).map((field) => [field, MESSAGES[field]]),
+    fields
+      .filter((field) => !checks[field]())
+      .map((field) => [field, field === 'phone' ? phoneError(country) : MESSAGES[field]]),
   );
 }
 
@@ -58,6 +73,7 @@ export default function RegisterPage() {
   const [mode, setMode] = useState<'form' | 'complete'>('form');
   const name = useRegisterDraft((s) => s.name);
   const phone = useRegisterDraft((s) => s.phone);
+  const phoneCountry = useRegisterDraft((s) => s.phoneCountry);
   const email = useRegisterDraft((s) => s.email);
   const password = useRegisterDraft((s) => s.password);
   const terms = useRegisterDraft((s) => s.terms);
@@ -65,6 +81,7 @@ export default function RegisterPage() {
   const resetDraft = useRegisterDraft((s) => s.reset);
   const setName = (v: string) => setField('name', v);
   const setPhone = (v: string) => setField('phone', v);
+  const setPhoneCountry = (v: CountryCode) => setField('phoneCountry', v);
   const setEmail = (v: string) => setField('email', v);
   const setPassword = (v: string) => setField('password', v);
   const setTerms = (v: boolean) => setField('terms', v);
@@ -91,7 +108,7 @@ export default function RegisterPage() {
   async function handleRegister(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     resetMessages();
-    const found = validate(values, ['name', 'phone', 'email', 'password', 'terms']);
+    const found = validate(values, phoneCountry, ['name', 'phone', 'email', 'password', 'terms']);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
@@ -101,7 +118,12 @@ export default function RegisterPage() {
     try {
       uid ??= await registerWithEmail(name, email, password);
       setCreatedUid(uid);
-      await createProfile(uid, { displayName: name, email, phone, authProvider: 'password' });
+      await createProfile(uid, {
+        displayName: name,
+        email,
+        phone: toE164(phoneCountry, phone) ?? '',
+        authProvider: 'password',
+      });
       // La sesión se registró antes de guardar el nombre: se actualiza para el header.
       updateUser({ displayName: name.trim() });
       resetDraft();
@@ -147,7 +169,7 @@ export default function RegisterPage() {
   async function handleComplete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     resetMessages();
-    const found = validate(values, ['name', 'phone', 'terms']);
+    const found = validate(values, phoneCountry, ['name', 'phone', 'terms']);
     setErrors(found);
     const user = currentUser();
     if (Object.keys(found).length > 0 || !user) return;
@@ -157,7 +179,7 @@ export default function RegisterPage() {
       await createProfile(user.uid, {
         displayName: name,
         email: user.email ?? email,
-        phone,
+        phone: toE164(phoneCountry, phone) ?? '',
         authProvider: 'google',
       });
       updateUser({ displayName: name.trim() });
@@ -180,7 +202,14 @@ export default function RegisterPage() {
       required
       placeholder="71234567"
       value={phone}
-      onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 8))}
+      country={phoneCountry}
+      onCountryChange={(next) => {
+        setPhoneCountry(next);
+        setPhone(phone.slice(0, maxNationalLength(next)));
+      }}
+      onChange={(e) =>
+        setPhone(onlyDigits(e.target.value).slice(0, maxNationalLength(phoneCountry)))
+      }
       error={errors.phone}
       disabled={busy}
     />

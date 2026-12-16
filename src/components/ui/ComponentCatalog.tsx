@@ -12,13 +12,13 @@ import {
   Chip,
   FilterPills,
   PasswordField,
-  PhoneField,
   SegmentedTabs,
   StepProgress,
   Tag,
   TextField,
   Toggle,
 } from './index';
+import { PhoneField } from './PhoneField';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

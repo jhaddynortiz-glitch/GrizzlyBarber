@@ -5,6 +5,6 @@ export { Checkbox } from './Checkbox';
 export { FilterPills } from './FilterPills';
 export { SegmentedTabs } from './SegmentedTabs';
 export { StepProgress } from './StepProgress';
-export { PasswordField, PhoneField, TextField } from './TextField';
+export { PasswordField, TextField } from './TextField';
 export { Toggle } from './Toggle';
 export { badgeVariants, buttonVariants } from './variants';

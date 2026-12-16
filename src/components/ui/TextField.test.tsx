@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { PasswordField, PhoneField, TextField } from './TextField';
+import { PasswordField, TextField } from './TextField';
 
 describe('TextField', () => {
   it('asocia la etiqueta al input', () => {
@@ -52,15 +52,5 @@ describe('PasswordField', () => {
     expect(input).toHaveAttribute('type', 'text');
     await userEvent.click(screen.getByRole('button', { name: 'Ocultar contraseña' }));
     expect(input).toHaveAttribute('type', 'password');
-  });
-});
-
-describe('PhoneField', () => {
-  it('muestra el prefijo +591 y limita a 8 dígitos', () => {
-    render(<PhoneField label="Número de celular" />);
-    expect(screen.getByText('BO +591')).toBeInTheDocument();
-    const input = screen.getByLabelText('Número de celular');
-    expect(input).toHaveAttribute('type', 'tel');
-    expect(input).toHaveAttribute('maxLength', '8');
   });
 });

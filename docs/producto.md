@@ -16,7 +16,7 @@ Plataforma web **mobile-first** (PWA) para la barbería Grizzly Barber en **Mira
 - Al **barbero**: ver su agenda del día, atender y cobrar el saldo, y gestionar su disponibilidad, sus servicios, sus precios y sus tiempos.
 - Al **administrador (Super Admin)**: ver los indicadores del negocio y gestionar barberos, reservas, clientes, catálogo, cupones y la configuración de la barbería.
 
-Contexto local: moneda **Bs**, teléfonos **+591**, pago del adelanto con el **QR estático del BNB** (QR interoperable) y verificación del barbero.
+Contexto local: moneda **Bs**, teléfonos **+591** por defecto (se aceptan otros países), pago del adelanto con el **QR estático del BNB** (QR interoperable) y verificación del barbero.
 
 ---
 
@@ -58,12 +58,12 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 ### 4.1 Acceso (compartido)
 
-| Pantalla         | Ruta propuesta      | Figma            | Contenido                                                                                                                                                                                                           |
-| :--------------- | :------------------ | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Iniciar sesión   | `/login`            | `670-4123` ✏️    | **Email + contraseña** y botón **"Continuar con Google"**, "Recordarme", "¿Olvidaste tu clave?", link a registro, Términos y Privacidad. _El diseño usa celular + contraseña y debe ajustarse._                     |
-| Crear cuenta     | `/registro`         | `670-4257` ✏️    | Nombre completo*, **email***, celular* (+591, dato de contacto, no de login), contraseña* (mín. 8), aceptar términos*. Botón "Registrarse con Google". _En el diseño el email es opcional; pasa a ser obligatorio._ |
-| Completar perfil | `/completar-perfil` | ❓ sin diseño ✏️ | Después del primer ingreso con Google: pedir celular y aceptación de términos.                                                                                                                                      |
-| Recuperar clave  | `/recuperar`        | ❓ sin diseño    | Email de restablecimiento de Firebase Auth.                                                                                                                                                                         |
+| Pantalla         | Ruta propuesta      | Figma            | Contenido                                                                                                                                                                                                                                          |
+| :--------------- | :------------------ | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Iniciar sesión   | `/login`            | `670-4123` ✏️    | **Email + contraseña** y botón **"Continuar con Google"**, "Recordarme", "¿Olvidaste tu clave?", link a registro, Términos y Privacidad. _El diseño usa celular + contraseña y debe ajustarse._                                                    |
+| Crear cuenta     | `/registro`         | `670-4257` ✏️    | Nombre completo*, **email***, celular* (+591 por defecto o elegir otro país; dato de contacto, no de login), contraseña* (mín. 8), aceptar términos*. Botón "Registrarse con Google". _En el diseño el email es opcional; pasa a ser obligatorio._ |
+| Completar perfil | `/completar-perfil` | ❓ sin diseño ✏️ | Después del primer ingreso con Google: pedir celular y aceptación de términos.                                                                                                                                                                     |
+| Recuperar clave  | `/recuperar`        | ❓ sin diseño    | Email de restablecimiento de Firebase Auth.                                                                                                                                                                                                        |
 
 ### 4.2 Cliente
 
@@ -281,7 +281,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 
 | Entidad                   | Cambios                                                                                                                                                                                                                                                                                                                                                                               |
 | :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `users`                   | Login por email. `phone` obligatorio. `authProvider` (password/google). `memberCode` (#GZ-XXXX). `haircutProfile` { estiloHabitual, laterales, barba, acabado }. `reminders` { push2h }. `loyalty` { stamps: 0–4, totalCompletedCuts }. **Se eliminan** `tier` y `points`.                                                                                                            |
+| `users`                   | Login por email. `phone` obligatorio, en E.164 (`+591` + 8 dígitos que empiezan con 5, 6 o 7, u otro país). `authProvider` (password/google). `memberCode` (#GZ-XXXX). `haircutProfile` { estiloHabitual, laterales, barba, acabado }. `reminders` { push2h }. `loyalty` { stamps: 0–4, totalCompletedCuts }. **Se eliminan** `tier` y `points`.                                      |
 | `barbers`                 | `rating`, `cutsCount`, `chairNumber`, `shift`, `workDays`, `blockedDates`, `vipAlerts`, `currentStatus`, `chairPreferences`.                                                                                                                                                                                                                                                          |
 | `services`                | Catálogo base: `basePrice` y `baseDuration` (sugeridos).                                                                                                                                                                                                                                                                                                                              |
 | `barbers/{id}.offerings`  | Mapa por `serviceId`: `price`, `durationMinutes`, `active`. Precio y duración por barbero (dentro del documento del barbero, decisión 2026-11-22).                                                                                                                                                                                                                                    |
@@ -357,6 +357,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | 2026-12-15 | Entran los **cupones de descuento** (AD10), que el **admin opere la agenda** del barbero (AD9), las **métricas nuevas** del Resumen y los **extras del servicio** (categoría, "¿Qué incluye?", badge TOP, foto).                                                                                                        |
 | 2026-12-15 | **Alta de barbero** con la hoja corta (correo + sillón); el perfil, horario y servicios se completan después. **Quitar rol** reasigna las citas automáticamente (AD5) y une desactivar y desvincular.                                                                                                                   |
 | 2026-12-15 | **Admin es un acceso, no un rol aparte:** un barbero puede ser admin y seguir siendo barbero, y un cliente puede ser admin sin ser barbero (claim `admin: true`).                                                                                                                                                       |
+| 2026-12-15 | **Celular con código de país:** Bolivia +591 por defecto con números que empiezan con **5, 6 o 7**; se puede elegir otro país y vale **cualquier número válido** de ese país. Se guarda en E.164.                                                                                                                       |
 
 ---
 

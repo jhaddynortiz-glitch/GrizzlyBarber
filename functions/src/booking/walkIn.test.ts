@@ -39,8 +39,13 @@ describe('parseWalkIn', () => {
   it('normaliza el celular y el nombre', () => {
     expect(parseWalkIn({ ...req, phone: '71234567', clientName: '  Juan Pepe ' })).toEqual(req);
   });
+  it('acepta celulares de Bolivia con 5 y extranjeros en E.164', () => {
+    expect(parseWalkIn({ ...req, phone: '+59151234567' })?.phone).toBe('+59151234567');
+    expect(parseWalkIn({ ...req, phone: '+34612345678' })?.phone).toBe('+34612345678');
+  });
   it('rechaza datos inválidos', () => {
-    expect(parseWalkIn({ ...req, phone: '51234567' })).toBeNull();
+    expect(parseWalkIn({ ...req, phone: '41234567' })).toBeNull();
+    expect(parseWalkIn({ ...req, phone: '+3401234' })).toBeNull();
     expect(parseWalkIn({ ...req, clientName: 'J' })).toBeNull();
     expect(parseWalkIn({ ...req, startTime: '15:30' })).toBeNull();
     expect(parseWalkIn(null)).toBeNull();

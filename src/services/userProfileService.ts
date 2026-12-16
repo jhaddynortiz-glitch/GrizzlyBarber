@@ -17,19 +17,13 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { db } from '@/config/firestore';
 import { functions } from '@/config/functions';
+import { isValidE164 } from '@/lib/phone';
 import type { AuthProvider, HaircutProfile, Loyalty, UserProfile } from '@/types';
-
-/** Prefijo de Bolivia + celular de 8 dígitos que empieza en 6 o 7. */
-export const BOLIVIA_MOBILE = /^[67][0-9]{7}$/;
-
-export function toE164Bolivia(localNumber: string): string {
-  return `+591${localNumber}`;
-}
 
 export interface NewUserProfile {
   displayName: string;
   email: string;
-  /** Celular local de 8 dígitos (sin +591). */
+  /** Celular en E.164 (celular-internacional D4). */
   phone: string;
   authProvider: AuthProvider;
 }
@@ -81,15 +75,16 @@ export async function saveHaircutProfile(uid: string, profile: HaircutProfile): 
   await updateDoc(doc(db, 'users', uid), { haircutProfile: clean });
 }
 
-/** Nombre y celular (celular local de 8 dígitos → +591). */
+/** Nombre y celular (en E.164). */
 export async function updateContact(
   uid: string,
   displayName: string,
-  localPhone: string,
+  phone: string,
 ): Promise<void> {
+  if (!isValidE164(phone)) throw new Error('Celular inválido');
   await updateDoc(doc(db, 'users', uid), {
     displayName: displayName.trim(),
-    phone: toE164Bolivia(localPhone),
+    phone,
   });
 }
 
@@ -133,14 +128,14 @@ export function readLoyalty(value: unknown): Loyalty | undefined {
 
 /** Crea el perfil (o lo completa si ya existía) con la aceptación de términos. Nunca escribe `role`. */
 export async function createProfile(uid: string, profile: NewUserProfile): Promise<void> {
-  if (!BOLIVIA_MOBILE.test(profile.phone)) throw new Error('Celular inválido');
+  if (!isValidE164(profile.phone)) throw new Error('Celular inválido');
   const existing = await getDoc(doc(db, 'users', uid));
   await setDoc(
     doc(db, 'users', uid),
     {
       displayName: profile.displayName.trim(),
       email: profile.email.trim(),
-      phone: toE164Bolivia(profile.phone),
+      phone: profile.phone,
       authProvider: profile.authProvider,
       termsAcceptedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),

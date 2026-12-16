@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/home/SectionError';
 import { HaircutProfileView } from '@/components/profile/HaircutProfileView';
 import { BottomSheet, Tag } from '@/components/ui';
 import { useClientFile } from '@/hooks/useClientFile';
+import { formatPhone } from '@/lib/phone';
 import type { Appointment } from '@/types';
 
 /**
@@ -80,7 +81,7 @@ export function ClientFileSheet({
                   className="flex w-fit items-center gap-2 text-sm text-on-surface hover:text-primary"
                 >
                   <Phone aria-hidden className="h-4 w-4 text-primary" />
-                  {state.file.phone}
+                  {formatPhone(state.file.phone)}
                 </a>
               )}
             </section>

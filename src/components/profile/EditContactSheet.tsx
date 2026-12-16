@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { BottomSheet, Button, PhoneField, TextField } from '@/components/ui';
+import { BottomSheet, Button, TextField } from '@/components/ui';
+import { PhoneField } from '@/components/ui/PhoneField';
 import { updateDisplayName } from '@/services/authService';
-import { BOLIVIA_MOBILE, updateContact } from '@/services/userProfileService';
+import { usePhoneInput } from '@/hooks/usePhoneInput';
+import { updateContact } from '@/services/userProfileService';
 
 /** Hoja "Editar mis datos": nombre y celular (perfil-cliente-pantalla D4). */
 export function EditContactSheet({
@@ -13,13 +15,13 @@ export function EditContactSheet({
 }: {
   uid: string;
   name: string;
-  /** "+5917xxxxxxx" */
+  /** Celular guardado en E.164 (p. ej. "+59171234567"). */
   phone: string;
   onOpenChange: (open: boolean) => void;
   onSaved: (name: string) => void;
 }) {
   const [displayName, setDisplayName] = useState(name);
-  const [local, setLocal] = useState(phone.replace(/^\+591/, ''));
+  const phoneInput = usePhoneInput(phone);
   const [errors, setErrors] = useState<{ name?: string; phone?: string; form?: string }>({});
   const [saving, setSaving] = useState(false);
 
@@ -27,11 +29,12 @@ export function EditContactSheet({
     const next: typeof errors = {};
     const trimmed = displayName.trim();
     if (trimmed.length < 3 || trimmed.length > 60) next.name = 'Escribe entre 3 y 60 caracteres.';
-    if (!BOLIVIA_MOBILE.test(local)) next.phone = 'Celular de 8 dígitos que empiece con 6 o 7.';
+    const phoneError = phoneInput.error();
+    if (phoneError) next.phone = phoneError;
     setErrors(next);
     if (next.name || next.phone) return;
     setSaving(true);
-    Promise.all([updateContact(uid, trimmed, local), updateDisplayName(trimmed)]).then(
+    Promise.all([updateContact(uid, trimmed, phoneInput.e164()), updateDisplayName(trimmed)]).then(
       () => {
         setSaving(false);
         onSaved(trimmed);
@@ -63,8 +66,7 @@ export function EditContactSheet({
         />
         <PhoneField
           label="Número de celular"
-          value={local}
-          onChange={(e) => setLocal(e.target.value.replace(/\D/g, '').slice(0, 8))}
+          {...phoneInput.field}
           error={errors.phone}
           disabled={saving}
         />
