@@ -3,6 +3,7 @@
  * Diseño: openspec/changes/pago-qr/design.md.
  */
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
@@ -13,6 +14,12 @@ import { requireAdmin, requireBarber, requireClient } from './access.js';
 import { getAdminSummary as getAdminSummaryInDb, parseSummaryInput } from './admin/summary.js';
 import { getAdminConversion as getAdminConversionInDb } from './admin/conversion.js';
 import { getAdminDemand as getAdminDemandInDb } from './admin/demand.js';
+import {
+  listAdminBarbers,
+  parseBarberId,
+  previewRemoveBarber as previewRemoveBarberInDb,
+  removeBarber as removeBarberInDb,
+} from './admin/barbers.js';
 import {
   confirmedToCount,
   countConfirmedBooking as countConfirmedBookingInDb,
@@ -486,6 +493,36 @@ export const getAdminDemand = onCall(async (request) => {
   requireAdmin(request);
   try {
     return await getAdminDemandInDb(db, parseSummaryInput(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Lista de barberos del panel con estado, correo y métricas del mes (gestion-barberos D1). */
+export const getAdminBarbers = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await listAdminBarbers(db, getAuth());
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Vista previa de quitar el rol: citas futuras y reasignación posible (gestion-barberos D4). */
+export const previewRemoveBarber = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await previewRemoveBarberInDb(db, parseBarberId(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Quita el rol de barbero reasignando sus citas futuras; todo o nada (AD5, AD7; D4). */
+export const removeBarber = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    return await removeBarberInDb(db, getAuth(), adminId, parseBarberId(request.data));
   } catch (error) {
     throw toHttps(error);
   }

@@ -1,0 +1,353 @@
+import { Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { describe, expect, it, vi } from 'vitest';
+import { BookingError } from '../booking/store.js';
+import {
+  barberStatus,
+  clientClaims,
+  parseBarberId,
+  planReassignment,
+  removeBarber,
+  slotTaken,
+  type PlanAppointment,
+  type PlanBarber,
+} from './barbers.js';
+
+const now = new Date('2026-12-16T14:00:00Z'); // 10:00 en Bolivia
+const ALL_WEEK = Object.fromEntries(
+  [0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), { start: 9, end: 20 }]),
+);
+const barber = (over: Partial<PlanBarber> & Pick<PlanBarber, 'id' | 'name'>): PlanBarber => ({
+  rating: 4.5,
+  active: true,
+  schedule: ALL_WEEK,
+  offerings: { corte: { active: true } },
+  ...over,
+});
+const appt = (over: Partial<PlanAppointment> & Pick<PlanAppointment, 'id'>): PlanAppointment => ({
+  date: '2026-12-17',
+  startTime: '15:00',
+  serviceId: 'corte',
+  serviceName: 'Corte',
+  clientName: 'Ana',
+  ...over,
+});
+
+describe('barberStatus y utilidades', () => {
+  it('activo, en pausa vigente o inactivo', () => {
+    expect(barberStatus({ active: true }, now)).toBe('active');
+    expect(
+      barberStatus(
+        { active: true, pausedUntil: Timestamp.fromDate(new Date(now.getTime() + 60_000)) },
+        now,
+      ),
+    ).toBe('paused');
+    expect(
+      barberStatus(
+        { active: true, pausedUntil: Timestamp.fromDate(new Date(now.getTime() - 60_000)) },
+        now,
+      ),
+    ).toBe('active');
+    expect(barberStatus({ active: false }, now)).toBe('inactive');
+  });
+
+  it('claims de cliente conservan admin', () => {
+    expect(clientClaims({ role: 'barber', barberId: 'luis', admin: true })).toEqual({
+      admin: true,
+    });
+    expect(clientClaims(undefined)).toEqual({});
+  });
+
+  it('id de barbero válido y retenciones vencidas', () => {
+    expect(parseBarberId({ barberId: 'luis-barber' })).toBe('luis-barber');
+    expect(() => parseBarberId({ barberId: '../x' })).toThrow(BookingError);
+    expect(slotTaken({ status: 'booked' }, now)).toBe(true);
+    expect(
+      slotTaken(
+        { status: 'held', heldUntil: Timestamp.fromDate(new Date(now.getTime() + 1)) },
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      slotTaken(
+        { status: 'held', heldUntil: Timestamp.fromDate(new Date(now.getTime() - 1)) },
+        now,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('planReassignment', () => {
+  it('elige el de mejor rating que ofrezca el servicio y trabaje a esa hora', () => {
+    const plan = planReassignment(
+      [appt({ id: 'a1' })],
+      [
+        barber({
+          id: 'mateo',
+          name: 'Mateo',
+          rating: 4.9,
+          offerings: { corte: { active: false } },
+        }),
+        barber({
+          id: 'lucas',
+          name: 'Lucas',
+          rating: 4.8,
+          schedule: { '4': { start: 9, end: 14 } },
+        }),
+        barber({ id: 'ana', name: 'Ana', rating: 4.7 }),
+        barber({ id: 'zoe', name: 'Zoe', rating: 4.7 }),
+        barber({ id: 'off', name: 'Off', rating: 5, active: false }),
+      ],
+      new Set(),
+    );
+    expect(plan).toEqual({
+      moves: [{ appointmentId: 'a1', toBarberId: 'ana', toBarberName: 'Ana' }],
+      conflicts: [],
+    });
+  });
+
+  it('respeta bloqueos recurrentes, días bloqueados, días extra y slots ocupados', () => {
+    const candidates = [
+      barber({
+        id: 'b1',
+        name: 'B1',
+        rating: 5,
+        blockRules: [{ reason: 'Almuerzo', weekdays: [4], times: ['15:00'] }],
+      }),
+      barber({ id: 'b2', name: 'B2', rating: 4.9, blockedDates: ['2026-12-17'] }),
+      barber({ id: 'b3', name: 'B3', rating: 4.8 }),
+      barber({
+        id: 'b4',
+        name: 'B4',
+        rating: 4.7,
+        schedule: {},
+        extraDays: { '2026-12-17': { start: 14, end: 18 } },
+      }),
+    ];
+    const plan = planReassignment(
+      [appt({ id: 'a1' })],
+      candidates,
+      new Set(['b3_2026-12-17_1500']),
+    );
+    expect(plan.moves[0].toBarberId).toBe('b4');
+  });
+
+  it('2 personas necesita los dos bloques; no asigna dos citas al mismo bloque', () => {
+    const candidates = [
+      barber({ id: 'b1', name: 'B1', rating: 5 }),
+      barber({ id: 'b2', name: 'B2', rating: 4 }),
+    ];
+    const plan = planReassignment(
+      [
+        appt({ id: 'pair', startTime: '15:00', extraSlots: ['16:00'] }),
+        appt({ id: 'solo', startTime: '16:00' }),
+        appt({ id: 'tercera', startTime: '16:00', clientName: 'Luis' }),
+      ],
+      candidates,
+      new Set(['b2_2026-12-17_1500']),
+    );
+    expect(plan.moves).toEqual([
+      { appointmentId: 'pair', toBarberId: 'b1', toBarberName: 'B1' },
+      { appointmentId: 'solo', toBarberId: 'b2', toBarberName: 'B2' },
+    ]);
+    expect(plan.conflicts).toEqual([
+      {
+        appointmentId: 'tercera',
+        date: '2026-12-17',
+        startTime: '16:00',
+        clientName: 'Luis',
+        serviceName: 'Corte',
+      },
+    ]);
+  });
+});
+
+/** Firestore en memoria para la transacción de `removeBarber`. */
+function memoryDb(seed: Record<string, Record<string, unknown>>) {
+  const docs = new Map(Object.entries(seed));
+  const writes: string[] = [];
+  const snap = (path: string) => {
+    const data = docs.get(path);
+    const id = path.split('/').pop()!;
+    return {
+      id,
+      ref: { path },
+      exists: data !== undefined,
+      data: () => data,
+      get: (f: string) => data?.[f],
+    };
+  };
+  const query = (col: string, filters: [string, string, unknown][] = []) => ({
+    where: (f: string, op: string, v: unknown) => query(col, [...filters, [f, op, v]]),
+    path: col,
+    filters,
+  });
+  type Q = ReturnType<typeof query>;
+  const run = (q: Q) => ({
+    docs: [...docs.keys()]
+      .filter((p) => p.startsWith(`${q.path}/`) && p.split('/').length === 2)
+      .filter((p) =>
+        q.filters.every(([f, op, v]) => {
+          const x = docs.get(p)![f] as string;
+          return op === '==' ? x === v : x >= (v as string);
+        }),
+      )
+      .map(snap),
+  });
+  const tx = {
+    get: (r: Q | { path: string }) => Promise.resolve('filters' in r ? run(r) : snap(r.path)),
+    set: (r: { path: string }, data: Record<string, unknown>) => {
+      writes.push(`set ${r.path}`);
+      docs.set(r.path, data);
+    },
+    update: (r: { path: string }, data: Record<string, unknown>) => {
+      writes.push(`update ${r.path}`);
+      docs.set(r.path, { ...docs.get(r.path), ...data });
+    },
+    delete: (r: { path: string }) => {
+      writes.push(`delete ${r.path}`);
+      docs.delete(r.path);
+    },
+    create: (r: { path: string }, data: Record<string, unknown>) => {
+      writes.push(`create ${r.path.split('/')[0]}`);
+      docs.set(r.path, data);
+    },
+  };
+  let n = 0;
+  const db = {
+    doc: (path: string) => ({ path }),
+    collection: (col: string) => ({ ...query(col), doc: () => ({ path: `${col}/log${++n}` }) }),
+    runTransaction: <T>(fn: (t: typeof tx) => Promise<T>) => fn(tx),
+  } as unknown as Firestore;
+  return { db, docs, writes };
+}
+
+const seed = () => ({
+  'barbers/luis': {
+    name: 'Luis',
+    active: true,
+    userId: 'u-luis',
+    rating: 4.9,
+    schedule: ALL_WEEK,
+    offerings: { corte: { active: true } },
+  },
+  'barbers/ana': {
+    name: 'Ana',
+    active: true,
+    rating: 4.7,
+    schedule: ALL_WEEK,
+    offerings: { corte: { active: true } },
+  },
+  'appointments/a1': {
+    barberId: 'luis',
+    barberName: 'Luis',
+    date: '2026-12-17',
+    startTime: '15:00',
+    status: 'confirmed',
+    serviceId: 'corte',
+    serviceName: 'Corte',
+    clientName: 'Ana',
+    price: 60,
+  },
+  'appointments/old': {
+    barberId: 'luis',
+    date: '2026-12-16',
+    startTime: '09:00',
+    status: 'confirmed',
+    serviceId: 'corte',
+  },
+  'appointments/done': {
+    barberId: 'luis',
+    date: '2026-12-16',
+    startTime: '11:00',
+    status: 'completed',
+    serviceId: 'corte',
+  },
+  'slots/luis_2026-12-17_1500': {
+    barberId: 'luis',
+    date: '2026-12-17',
+    startTime: '15:00',
+    status: 'booked',
+    heldUntil: null,
+    appointmentId: 'a1',
+  },
+});
+
+const fakeAuth = (claims: Record<string, unknown>) => ({
+  getUser: vi.fn(() => Promise.resolve({ customClaims: claims })),
+  setCustomUserClaims: vi.fn(() => Promise.resolve()),
+});
+
+describe('removeBarber', () => {
+  it('reasigna la cita futura, mueve su bloque, desactiva al barbero y conserva admin', async () => {
+    const mem = memoryDb(seed());
+    const auth = fakeAuth({ role: 'barber', barberId: 'luis', admin: true });
+    await expect(removeBarber(mem.db, auth, 'admin1', 'luis', now)).resolves.toEqual({
+      removed: true,
+      moved: 1,
+    });
+
+    expect(mem.docs.get('appointments/a1')).toMatchObject({
+      barberId: 'ana',
+      barberName: 'Ana',
+      reassignedFrom: 'luis',
+      price: 60,
+      status: 'confirmed',
+    });
+    expect(mem.docs.get('slots/ana_2026-12-17_1500')).toMatchObject({
+      barberId: 'ana',
+      status: 'booked',
+      appointmentId: 'a1',
+    });
+    expect(mem.docs.has('slots/luis_2026-12-17_1500')).toBe(false);
+    expect(mem.docs.get('appointments/old')).toMatchObject({ barberId: 'luis' }); // ya empezó
+    expect(mem.docs.get('appointments/done')).toMatchObject({ barberId: 'luis' }); // historial
+    expect(mem.docs.get('barbers/luis')).toMatchObject({
+      active: false,
+      userId: null,
+      formerUserId: 'u-luis',
+    });
+    expect(mem.writes.filter((w) => w === 'create adminLog')).toHaveLength(2);
+    expect(auth.setCustomUserClaims).toHaveBeenCalledWith('u-luis', { admin: true });
+  });
+
+  it('con una cita sin barbero libre no cambia nada y la devuelve', async () => {
+    const data = seed();
+    data['barbers/ana'].offerings = { corte: { active: false } };
+    const mem = memoryDb(data);
+    const auth = fakeAuth({ role: 'barber', barberId: 'luis' });
+    const result = await removeBarber(mem.db, auth, 'admin1', 'luis', now);
+    expect(result).toEqual({
+      removed: false,
+      conflicts: [
+        {
+          appointmentId: 'a1',
+          date: '2026-12-17',
+          startTime: '15:00',
+          clientName: 'Ana',
+          serviceName: 'Corte',
+        },
+      ],
+    });
+    expect(mem.writes).toEqual([]);
+    expect(auth.setCustomUserClaims).not.toHaveBeenCalled();
+  });
+
+  it('se puede repetir si fallaron los claims: usa formerUserId', async () => {
+    const mem = memoryDb({
+      'barbers/luis': { name: 'Luis', active: false, userId: null, formerUserId: 'u-luis' },
+    });
+    const auth = fakeAuth({ role: 'barber', barberId: 'luis' });
+    await expect(removeBarber(mem.db, auth, 'admin1', 'luis', now)).resolves.toEqual({
+      removed: true,
+      moved: 0,
+    });
+    expect(auth.setCustomUserClaims).toHaveBeenCalledWith('u-luis', {});
+  });
+
+  it('barbero inexistente', async () => {
+    const mem = memoryDb({});
+    await expect(removeBarber(mem.db, fakeAuth({}), 'admin1', 'nadie', now)).rejects.toThrow(
+      'No encontramos',
+    );
+  });
+});
