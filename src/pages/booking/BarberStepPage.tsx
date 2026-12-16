@@ -8,6 +8,7 @@ import { useCatalog } from '@/hooks/useCatalog';
 import { barbersForService, type BarberOffer } from '@/services/catalogService';
 import { useBooking } from '@/store/booking';
 import type { Barber } from '@/types';
+import { trackFunnel } from '@/services/funnelService';
 
 /** Mejor rating primero; sin valoraciones al final; luego por nombre (D4). */
 function byRating(a: BarberOffer, b: BarberOffer): number {
@@ -41,7 +42,10 @@ export default function BarberStepPage() {
       title="Selecciona a tu Barbero"
       subtitle={entry ? `Para: ${entry.service.name}` : undefined}
       canContinue={selected !== null}
-      onContinue={() => void navigate('/reservar/horario')}
+      onContinue={() => {
+        trackFunnel('barber_chosen');
+        void navigate('/reservar/horario');
+      }}
     >
       {section.status === 'loading' && (
         <div className="flex flex-col gap-4">

@@ -8,12 +8,16 @@ import { NextAppointmentCard } from '@/components/home/NextAppointmentCard';
 import { ReviewsSection } from '@/components/home/ReviewsSection';
 import { ServicesMenu } from '@/components/home/ServicesMenu';
 import { useHomeData } from '@/components/home/useHomeData';
+import { useEffect } from 'react';
+import { trackFunnel } from '@/services/funnelService';
 import { useSession } from '@/store/session';
 
 /** Inicio (Figma 426:14704). Visible sin sesión; turno y sellos solo con sesión. */
 export default function HomePage() {
   const uid = useSession((s) => (s.status === 'signed-in' ? (s.user?.uid ?? null) : null));
   const { catalog, appointment, stamps } = useHomeData(uid);
+  // Una vez por sesión y día lo deduplica el servidor (resumen-conversion D2).
+  useEffect(() => trackFunnel('home_visit'), []);
 
   return (
     <div className="flex flex-col gap-9">

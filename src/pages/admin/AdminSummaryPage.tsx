@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BarberPerformance } from '@/components/admin/summary/BarberPerformance';
+import { CancellationReasons } from '@/components/admin/summary/CancellationReasons';
+import { ConversionCard } from '@/components/admin/summary/ConversionCard';
+import { FunnelChart } from '@/components/admin/summary/FunnelChart';
+import { QrPaymentResult } from '@/components/admin/summary/QrPaymentResult';
+import { ServiceViews } from '@/components/admin/summary/ServiceViews';
 import { GrossIncomeCard } from '@/components/admin/summary/GrossIncomeCard';
 import { SummaryStats } from '@/components/admin/summary/SummaryStats';
 import { WeeklyIncomeChart } from '@/components/admin/summary/WeeklyIncomeChart';
@@ -9,6 +14,7 @@ import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { SegmentedTabs } from '@/components/ui';
 import { useNow } from '@/hooks/useNow';
 import { changeLabel, getAdminSummary, type AdminSummary } from '@/services/adminSummaryService';
+import { getAdminConversion, type AdminConversion } from '@/services/adminConversionService';
 import { localDateKey } from '@/services/appointmentService';
 import { dateAt } from '@/services/availabilityService';
 import { monthOf, periodRange, type CashMode } from '@/services/cashService';
@@ -43,6 +49,48 @@ function periodTitle(mode: CashMode, from: string): string {
 type LoadState =
   | { key: string; status: 'ready'; summary: AdminSummary }
   | { key: string; status: 'error'; message: string };
+
+type ConversionState =
+  | { key: string; status: 'ready'; data: AdminConversion }
+  | { key: string; status: 'error'; message: string };
+
+const PERIOD_TEXT: Record<CashMode, string> = {
+  day: 'este día',
+  week: 'esta semana',
+  month: 'este mes',
+};
+
+/** Contenido de la pestaña Conversión (resumen-conversion D6). */
+function ConversionTab({
+  state,
+  mode,
+  onRetry,
+}: {
+  state: ConversionState | null;
+  mode: CashMode;
+  onRetry: () => void;
+}) {
+  if (state?.status === 'error') return <SectionError message={state.message} onRetry={onRetry} />;
+  if (!state) {
+    return (
+      <div aria-busy="true" aria-label="Cargando conversión" className="flex flex-col gap-3">
+        <Skeleton className="h-[120px]" />
+        <Skeleton className="h-[420px]" />
+        <Skeleton className="h-[140px]" />
+      </div>
+    );
+  }
+  const { data } = state;
+  return (
+    <div className="flex flex-col gap-4">
+      <ConversionCard data={data} periodText={PERIOD_TEXT[mode]} />
+      <FunnelChart data={data} />
+      <QrPaymentResult data={data} />
+      <ServiceViews data={data} />
+      <CancellationReasons data={data} />
+    </div>
+  );
+}
 
 /** Contenido de la pestaña Caja (resumen-caja D3). */
 function CashTab({
@@ -99,6 +147,7 @@ export default function AdminSummaryPage() {
   const [state, setState] = useState<LoadState | null>(null);
   // Puntos del calendario de la última respuesta, para que no parpadeen mientras carga.
   const [dots, setDots] = useState<ReadonlySet<string>>(new Set());
+  const [conversion, setConversion] = useState<ConversionState | null>(null);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   const key = `${mode}|${anchor}|${month}|${attempt}`;
@@ -121,6 +170,25 @@ export default function AdminSummaryPage() {
     // `key` resume periodo, mes e intento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // La conversión solo se pide con su pestaña abierta (misma clave de periodo).
+  const conversionKey = `${mode}|${anchor}|${attempt}`;
+  useEffect(() => {
+    if (tab !== 'conversion') return;
+    let live = true;
+    getAdminConversion({ mode, anchor, month }).then(
+      (data) => live && setConversion({ key: conversionKey, status: 'ready', data }),
+      (error: Error) => {
+        console.error('Conversión: no se pudo cargar', error);
+        if (live) setConversion({ key: conversionKey, status: 'error', message: error.message });
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // `conversionKey` resume periodo e intento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversionKey, tab]);
 
   const changeMonth = (next: string) => {
     setMonth(next);
@@ -154,7 +222,11 @@ export default function AdminSummaryPage() {
           <CashTab state={state?.key === key ? state : null} mode={mode} onRetry={retry} />
         </SegmentedTabs.Panel>
         <SegmentedTabs.Panel value="conversion" className="pt-4">
-          <ComingSoon title="Conversión" card="[admin] resumen-conversion" />
+          <ConversionTab
+            state={conversion?.key === conversionKey ? conversion : null}
+            mode={mode}
+            onRetry={retry}
+          />
         </SegmentedTabs.Panel>
         <SegmentedTabs.Panel value="demanda" className="pt-4">
           <ComingSoon title="Demanda" card="[admin] resumen-demanda" />

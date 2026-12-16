@@ -9,6 +9,7 @@ import { useCatalog, type CatalogData } from '@/hooks/useCatalog';
 import { cn } from '@/lib/cn';
 import { useBooking } from '@/store/booking';
 import type { Barber, ServiceItem } from '@/types';
+import { trackFunnel } from '@/services/funnelService';
 
 interface Option {
   service: ServiceItem;
@@ -72,7 +73,10 @@ export default function ServiceStepPage() {
       step={1}
       title="Selecciona el Servicio"
       canContinue={selected !== null}
-      onContinue={() => void navigate('/reservar/barbero')}
+      onContinue={() => {
+        trackFunnel('service_chosen');
+        void navigate('/reservar/barbero');
+      }}
     >
       {section.status === 'loading' && (
         <div className="flex flex-col gap-4">
@@ -113,7 +117,10 @@ export default function ServiceStepPage() {
                   price={price}
                   priceIsFrom={!filterBarber}
                   checked={selected === service.id}
-                  onSelect={() => selectService(service.id, offeredBy(service.id))}
+                  onSelect={() => {
+                    trackFunnel('service_view', service.id);
+                    selectService(service.id, offeredBy(service.id));
+                  }}
                 />
               ))}
             </ul>

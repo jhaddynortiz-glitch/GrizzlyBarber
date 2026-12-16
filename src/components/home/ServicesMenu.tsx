@@ -7,6 +7,7 @@ import { CATEGORY_LABEL } from '@/lib/serviceLabels';
 import type { CatalogEntry } from '@/services/catalogService';
 import { SectionError, Skeleton } from './SectionError';
 import { SectionHeading } from './SectionHeading';
+import { trackFunnel } from '@/services/funnelService';
 import type { CatalogData, Section } from './useHomeData';
 
 function ServiceRow({ entry }: { entry: CatalogEntry }) {
@@ -61,6 +62,7 @@ function ServiceRow({ entry }: { entry: CatalogEntry }) {
         <Link
           to={`/reservar?servicio=${encodeURIComponent(service.id)}`}
           aria-label={`Sumar ${service.name}`}
+          onClick={() => trackFunnel('service_view', service.id)}
           className={cn(
             'rounded bg-surface-high px-3 py-1 font-display text-[10px] font-bold uppercase leading-[14px] tracking-[0.05em] text-tertiary hover:bg-surface-highest',
             focusRing,

@@ -11,6 +11,13 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { requireAdmin, requireBarber, requireClient } from './access.js';
 import { getAdminSummary as getAdminSummaryInDb, parseSummaryInput } from './admin/summary.js';
+import { getAdminConversion as getAdminConversionInDb } from './admin/conversion.js';
+import {
+  confirmedToCount,
+  countConfirmedBooking as countConfirmedBookingInDb,
+  parseFunnelEvent,
+  trackFunnelEvent as trackFunnelEventInDb,
+} from './metrics/funnel.js';
 import { cancelAppointment as cancelInDb } from './booking/cancel.js';
 import {
   parsePaymentReport,
@@ -446,4 +453,29 @@ export const getAdminSummary = onCall(async (request) => {
   } catch (error) {
     throw toHttps(error);
   }
+});
+
+/** Resumen · Conversión del panel (resumen-conversion D5, AD3). */
+export const getAdminConversion = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await getAdminConversionInDb(db, parseSummaryInput(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** La web informa un paso del embudo; con o sin sesión, una vez por sesión y día (AD6, D2). */
+export const trackFunnelEvent = onCall(async (request) => {
+  try {
+    return await trackFunnelEventInDb(db, parseFunnelEvent(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Cuenta las citas de la app que pasan a confirmadas y su servicio (resumen-conversion D4). */
+export const countConfirmedBooking = onDocumentWritten('appointments/{id}', async (event) => {
+  if (!confirmedToCount(event.data?.before.data(), event.data?.after.data())) return;
+  await countConfirmedBookingInDb(db, event.params.id);
 });

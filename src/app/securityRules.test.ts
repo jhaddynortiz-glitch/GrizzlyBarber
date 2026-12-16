@@ -45,6 +45,10 @@ describe('firestore.rules · admin', () => {
     },
   );
 
+  it('metrics_daily (embudo) es solo del servidor', () => {
+    expect(matchBlock(firestore, '/metrics_daily/')).toContain('allow read, write: if false;');
+  });
+
   it('adminLog no se lee desde la app', () => {
     expect(matchBlock(firestore, '/adminLog/')).toContain('allow read, write: if false;');
   });

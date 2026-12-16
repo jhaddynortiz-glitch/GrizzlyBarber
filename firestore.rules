@@ -153,5 +153,10 @@ service cloud.firestore {
     match /adminLog/{logId} {
       allow read, write: if false;
     }
+
+    // Contadores del embudo (AD6): solo servidor; el admin los ve por getAdminConversion.
+    match /metrics_daily/{document=**} {
+      allow read, write: if false;
+    }
   }
 }

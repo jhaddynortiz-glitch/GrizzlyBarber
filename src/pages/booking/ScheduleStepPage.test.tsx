@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBooking } from '@/store/booking';
 import type { Barber, ServiceItem, Slot } from '@/types';
+import { trackFunnel } from '@/services/funnelService';
 
 const service: ServiceItem = {
   id: 'fade',
@@ -217,6 +218,7 @@ describe('Paso 3 · Selecciona día y hora', () => {
     await userEvent.click(screen.getByText('14:00'));
     expect(useBooking.getState()).toMatchObject({ date: '2026-11-24', startTime: '14:00' });
     await userEvent.click(continueButton());
+    expect(trackFunnel).toHaveBeenCalledWith('slot_chosen');
     expect(router.state.location.pathname).toBe('/reservar/pago');
   });
 

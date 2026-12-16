@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBooking } from '@/store/booking';
 import type { Barber, ServiceItem } from '@/types';
+import { trackFunnel } from '@/services/funnelService';
 
 const service = (id: string, name: string): ServiceItem => ({
   id,
@@ -147,7 +148,9 @@ describe('Paso 2 · Selecciona a tu Barbero', () => {
     await userEvent.click(screen.getByText('Mateo Silva'));
     expect(radio('Mateo Silva')).toBeChecked();
     expect(radio('Lucas Navarro')).not.toBeChecked();
+    expect(trackFunnel).not.toHaveBeenCalledWith('barber_chosen');
     await userEvent.click(next());
+    expect(trackFunnel).toHaveBeenCalledWith('barber_chosen');
     expect(router.state.location.pathname).toBe('/reservar/horario');
   });
 

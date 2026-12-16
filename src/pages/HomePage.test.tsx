@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSession } from '@/store/session';
 import type { Appointment, Barber, Review, ServiceItem } from '@/types';
+import { trackFunnel } from '@/services/funnelService';
 
 const service = (over: Partial<ServiceItem>): ServiceItem => ({
   id: 'fade-signature',
@@ -132,6 +133,7 @@ describe('HomePage', () => {
     ).toBeInTheDocument();
     const fade = await screen.findByRole('link', { name: 'Sumar Fade Signature' });
     expect(fade).toHaveAttribute('href', '/reservar?servicio=fade-signature');
+    expect(trackFunnel).toHaveBeenCalledWith('home_visit');
     expect(screen.getByText('TOP')).toBeInTheDocument();
     expect(screen.getAllByText('Cabello').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Incluye: Lavado express · Toalla caliente/)).toBeInTheDocument();

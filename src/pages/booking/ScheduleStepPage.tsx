@@ -11,6 +11,7 @@ import { useCatalog } from '@/hooks/useCatalog';
 import { forPair } from '@/lib/coupon';
 import { BOOKING_DAYS, type DayAvailability } from '@/services/availabilityService';
 import { useBooking } from '@/store/booking';
+import { trackFunnel } from '@/services/funnelService';
 
 const isFree = (days: DayAvailability[], date: string | null, time: string | null) => {
   const day = days.find((d) => d.date === date);
@@ -71,7 +72,10 @@ export default function ScheduleStepPage() {
       title="Selecciona día y hora"
       subtitle={entry && barber ? `${entry.service.name} · ${barber.name}` : undefined}
       canContinue={savedIsFree}
-      onContinue={() => void navigate('/reservar/pago')}
+      onContinue={() => {
+        trackFunnel('slot_chosen');
+        void navigate('/reservar/pago');
+      }}
     >
       {(catalog.status === 'loading' || (offers && availability.status === 'loading')) && (
         <div className="flex flex-col gap-4">
@@ -118,6 +122,7 @@ export default function ScheduleStepPage() {
                 type="button"
                 onClick={() => {
                   selectSlot(days[0].date, days[0].current!);
+                  trackFunnel('slot_chosen');
                   void navigate('/reservar/pago');
                 }}
                 className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 font-display text-sm font-bold text-on-primary hover:bg-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
