@@ -1,10 +1,14 @@
-import { ArrowRight, Minus, Plus, Scissors, X } from 'lucide-react';
+import { ArrowRight, Minus, Plus, Scissors, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BottomSheet, Button, TextField, Toggle } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { cn } from '@/lib/cn';
 import { SERVICE_CATEGORY_OPTIONS } from '@/lib/serviceLabels';
-import { saveCatalogService, uploadServiceImage } from '@/services/adminCatalogService';
+import {
+  deleteCatalogService,
+  saveCatalogService,
+  uploadServiceImage,
+} from '@/services/adminCatalogService';
 import type { ServiceCategory, ServiceItem } from '@/types';
 
 const MIN_DURATION = 30;
@@ -47,7 +51,10 @@ export function ServiceFormSheet({ open, service, onOpenChange, onSaved }: Servi
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const busy = saving || deleting;
 
   useEffect(() => {
     return () => {
@@ -172,10 +179,25 @@ export function ServiceFormSheet({ open, service, onOpenChange, onSaved }: Servi
     }
   };
 
+  const handleDelete = async () => {
+    if (!service) return;
+    setError(null);
+    setDeleting(true);
+    try {
+      await deleteCatalogService(service.id);
+      onSaved();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'No pudimos eliminar el servicio.');
+      setConfirmingDelete(false);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <BottomSheet
       open={open}
-      onOpenChange={(nextOpen) => !saving && onOpenChange(nextOpen)}
+      onOpenChange={(nextOpen) => !busy && onOpenChange(nextOpen)}
       title="Configurar servicio"
       description="Disponible en el catálogo para tus barberos"
     >
@@ -441,10 +463,60 @@ export function ServiceFormSheet({ open, service, onOpenChange, onSaved }: Servi
           </p>
         )}
 
-        <Button type="submit" variant="gradient" fullWidth loading={saving}>
+        <Button type="submit" variant="gradient" fullWidth loading={saving} disabled={deleting}>
           Guardar servicio
           <ArrowRight aria-hidden className="h-4 w-4" />
         </Button>
+
+        {service &&
+          (!confirmingDelete ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setError(null);
+                setConfirmingDelete(true);
+              }}
+              className={cn(
+                'bg-error-container/20 hover:bg-error-container/40 inline-flex items-center justify-center gap-1.5 rounded-xl border border-error/40 px-4 py-2.5 font-display text-xs font-bold text-error transition-colors disabled:opacity-50',
+                focusRing,
+              )}
+            >
+              <Trash2 aria-hidden className="h-3.5 w-3.5" />
+              Eliminar servicio
+            </button>
+          ) : (
+            <div className="bg-error-container/20 flex flex-col gap-2.5 rounded-xl border border-error/40 p-3">
+              <p className="text-xs text-on-surface">
+                ¿Eliminar <span className="font-semibold">{service.name}</span>? Solo se puede
+                borrar si no tiene citas registradas.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setConfirmingDelete(false)}
+                  className={cn(
+                    'h-10 rounded-lg bg-surface-high px-3 font-display text-xs font-bold text-on-surface hover:bg-surface-highest disabled:opacity-50',
+                    focusRing,
+                  )}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleDelete()}
+                  className={cn(
+                    'h-10 rounded-lg bg-error px-3 font-display text-xs font-bold text-black hover:opacity-90 disabled:opacity-50',
+                    focusRing,
+                  )}
+                >
+                  {deleting ? 'Eliminando…' : 'Confirmar eliminación'}
+                </button>
+              </div>
+            </div>
+          ))}
       </form>
     </BottomSheet>
   );

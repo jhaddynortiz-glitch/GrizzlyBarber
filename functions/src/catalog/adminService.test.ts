@@ -1,10 +1,13 @@
-import type { Firestore } from 'firebase-admin/firestore';
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { describe, expect, it, vi } from 'vitest';
 import { BookingError } from '../booking/store.js';
 import {
+  deleteCatalogService,
+  parseDeleteCatalogService,
   parseSaveCatalogService,
   parseToggleCatalogService,
   saveCatalogService,
+  serviceStoragePath,
   toggleCatalogService,
 } from './adminService.js';
 
@@ -221,6 +224,184 @@ describe('toggleCatalogService', () => {
     const { db } = fakeAdminDb([]);
     await expect(
       toggleCatalogService(db, 'admin-2', { serviceId: 'inexistente', active: false }),
+    ).rejects.toThrow('Ese servicio no existe en el catálogo.');
+  });
+});
+
+describe('parseDeleteCatalogService y serviceStoragePath', () => {
+  it('valida serviceId válido y rechaza caracteres inválidos', () => {
+    expect(parseDeleteCatalogService({ serviceId: 'gold-experience' })).toEqual({
+      serviceId: 'gold-experience',
+    });
+    expect(() => parseDeleteCatalogService({ serviceId: 'GOLD!' })).toThrow(BookingError);
+    expect(() => parseDeleteCatalogService({})).toThrow(BookingError);
+  });
+
+  it('extrae el path en Storage solo si apunta a services/', () => {
+    expect(
+      serviceStoragePath(
+        'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/services%2Fgold%2Fcover.jpg?alt=media',
+      ),
+    ).toBe('services/gold/cover.jpg');
+    expect(
+      serviceStoragePath(
+        'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/receipts%2Fu1%2Fa1.jpg?alt=media',
+      ),
+    ).toBeNull();
+    expect(serviceStoragePath('/images/services/gold.jpg')).toBeNull();
+  });
+});
+
+function fakeDeleteDb({
+  services = [],
+  hasAppointment = false,
+  barbers = [],
+  coupons = [],
+}: {
+  services?: { id: string; name: string; imageUrl?: string }[];
+  hasAppointment?: boolean;
+  barbers?: { id: string; offerings: Record<string, unknown> }[];
+  coupons?: { id: string; serviceIds: string[] }[];
+}) {
+  const deletes: string[] = [];
+  const updates: { path: string; data: Record<string, unknown> }[] = [];
+  const creates: { path: string; data: Record<string, unknown> }[] = [];
+  let logSeq = 0;
+
+  const tx = {
+    get: vi.fn((target: { path: string; kind?: string }) => {
+      if (target.kind === 'appt-query') {
+        return Promise.resolve({ empty: !hasAppointment });
+      }
+      if (target.kind === 'barbers-col') {
+        return Promise.resolve({
+          docs: barbers.map((b) => ({
+            id: b.id,
+            ref: { path: `barbers/${b.id}` },
+            get: (k: string) => (b as Record<string, unknown>)[k],
+          })),
+        });
+      }
+      if (target.kind === 'coupons-query') {
+        return Promise.resolve({
+          docs: coupons.map((c) => ({
+            id: c.id,
+            ref: { path: `coupons/${c.id}` },
+          })),
+        });
+      }
+      const id = target.path.replace('services/', '');
+      const found = services.find((s) => s.id === id);
+      return Promise.resolve({
+        id,
+        exists: Boolean(found),
+        get: (k: string) => (found as Record<string, unknown> | undefined)?.[k],
+      });
+    }),
+    delete: vi.fn((ref: { path: string }) => {
+      deletes.push(ref.path);
+    }),
+    update: vi.fn((ref: { path: string }, data: Record<string, unknown>) => {
+      updates.push({ path: ref.path, data });
+    }),
+    create: vi.fn((ref: { path: string }, data: Record<string, unknown>) => {
+      creates.push({ path: ref.path, data });
+    }),
+  };
+
+  const db = {
+    doc: (path: string) => ({ path }),
+    collection: (path: string) => {
+      if (path === 'appointments') {
+        return {
+          where: () => ({
+            limit: () => ({ path, kind: 'appt-query' }),
+          }),
+        };
+      }
+      if (path === 'barbers') return { path, kind: 'barbers-col' };
+      if (path === 'coupons') {
+        return {
+          where: () => ({ path, kind: 'coupons-query' }),
+        };
+      }
+      return {
+        path,
+        kind: 'collection',
+        doc: () => ({ path: `${path}/log-${++logSeq}` }),
+      };
+    },
+    runTransaction: (fn: (t: typeof tx) => Promise<void>) => fn(tx),
+  } as unknown as Firestore;
+
+  return { db, deletes, updates, creates };
+}
+
+describe('deleteCatalogService', () => {
+  it('rechaza eliminar si existe al menos una cita y no muta la base de datos', async () => {
+    const cleanupImage = vi.fn(() => Promise.resolve());
+    const { db, deletes, updates, creates } = fakeDeleteDb({
+      services: [
+        {
+          id: 'gold',
+          name: 'Gold Experience',
+          imageUrl: 'https://storage.googleapis.com/demo/services/gold/a.jpg',
+        },
+      ],
+      hasAppointment: true,
+      barbers: [{ id: 'mateo', offerings: { gold: { price: 50, active: true } } }],
+    });
+
+    await expect(
+      deleteCatalogService(db, 'admin-1', { serviceId: 'gold' }, cleanupImage),
+    ).rejects.toThrow('ya tiene citas registradas');
+    expect(deletes).toHaveLength(0);
+    expect(updates).toHaveLength(0);
+    expect(creates).toHaveLength(0);
+    expect(cleanupImage).not.toHaveBeenCalled();
+  });
+
+  it('elimina servicio sin citas, limpia barberos y cupones, limpia foto y registra en adminLog', async () => {
+    const cleanupImage = vi.fn(() => Promise.resolve());
+    const imageUrl =
+      'https://firebasestorage.googleapis.com/v0/b/demo/o/services%2Fdraft-1%2Ffoto.jpg?alt=media';
+    const { db, deletes, updates, creates } = fakeDeleteDb({
+      services: [{ id: 'kids', name: 'Kids Session', imageUrl }],
+      hasAppointment: false,
+      barbers: [
+        { id: 'mateo', offerings: { kids: { price: 40, active: false }, gold: { price: 50 } } },
+        { id: 'lucas', offerings: { gold: { price: 55 } } },
+      ],
+      coupons: [{ id: 'PROMO10', serviceIds: ['gold', 'kids'] }],
+    });
+
+    const res = await deleteCatalogService(db, 'admin-1', { serviceId: 'kids' }, cleanupImage);
+
+    expect(res).toEqual({ serviceId: 'kids' });
+    expect(deletes).toEqual(['services/kids']);
+    expect(updates).toEqual([
+      { path: 'barbers/mateo', data: { 'offerings.kids': FieldValue.delete() } },
+      { path: 'coupons/PROMO10', data: { serviceIds: FieldValue.arrayRemove('kids') } },
+    ]);
+    expect(creates).toHaveLength(1);
+    expect(creates[0].data).toMatchObject({
+      adminId: 'admin-1',
+      action: 'delete-service',
+      target: 'services/kids',
+      details: { name: 'Kids Session', hadImage: true },
+    });
+    expect(cleanupImage).toHaveBeenCalledWith('kids', imageUrl);
+  });
+
+  it('falla con not-found si el servicio no existe', async () => {
+    const { db } = fakeDeleteDb({ services: [] });
+    await expect(
+      deleteCatalogService(
+        db,
+        'admin-1',
+        { serviceId: 'no-existe' },
+        vi.fn(() => Promise.resolve()),
+      ),
     ).rejects.toThrow('Ese servicio no existe en el catálogo.');
   });
 });

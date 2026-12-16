@@ -8,6 +8,7 @@ import {
   type Firestore,
   type UpdateData,
 } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { z } from 'zod';
 import { logAdminAction } from '../admin/log.js';
 import { BookingError } from '../booking/store.js';
@@ -94,8 +95,14 @@ export const toggleCatalogServiceSchema = z.object({
 
 export type ToggleCatalogServiceInput = z.infer<typeof toggleCatalogServiceSchema>;
 
-export function parseSaveCatalogService(data: unknown): SaveCatalogServiceInput {
-  const parsed = saveCatalogServiceSchema.safeParse(data);
+export const deleteCatalogServiceSchema = z.object({
+  serviceId: z.string().trim().regex(SERVICE_ID_RE, 'Identificador de servicio inválido.'),
+});
+
+export type DeleteCatalogServiceInput = z.infer<typeof deleteCatalogServiceSchema>;
+
+function parseWith<T>(schema: z.ZodType<T>, data: unknown): T {
+  const parsed = schema.safeParse(data);
   if (!parsed.success) {
     const message = parsed.error.issues[0]?.message ?? 'Revisa los datos del servicio.';
     throw new BookingError('invalid', message);
@@ -103,13 +110,16 @@ export function parseSaveCatalogService(data: unknown): SaveCatalogServiceInput 
   return parsed.data;
 }
 
+export function parseSaveCatalogService(data: unknown): SaveCatalogServiceInput {
+  return parseWith(saveCatalogServiceSchema, data);
+}
+
 export function parseToggleCatalogService(data: unknown): ToggleCatalogServiceInput {
-  const parsed = toggleCatalogServiceSchema.safeParse(data);
-  if (!parsed.success) {
-    const message = parsed.error.issues[0]?.message ?? 'Revisa los datos del servicio.';
-    throw new BookingError('invalid', message);
-  }
-  return parsed.data;
+  return parseWith(toggleCatalogServiceSchema, data);
+}
+
+export function parseDeleteCatalogService(data: unknown): DeleteCatalogServiceInput {
+  return parseWith(deleteCatalogServiceSchema, data);
 }
 
 /**
@@ -243,4 +253,115 @@ export async function toggleCatalogService(
   });
 
   return { serviceId: input.serviceId, active: input.active };
+}
+
+/** Extrae la ruta dentro del bucket si `imageUrl` apunta a un archivo bajo `services/`. */
+export function serviceStoragePath(imageUrl: string | undefined): string | null {
+  if (!imageUrl || !imageUrl.startsWith('https://')) return null;
+  try {
+    const url = new URL(imageUrl);
+    const oIndex = url.pathname.indexOf('/o/');
+    if (oIndex >= 0) {
+      const decoded = decodeURIComponent(url.pathname.slice(oIndex + 3));
+      return decoded.startsWith('services/') ? decoded : null;
+    }
+    const bucketMarker = '/services/';
+    const sIndex = url.pathname.indexOf(bucketMarker);
+    if (sIndex >= 0) {
+      return decodeURIComponent(url.pathname.slice(sIndex + 1));
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function defaultCleanupServiceImage(serviceId: string, imageUrl?: string): Promise<void> {
+  try {
+    const bucket = getStorage().bucket();
+    const objectPath = serviceStoragePath(imageUrl);
+    if (objectPath) {
+      await bucket.file(objectPath).delete({ ignoreNotFound: true });
+    }
+    await bucket.deleteFiles({ prefix: `services/${serviceId}/` });
+  } catch {
+    // Limpieza best-effort en Storage: no debe revertir una eliminación válida en Firestore.
+  }
+}
+
+/**
+ * Elimina un servicio del catálogo base únicamente si no tiene citas asociadas en `appointments`.
+ * Limpia ofertas en `barbers`, referencias en `coupons.serviceIds`, foto en Storage y audita en `adminLog`.
+ */
+export async function deleteCatalogService(
+  db: Firestore,
+  adminId: string,
+  input: DeleteCatalogServiceInput,
+  cleanupImage: (
+    serviceId: string,
+    imageUrl?: string,
+  ) => Promise<void> = defaultCleanupServiceImage,
+): Promise<{ serviceId: string }> {
+  let storedImageUrl: string | undefined;
+
+  await db.runTransaction(async (tx) => {
+    const serviceRef = db.doc(`services/${input.serviceId}`);
+    const serviceSnap = await tx.get(serviceRef);
+    if (!serviceSnap.exists) {
+      throw new BookingError('not-found', 'Ese servicio no existe en el catálogo.');
+    }
+
+    const apptSnap = await tx.get(
+      db.collection('appointments').where('serviceId', '==', input.serviceId).limit(1),
+    );
+    if (!apptSnap.empty) {
+      throw new BookingError(
+        'precondition',
+        'No se puede eliminar este servicio porque ya tiene citas registradas. Desactívalo para ocultarlo del catálogo.',
+      );
+    }
+
+    const [barbersSnap, couponsSnap] = await Promise.all([
+      tx.get(db.collection('barbers')),
+      tx.get(db.collection('coupons').where('serviceIds', 'array-contains', input.serviceId)),
+    ]);
+
+    const rawUrl: unknown = serviceSnap.get('imageUrl');
+    if (typeof rawUrl === 'string' && rawUrl) storedImageUrl = rawUrl;
+    const serviceName: unknown = serviceSnap.get('name');
+
+    tx.delete(serviceRef);
+
+    for (const barberDoc of barbersSnap.docs) {
+      const offerings = barberDoc.get('offerings') as Record<string, unknown> | undefined;
+      if (offerings && Object.prototype.hasOwnProperty.call(offerings, input.serviceId)) {
+        tx.update(barberDoc.ref, {
+          [`offerings.${input.serviceId}`]: FieldValue.delete(),
+        });
+      }
+    }
+
+    for (const couponDoc of couponsSnap.docs) {
+      tx.update(couponDoc.ref, {
+        serviceIds: FieldValue.arrayRemove(input.serviceId),
+      });
+    }
+
+    await logAdminAction(
+      db,
+      {
+        adminId,
+        action: 'delete-service',
+        target: `services/${input.serviceId}`,
+        details: {
+          name: typeof serviceName === 'string' ? serviceName : input.serviceId,
+          hadImage: Boolean(storedImageUrl),
+        },
+      },
+      tx,
+    );
+  });
+
+  await cleanupImage(input.serviceId, storedImageUrl);
+  return { serviceId: input.serviceId };
 }

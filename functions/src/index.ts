@@ -20,6 +20,8 @@ import { cancelByBarber as cancelByBarberInDb, parseBarberCancel } from './booki
 import { parseOffering, setOffering as setOfferingInDb } from './catalog/offering.js';
 import { createService as createServiceInDb, parseService } from './catalog/service.js';
 import {
+  deleteCatalogService as deleteCatalogServiceInDb,
+  parseDeleteCatalogService,
   parseSaveCatalogService,
   parseToggleCatalogService,
   saveCatalogService as saveCatalogServiceInDb,
@@ -419,6 +421,17 @@ export const toggleCatalogService = onCall(async (request) => {
   try {
     const input = parseToggleCatalogService(request.data);
     return await toggleCatalogServiceInDb(db, adminId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El admin elimina un servicio base sin citas asociadas y limpia referencias (eliminar-servicio-catalogo D1). */
+export const deleteCatalogService = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    const input = parseDeleteCatalogService(request.data);
+    return await deleteCatalogServiceInDb(db, adminId, input);
   } catch (error) {
     throw toHttps(error);
   }

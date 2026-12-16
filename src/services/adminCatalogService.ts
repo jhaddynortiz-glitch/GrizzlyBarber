@@ -91,3 +91,17 @@ export async function toggleCatalogService(
     throw callableError(error, 'No pudimos actualizar el estado del servicio. Intenta de nuevo.');
   }
 }
+
+/** Elimina permanentemente un servicio sin citas vía Cloud Function `deleteCatalogService`. */
+export async function deleteCatalogService(serviceId: string): Promise<{ serviceId: string }> {
+  try {
+    const call = httpsCallable<{ serviceId: string }, { serviceId: string }>(
+      functions,
+      'deleteCatalogService',
+    );
+    const { data } = await call({ serviceId });
+    return data;
+  } catch (error) {
+    throw callableError(error, 'No pudimos eliminar el servicio. Intenta de nuevo.');
+  }
+}

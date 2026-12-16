@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   listBarbers: vi.fn(),
   saveCatalogService: vi.fn(),
   toggleCatalogService: vi.fn(),
+  deleteCatalogService: vi.fn(),
   uploadServiceImage: vi.fn(),
   signOut: vi.fn(),
 }));
@@ -22,6 +23,7 @@ vi.mock('@/services/catalogService', async (importOriginal) => ({
 vi.mock('@/services/adminCatalogService', () => ({
   saveCatalogService: api.saveCatalogService,
   toggleCatalogService: api.toggleCatalogService,
+  deleteCatalogService: api.deleteCatalogService,
   uploadServiceImage: api.uploadServiceImage,
 }));
 
@@ -117,6 +119,7 @@ beforeEach(() => {
   api.listBarbers.mockResolvedValue(barbersFixture);
   api.saveCatalogService.mockResolvedValue({ serviceId: 'nuevo-servicio', created: true });
   api.toggleCatalogService.mockResolvedValue({ serviceId: 'gold', active: false });
+  api.deleteCatalogService.mockResolvedValue({ serviceId: 'kids' });
   api.uploadServiceImage.mockResolvedValue('https://storage.googleapis.com/demo/nuevo.jpg');
 });
 
@@ -202,5 +205,42 @@ describe('AdminBusinessPage', () => {
     expect(
       await screen.findByRole('button', { name: 'Activar Gold Experience' }),
     ).toBeInTheDocument();
+  });
+
+  it('muestra Eliminar servicio solo al editar, exige confirmación y recarga al borrar', async () => {
+    renderPage();
+    await screen.findByText('CATÁLOGO BASE (2)');
+
+    await userEvent.click(screen.getByRole('button', { name: /Servicio/ }));
+    expect(screen.queryByRole('button', { name: 'Eliminar servicio' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+    api.listAllServices.mockResolvedValueOnce([servicesFixture[0]]);
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Kids Session' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar servicio' }));
+    expect(
+      screen.getByText(/Solo se puede borrar si no tiene citas registradas/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+    expect(api.deleteCatalogService).toHaveBeenCalledWith('kids');
+    expect(await screen.findByText('CATÁLOGO BASE (1)')).toBeInTheDocument();
+  });
+
+  it('muestra el error del servidor y mantiene la hoja abierta si el servicio tiene citas', async () => {
+    api.deleteCatalogService.mockRejectedValueOnce(
+      new Error('No se puede eliminar este servicio porque ya tiene citas registradas.'),
+    );
+    renderPage();
+    await screen.findByText('CATÁLOGO BASE (2)');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Gold Experience' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar servicio' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se puede eliminar este servicio porque ya tiene citas registradas.',
+    );
+    expect(screen.getByRole('heading', { name: 'Configurar servicio' })).toBeInTheDocument();
   });
 });
