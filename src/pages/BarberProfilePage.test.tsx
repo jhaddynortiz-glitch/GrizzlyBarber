@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   setDayInactive: vi.fn(() => Promise.resolve()),
   setExtraDay: vi.fn(() => Promise.resolve()),
   saveOffering: vi.fn(() => Promise.resolve()),
+  createService: vi.fn(() => Promise.resolve({ serviceId: 'corte-mascarilla' })),
   saveBlockRule: vi.fn(),
 }));
 vi.mock('@/config/firestore', () => ({ db: {} }));
@@ -41,6 +42,7 @@ vi.mock('@/services/barberProfileService', async (importOriginal) => ({
   setDayInactive: api.setDayInactive,
   setExtraDay: api.setExtraDay,
   saveOffering: api.saveOffering,
+  createService: api.createService,
 }));
 
 vi.mock('@/services/blockRules', async (importOriginal) => ({
@@ -328,14 +330,52 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     );
   });
 
-  it('con todos los servicios ofrecidos, "Agregar servicio" se deshabilita y lo explica', async () => {
+  it('con todos los servicios ofrecidos, "Agregar servicio" sigue activo y permite crear uno nuevo', async () => {
     api.listServices.mockResolvedValue([
       service('fade', 'Fade Signature'),
       service('barba', 'Ritual de Barba'),
     ]);
     renderPage();
-    expect(await screen.findByRole('button', { name: /Agregar servicio/ })).toBeDisabled();
-    expect(screen.getByText(/Ya ofreces todos los servicios del catálogo/)).toBeInTheDocument();
+    const addButton = await screen.findByRole('button', { name: /Agregar servicio/ });
+    expect(addButton).toBeEnabled();
+    await userEvent.click(addButton);
+
+    const sheet = await screen.findByRole('dialog', { name: 'Agregar servicio' });
+    await userEvent.type(within(sheet).getByLabelText(/Nombre del servicio/), 'Corte + Mascarilla');
+    await userEvent.type(
+      within(sheet).getByLabelText(/Descripción corta/),
+      'Corte personalizado con mascarilla facial.',
+    );
+    await userEvent.type(within(sheet).getByLabelText(/Precio/), '85');
+    await userEvent.click(within(sheet).getByRole('radio', { name: '30 min' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Crear y activar servicio' }));
+    expect(api.createService).toHaveBeenCalledWith({
+      name: 'Corte + Mascarilla',
+      description: 'Corte personalizado con mascarilla facial.',
+      price: 85,
+      durationMinutes: 30,
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Servicio creado y activado en tu perfil.',
+    );
+  });
+
+  it('muestra error del servidor si el nombre del servicio nuevo está duplicado', async () => {
+    api.createService.mockRejectedValueOnce(new Error('Ya existe un servicio con ese nombre.'));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /Agregar servicio/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Agregar servicio' });
+    await userEvent.type(within(sheet).getByLabelText(/Nombre del servicio/), 'Fade Signature');
+    await userEvent.type(
+      within(sheet).getByLabelText(/Descripción corta/),
+      'Descripción de prueba.',
+    );
+    await userEvent.type(within(sheet).getByLabelText(/Precio/), '70');
+    await userEvent.click(within(sheet).getByRole('radio', { name: '60 min' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Crear y activar servicio' }));
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent(
+      'Ya existe un servicio con ese nombre.',
+    );
   });
 
   it('día con cita: avisa antes de marcarlo inactivo', async () => {
@@ -362,29 +402,29 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     );
 
     await userEvent.click(screen.getByRole('button', { name: 'Editar Fade Signature' }));
-    let sheet = await screen.findByRole('dialog', { name: 'Editar servicio' });
+    const sheet = await screen.findByRole('dialog', { name: 'Editar servicio' });
     const price = within(sheet).getByLabelText(/Precio/);
     await userEvent.clear(price);
-    await userEvent.type(price, '80');
-    const duration = within(sheet).getByLabelText(/Duración/);
-    await userEvent.clear(duration);
-    await userEvent.type(duration, '70');
+    await userEvent.type(price, '0');
     await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar servicio' }));
-    expect(within(sheet).getByRole('alert')).toHaveTextContent('entre 30 y 60');
-    await userEvent.clear(duration);
-    await userEvent.type(duration, '50');
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('mayor a 0');
+    await userEvent.clear(price);
+    await userEvent.type(price, '80');
+    await userEvent.click(within(sheet).getByRole('radio', { name: '60 min' }));
     await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar servicio' }));
     expect(api.saveOffering).toHaveBeenLastCalledWith({
       serviceId: 'fade',
       price: 80,
-      durationMinutes: 50,
+      durationMinutes: 60,
       active: true,
     });
 
-    await userEvent.click(await screen.findByRole('button', { name: /Agregar servicio/ }));
-    sheet = await screen.findByRole('dialog', { name: 'Agregar servicio' });
-    await userEvent.click(within(sheet).getByRole('radio', { name: /Spa Capilar/ }));
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar servicio' }));
+    // Un servicio del catálogo no activado todavía aparece desactivado en "Mis servicios" para activarlo con 1 toque.
+    expect(screen.getByRole('button', { name: 'Ofrecer Spa Capilar' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Ofrecer Spa Capilar' }));
     expect(api.saveOffering).toHaveBeenLastCalledWith({
       serviceId: 'spa',
       price: 50,

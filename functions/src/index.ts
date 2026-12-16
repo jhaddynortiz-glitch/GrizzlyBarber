@@ -18,6 +18,7 @@ import {
 } from './booking/paymentReview.js';
 import { cancelByBarber as cancelByBarberInDb, parseBarberCancel } from './booking/barberCancel.js';
 import { parseOffering, setOffering as setOfferingInDb } from './catalog/offering.js';
+import { createService as createServiceInDb, parseService } from './catalog/service.js';
 import {
   parseBlockRule,
   parseHourBlock,
@@ -286,6 +287,23 @@ export const registerWalkIn = onCall(async (request) => {
   }
   try {
     return await registerWalkInInDb(db, barberId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero crea un servicio nuevo en el catálogo y lo activa en su oferta (agregar-servicio-habilitado). */
+export const createService = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  const input = parseService(request.data);
+  if (!input) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Revisa los datos: nombre (3–40), descripción (5–120), precio mayor a 0 y duración entre 30 y 60 min.',
+    );
+  }
+  try {
+    return await createServiceInDb(db, barberId, input);
   } catch (error) {
     throw toHttps(error);
   }

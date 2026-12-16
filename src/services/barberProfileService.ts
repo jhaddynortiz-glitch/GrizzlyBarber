@@ -119,6 +119,29 @@ export async function saveOffering(input: {
   }
 }
 
+/** Crea un servicio nuevo en el catálogo y lo activa en la oferta del barbero (Function `createService`). */
+export async function createService(input: {
+  name: string;
+  description: string;
+  price: number;
+  durationMinutes: number;
+}): Promise<{ serviceId: string }> {
+  try {
+    const call = httpsCallable<typeof input, { serviceId: string }>(functions, 'createService');
+    return (await call(input)).data;
+  } catch (error) {
+    if (
+      error instanceof FirebaseError &&
+      ['functions/invalid-argument', 'functions/permission-denied', 'functions/not-found'].includes(
+        error.code,
+      )
+    ) {
+      throw new Error(error.message);
+    }
+    throw new Error('No pudimos crear el servicio. Intenta de nuevo.');
+  }
+}
+
 export type HourState = 'booked' | 'holding' | 'blocked' | 'free';
 
 export interface ProfileHour {

@@ -20,6 +20,6 @@ async function loadCatalog(): Promise<CatalogData> {
   return { entries: catalogFor(services, barbers), barbers, services };
 }
 
-export function useCatalog(): Section<CatalogData> {
-  return useSection<CatalogData>('catalog', loadCatalog) as Section<CatalogData>;
+export function useCatalog(version = 0): Section<CatalogData> {
+  return useSection<CatalogData>(`catalog:${version}`, loadCatalog) as Section<CatalogData>;
 }

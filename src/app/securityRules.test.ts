@@ -38,9 +38,12 @@ describe('firestore.rules · admin', () => {
     },
   );
 
-  it.each(['/business_config/', '/adminLog/'])('nadie escribe %s desde la app', (path) => {
-    expect(matchBlock(firestore, path)).toMatch(/allow (read, )?write: if false;/);
-  });
+  it.each(['/services/', '/business_config/', '/adminLog/'])(
+    'nadie escribe %s desde la app',
+    (path) => {
+      expect(matchBlock(firestore, path)).toMatch(/allow (read, )?write: if false;/);
+    },
+  );
 
   it('adminLog no se lee desde la app', () => {
     expect(matchBlock(firestore, '/adminLog/')).toContain('allow read, write: if false;');

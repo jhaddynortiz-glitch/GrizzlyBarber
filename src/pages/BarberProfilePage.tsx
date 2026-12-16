@@ -49,7 +49,8 @@ const HOUR_TEXT: Record<ProfileHour['state'], string> = {
 /** Perfil del barbero (Figma 41:16709; perfil-barbero-pantalla). */
 export default function BarberProfilePage() {
   const uid = useSession((s) => s.user?.uid ?? null);
-  const catalog = useCatalog();
+  const [catalogVersion, setCatalogVersion] = useState(0);
+  const catalog = useCatalog(catalogVersion);
   const now = useNow(30_000);
   const days = bookingDays(now);
   const daysKey = days.join(',');
@@ -67,7 +68,7 @@ export default function BarberProfilePage() {
   const [selectedHour, setSelectedHour] = useState<string | null>(null);
   const [confirmInactive, setConfirmInactive] = useState(false);
   const [editing, setEditing] = useState<{
-    services: ServiceItem[];
+    service?: ServiceItem;
     current?: Barber['offerings'][string];
   } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
@@ -161,8 +162,7 @@ export default function BarberProfilePage() {
     run(() => setDayInactive(barberId, day.date, on));
   };
 
-  const offered = catalog.data.services.filter((s) => barber.offerings[s.id]);
-  const notOffered = catalog.data.services.filter((s) => !barber.offerings[s.id]);
+  const services = catalog.data.services;
   const canToggleHour = hour && !hour.past && (hour.state === 'free' || hour.state === 'blocked');
 
   return (
@@ -425,8 +425,12 @@ export default function BarberProfilePage() {
       <section aria-labelledby="services-title" className="flex flex-col gap-4">
         <SectionTitle id="services-title">Mis servicios</SectionTitle>
         <ul className="flex flex-col gap-4">
-          {offered.map((service) => {
-            const offering = barber.offerings[service.id];
+          {services.map((service) => {
+            const offering = barber.offerings[service.id] ?? {
+              price: service.basePrice,
+              durationMinutes: service.baseDuration,
+              active: false,
+            };
             return (
               <li
                 key={service.id}
@@ -438,7 +442,7 @@ export default function BarberProfilePage() {
                 <button
                   type="button"
                   aria-label={`Editar ${service.name}`}
-                  onClick={() => setEditing({ services: [service], current: offering })}
+                  onClick={() => setEditing({ service, current: offering })}
                   className={cn(
                     'flex min-w-0 flex-1 items-center gap-4 rounded-lg text-left',
                     focusRing,
@@ -493,20 +497,10 @@ export default function BarberProfilePage() {
             );
           })}
         </ul>
-        <Button
-          variant="secondary"
-          fullWidth
-          disabled={notOffered.length === 0}
-          onClick={() => setEditing({ services: notOffered })}
-        >
+        <Button variant="secondary" fullWidth onClick={() => setEditing({})}>
           <Scissors aria-hidden className="h-4 w-4" />
           Agregar servicio
         </Button>
-        {notOffered.length === 0 && (
-          <p className="-mt-2 text-center text-xs text-on-surface-variant">
-            Ya ofreces todos los servicios del catálogo. Toca uno para cambiar su precio o pausarlo.
-          </p>
-        )}
       </section>
 
       <AreaSwitchLink to="admin" />
@@ -533,13 +527,18 @@ export default function BarberProfilePage() {
       )}
       {editing && (
         <OfferingSheet
-          key={editing.services.map((s) => s.id).join(',')}
-          services={editing.services}
+          key={editing.current ? (editing.service?.id ?? 'edit') : 'create'}
+          service={editing.service}
           current={editing.current}
           onOpenChange={(open) => !open && setEditing(null)}
-          onSaved={() => {
+          onSaved={(created) => {
             setEditing(null);
-            setNotice({ text: 'Servicio guardado. Las citas ya reservadas conservan su precio.' });
+            if (created) setCatalogVersion((v) => v + 1);
+            setNotice({
+              text: created
+                ? 'Servicio creado y activado en tu perfil.'
+                : 'Servicio guardado. Las citas ya reservadas conservan su precio.',
+            });
           }}
         />
       )}
