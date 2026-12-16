@@ -35,10 +35,10 @@ beforeEach(() => {
 
 describe('Marco del panel de administración', () => {
   it('el header nombra la sección actual', () => {
-    renderAt('/admin');
-    expect(screen.getByText('Super Admin · Resumen')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Resumen' })).toBeInTheDocument();
-    expect(screen.getByText('[admin] resumen-caja')).toBeInTheDocument();
+    renderAt('/admin/barberos');
+    expect(screen.getByText('Super Admin · Barberos')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Barberos' })).toBeInTheDocument();
+    expect(screen.getByText('[admin] gestion-barberos')).toBeInTheDocument();
   });
 
   it('en Usuarios muestra su sección y la tarjeta que la reemplaza', () => {

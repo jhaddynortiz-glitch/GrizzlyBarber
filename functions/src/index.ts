@@ -10,6 +10,7 @@ import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { requireAdmin, requireBarber, requireClient } from './access.js';
+import { getAdminSummary as getAdminSummaryInDb, parseSummaryInput } from './admin/summary.js';
 import { cancelAppointment as cancelInDb } from './booking/cancel.js';
 import {
   parsePaymentReport,
@@ -432,6 +433,16 @@ export const deleteCatalogService = onCall(async (request) => {
   try {
     const input = parseDeleteCatalogService(request.data);
     return await deleteCatalogServiceInDb(db, adminId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Resumen · Caja del panel: ingresos del periodo calculados en el servidor (resumen-caja D1, AD3). */
+export const getAdminSummary = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await getAdminSummaryInDb(db, parseSummaryInput(request.data));
   } catch (error) {
     throw toHttps(error);
   }
