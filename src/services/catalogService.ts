@@ -2,16 +2,26 @@
  * Lecturas del catálogo (servicios y barberos) para las pantallas.
  * Diseño: openspec/changes/modelo-firestore-y-seed/design.md D3.
  */
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, query, where, type QuerySnapshot } from 'firebase/firestore';
 import { db } from '@/config/firestore';
 import type { Barber, Offering, ServiceItem } from '@/types';
+
+function sortServices(snapshot: QuerySnapshot): ServiceItem[] {
+  return snapshot.docs
+    .map((d) => ({ ...d.data(), id: d.id }) as ServiceItem)
+    .sort((a, b) => a.order - b.order);
+}
 
 /** Servicios activos ordenados para la carta. */
 export async function listServices(): Promise<ServiceItem[]> {
   const snapshot = await getDocs(query(collection(db, 'services'), where('active', '==', true)));
-  return snapshot.docs
-    .map((d) => ({ ...d.data(), id: d.id }) as ServiceItem)
-    .sort((a, b) => a.order - b.order);
+  return sortServices(snapshot);
+}
+
+/** Todos los servicios del catálogo (activos e inactivos), ordenados para el panel admin. */
+export async function listAllServices(): Promise<ServiceItem[]> {
+  const snapshot = await getDocs(collection(db, 'services'));
+  return sortServices(snapshot);
 }
 
 /** Barberos activos (con su oferta). */

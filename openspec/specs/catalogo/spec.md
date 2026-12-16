@@ -42,12 +42,12 @@ Each barber SHALL define which base services they offer, with their own price (B
 - **THEN** el script MUST detenerse indicando el barbero y el servicio con el dato inválido, sin escribir nada
 
 ### Requirement: Visualización pública del catálogo
-The system SHALL show active services and active barbers to visitors and signed-in clients, including the price range across barbers and an image for each service and barber when available.
+The system SHALL show active services and active barbers to visitors and signed-in clients, including the price range across barbers, category, "What's included" items, featured `TOP` badge and an image for each service and barber when available.
 
 #### Scenario: Lista de servicios
 - **WHEN** el cliente abre el paso 1 de la reserva o la carta de servicios del Inicio
 - **THEN** el sistema MUST mostrar solo los servicios activos que al menos un barbero activo ofrece
-- **AND** MUST mostrar el precio "desde" (el menor entre los barberos)
+- **AND** MUST mostrar el precio "desde" (el menor entre los barberos), la categoría, la insignia `TOP` si está destacado y los ítems de "¿Qué incluye?" cuando existan
 
 #### Scenario: Barberos por servicio
 - **WHEN** el cliente eligió un servicio

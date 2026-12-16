@@ -154,6 +154,12 @@ Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA 
 | `BlockRulesSheet`     | "Bloquear hora": motivo (Almuerzo, Médico, + Añadir), días L–S y horas del turno; se repite cada semana (Figma 723:13066) | Perfil barbero                   |
 | `CashCalendar`        | Calendario mensual de la caja: periodo en dorado, hoy con anillo, punto en días con cortes (Figma 795:7750)               | Caja y cuentas                   |
 
+### Admin
+
+| Componente         | Descripción                                                                                                                                      | Usado en      |
+| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- | :------------ |
+| `ServiceFormSheet` | Hoja modal "Configurar servicio": foto a Storage, nombre, categoría, descripción, precio/duración `−/+`, "¿Qué incluye?" y `TOP` (Figma 52:7623) | Admin Negocio |
+
 ---
 
 ## 4. Pantallas sin diseño (bloquean tarjetas de UI) ✏️

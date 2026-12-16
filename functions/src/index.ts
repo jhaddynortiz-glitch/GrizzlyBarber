@@ -9,7 +9,7 @@ import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { requireBarber, requireClient } from './access.js';
+import { requireAdmin, requireBarber, requireClient } from './access.js';
 import { cancelAppointment as cancelInDb } from './booking/cancel.js';
 import {
   parsePaymentReport,
@@ -19,6 +19,12 @@ import {
 import { cancelByBarber as cancelByBarberInDb, parseBarberCancel } from './booking/barberCancel.js';
 import { parseOffering, setOffering as setOfferingInDb } from './catalog/offering.js';
 import { createService as createServiceInDb, parseService } from './catalog/service.js';
+import {
+  parseSaveCatalogService,
+  parseToggleCatalogService,
+  saveCatalogService as saveCatalogServiceInDb,
+  toggleCatalogService as toggleCatalogServiceInDb,
+} from './catalog/adminService.js';
 import {
   parseBlockRule,
   parseHourBlock,
@@ -391,6 +397,28 @@ export const reviewPayment = onCall(async (request) => {
     }
     await reviewPaymentInDb(db, barberId, appointmentId, approve);
     return { ok: true };
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El admin crea o edita un servicio base y registra en adminLog (catalogo-base D1). */
+export const saveCatalogService = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    const input = parseSaveCatalogService(request.data);
+    return await saveCatalogServiceInDb(db, adminId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El admin activa o desactiva un servicio base sin afectar citas existentes (catalogo-base D1). */
+export const toggleCatalogService = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    const input = parseToggleCatalogService(request.data);
+    return await toggleCatalogServiceInDb(db, adminId, input);
   } catch (error) {
     throw toHttps(error);
   }

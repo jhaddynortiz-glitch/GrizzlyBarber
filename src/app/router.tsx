@@ -119,10 +119,11 @@ export const routes: RouteObject[] = [
         // Marcadores hasta que cada tarjeta [admin] haga su pantalla (rol-y-acceso-admin D3).
         children: [
           { index: true, lazy: page(() => import('@/pages/admin/AdminSectionPage')) },
-          ...['barberos', 'reservas', 'usuarios', 'negocio'].map((path) => ({
+          ...['barberos', 'reservas', 'usuarios'].map((path) => ({
             path,
             lazy: page(() => import('@/pages/admin/AdminSectionPage')),
           })),
+          { path: 'negocio', lazy: page(() => import('@/pages/admin/AdminBusinessPage')) },
         ],
       },
       ...(import.meta.env.DEV

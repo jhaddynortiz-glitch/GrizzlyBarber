@@ -65,6 +65,15 @@ describe('storage.rules · admin', () => {
     expect(readRule(receipts)).toContain("request.auth.token.get('admin', false) == true");
     expect(receipts.match(/allow create, update[^;]*;/)?.[0]).not.toContain('admin');
   });
+
+  it('solo el admin sube, reemplaza o borra fotos de /services/ (imágenes < 5 MB) y todos leen', () => {
+    const services = matchBlock(storage, '/services/');
+    expect(readRule(services)).toBe('allow read: if true;');
+    const writeRule = services.match(/allow create, update, delete[^;]*;/)?.[0] ?? '';
+    expect(writeRule).toContain("request.auth.token.get('admin', false) == true");
+    expect(writeRule).toContain('5 * 1024 * 1024');
+    expect(writeRule).toContain("request.resource.contentType.matches('image/.*')");
+  });
 });
 
 describe('firestore.rules · celular (celular-internacional D5)', () => {

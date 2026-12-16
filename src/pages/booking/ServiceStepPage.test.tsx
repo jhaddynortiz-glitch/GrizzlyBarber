@@ -99,10 +99,12 @@ describe('Paso 1 · Selecciona el Servicio', () => {
     expect(router.state.location.pathname).toBe('/reservar/barbero');
   });
 
-  it('el servicio elegido muestra lo que incluye', async () => {
+  it('el servicio elegido muestra lo que incluye, su categoría y badge TOP si está destacado', async () => {
     api.listServices.mockResolvedValue([
       {
         ...service('corte', 'Corte Completo', 1),
+        category: 'combo',
+        featured: true,
         includes: ['Corte clásico o moderno', 'Black Mask'],
       },
       service('barba', 'Ritual de Barba', 2),
@@ -110,6 +112,9 @@ describe('Paso 1 · Selecciona el Servicio', () => {
     renderAt('/reservar/servicio');
     await screen.findAllByRole('radio');
     expect(screen.queryByText('Incluye')).toBeNull();
+    const corteBefore = option('Corte Completo').closest('label')!;
+    expect(within(corteBefore).getByText('Combo')).toBeInTheDocument();
+    expect(within(corteBefore).getByText('TOP')).toBeInTheDocument();
     await userEvent.click(screen.getByText('Corte Completo'));
     const corte = option('Corte Completo').closest('label')!;
     expect(within(corte).getByText('Incluye')).toBeInTheDocument();

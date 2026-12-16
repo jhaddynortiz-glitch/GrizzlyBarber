@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { cn } from '@/lib/cn';
+import { CATEGORY_LABEL } from '@/lib/serviceLabels';
 import type { CatalogEntry } from '@/services/catalogService';
 import { SectionError, Skeleton } from './SectionError';
 import { SectionHeading } from './SectionHeading';
@@ -28,18 +29,28 @@ function ServiceRow({ entry }: { entry: CatalogEntry }) {
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <h3 className="truncate font-display text-base font-semibold leading-[22px] text-on-surface">
             {service.name}
           </h3>
-          {service.featured && <Badge variant="featured">Recomendado</Badge>}
+          {service.featured && <Badge variant="featured">TOP</Badge>}
         </div>
         <p className="truncate text-xs leading-[18px] text-on-surface-variant">
           {service.description}
         </p>
-        <p className="mt-0.5 font-display text-[10px] font-bold leading-[14px] tracking-[0.08em] text-on-surface-variant/80">
-          {service.baseDuration} min
-        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <span className="rounded bg-surface-high px-1.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-[0.06em] text-on-surface-variant">
+            {CATEGORY_LABEL[service.category]}
+          </span>
+          <span className="font-display text-[10px] font-bold leading-[14px] tracking-[0.08em] text-on-surface-variant/80">
+            {service.baseDuration} min
+          </span>
+        </div>
+        {service.includes && service.includes.length > 0 && (
+          <p className="mt-1 truncate text-[11px] text-outline">
+            Incluye: {service.includes.join(' · ')}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         <p className="font-display leading-7 tracking-[-0.01em]">

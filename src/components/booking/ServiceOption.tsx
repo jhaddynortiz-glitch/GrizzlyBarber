@@ -1,4 +1,6 @@
 import { Check, Scissors } from 'lucide-react';
+import { Badge } from '@/components/ui';
+import { CATEGORY_LABEL } from '@/lib/serviceLabels';
 import type { ServiceItem } from '@/types';
 import { OptionCard } from './OptionCard';
 
@@ -28,7 +30,13 @@ export function ServiceOption({
       imageUrl={service.imageUrl}
       fallbackIcon={Scissors}
     >
-      <p className="font-display text-xl font-medium leading-7 text-on-surface">{service.name}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-display text-xl font-medium leading-7 text-on-surface">{service.name}</p>
+        {service.featured && <Badge variant="featured">TOP</Badge>}
+        <span className="rounded bg-surface-high px-1.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-[0.06em] text-on-surface-variant">
+          {CATEGORY_LABEL[service.category]}
+        </span>
+      </div>
       <p className="line-clamp-2 text-xs leading-[18px] text-on-surface-variant">
         {service.description}
       </p>

@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSession.setState({ status: 'signed-out', user: null, role: null });
   api.listServices.mockResolvedValue([
-    service({}),
+    service({ includes: ['Lavado express', 'Toalla caliente'] }),
     service({ id: 'corte-express', name: 'Corte Express', featured: false, imageUrl: undefined }),
   ]);
   api.listBarbers.mockResolvedValue([
@@ -132,7 +132,9 @@ describe('HomePage', () => {
     ).toBeInTheDocument();
     const fade = await screen.findByRole('link', { name: 'Sumar Fade Signature' });
     expect(fade).toHaveAttribute('href', '/reservar?servicio=fade-signature');
-    expect(screen.getByText('Recomendado')).toBeInTheDocument();
+    expect(screen.getByText('TOP')).toBeInTheDocument();
+    expect(screen.getAllByText('Cabello').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Incluye: Lavado express · Toalla caliente/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Elegir a Mateo Silva' })).toHaveAttribute(
       'href',
       '/reservar?barbero=mateo-silva',
