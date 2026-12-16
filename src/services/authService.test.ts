@@ -11,7 +11,8 @@ const fb = vi.hoisted(() => ({
   updateProfile: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock('@/config/firebase', () => ({ auth: { name: 'auth-simulado' } }));
+const authMock = vi.hoisted(() => ({ name: 'auth-simulado', languageCode: null as string | null }));
+vi.mock('@/config/firebase', () => ({ auth: authMock }));
 vi.mock('firebase/auth', () => ({
   ...fb,
   browserLocalPersistence: 'LOCAL',
@@ -25,6 +26,7 @@ const {
   authErrorMessage,
   registerErrorMessage,
   registerWithEmail,
+  resetErrorMessage,
   sendPasswordReset,
   signInWithEmail,
   signInWithGoogle,
@@ -78,6 +80,30 @@ describe('sendPasswordReset', () => {
   it('no revela si la cuenta no existe', async () => {
     fb.sendPasswordResetEmail.mockRejectedValueOnce(fbError('auth/user-not-found'));
     await expect(sendPasswordReset('nadie@ejemplo.com')).resolves.toBeUndefined();
+  });
+
+  it('pide el correo en español y con regreso a /login', async () => {
+    await sendPasswordReset('  carlos@ejemplo.com ');
+    expect(authMock.languageCode).toBe('es');
+    expect(fb.sendPasswordResetEmail).toHaveBeenCalledWith(authMock, 'carlos@ejemplo.com', {
+      url: `${window.location.origin}/login`,
+    });
+  });
+
+  it('propaga los demás errores', async () => {
+    fb.sendPasswordResetEmail.mockRejectedValueOnce(fbError('auth/too-many-requests'));
+    await expect(sendPasswordReset('carlos@ejemplo.com')).rejects.toThrow();
+  });
+});
+
+describe('resetErrorMessage', () => {
+  it.each([
+    ['auth/invalid-email', 'Ingresa un correo válido.'],
+    ['auth/too-many-requests', 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.'],
+    ['auth/network-request-failed', 'No hay conexión. Revisa tu internet e inténtalo de nuevo.'],
+    ['auth/internal-error', 'No pudimos enviar el enlace. Inténtalo de nuevo.'],
+  ])('%s → mensaje en español', (code, message) => {
+    expect(resetErrorMessage(fbError(code))).toBe(message);
   });
 });
 

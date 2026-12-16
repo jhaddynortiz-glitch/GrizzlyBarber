@@ -10,12 +10,7 @@ import { Button, Checkbox, PasswordField, TextField } from '@/components/ui';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
 import { focusRing } from '@/components/ui/focus';
 import { cn } from '@/lib/cn';
-import {
-  authErrorMessage,
-  sendPasswordReset,
-  signInWithEmail,
-  signInWithGoogle,
-} from '@/services/authService';
+import { authErrorMessage, signInWithEmail, signInWithGoogle } from '@/services/authService';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,8 +26,7 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [pending, setPending] = useState<'email' | 'google' | 'reset' | null>(null);
+  const [pending, setPending] = useState<'email' | 'google' | null>(null);
 
   const registerHref = searchParams.get('redirect')
     ? `/registro?redirect=${encodeURIComponent(searchParams.get('redirect') ?? '')}`
@@ -41,7 +35,6 @@ export default function LoginPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
-    setNotice(null);
     const errors: FieldErrors = {};
     if (!EMAIL_PATTERN.test(email.trim())) errors.email = 'Ingresa un correo válido.';
     if (!password) errors.password = 'Ingresa tu contraseña.';
@@ -60,34 +53,12 @@ export default function LoginPage() {
 
   async function handleGoogle() {
     setFormError(null);
-    setNotice(null);
     setPending('google');
     try {
       const completed = await signInWithGoogle(remember);
       if (!completed) setPending(null);
     } catch (error) {
       setFormError(authErrorMessage(error));
-      setPending(null);
-    }
-  }
-
-  async function handleForgotPassword() {
-    setFormError(null);
-    setNotice(null);
-    if (!EMAIL_PATTERN.test(email.trim())) {
-      setFieldErrors({ email: 'Escribe tu correo para enviarte el enlace.' });
-      return;
-    }
-    setFieldErrors({});
-    setPending('reset');
-    try {
-      await sendPasswordReset(email);
-      setNotice(
-        'Si existe una cuenta con ese correo, te enviamos un enlace para restablecer tu contraseña.',
-      );
-    } catch (error) {
-      setFormError(authErrorMessage(error));
-    } finally {
       setPending(null);
     }
   }
@@ -141,14 +112,9 @@ export default function LoginPage() {
           error={fieldErrors.password}
           disabled={busy}
           labelAside={
-            <button
-              type="button"
-              onClick={() => void handleForgotPassword()}
-              disabled={busy}
-              className={linkClass}
-            >
+            <Link to="/recuperar" state={{ email: email.trim() }} className={linkClass}>
               ¿Olvidaste tu clave?
-            </button>
+            </Link>
           }
         />
         <Checkbox
@@ -161,11 +127,6 @@ export default function LoginPage() {
         {formError && (
           <p role="alert" className="rounded-lg bg-error/10 px-3 py-2 text-sm text-error">
             {formError}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
-            {notice}
           </p>
         )}
 

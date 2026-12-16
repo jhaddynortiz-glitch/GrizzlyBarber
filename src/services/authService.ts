@@ -96,16 +96,33 @@ export async function signInWithGoogle(remember: boolean): Promise<boolean> {
 }
 
 /**
- * Envía el correo de restablecimiento. Nunca revela si la cuenta existe (D6):
- * "usuario no encontrado" se trata como éxito.
+ * Envía el correo de restablecimiento en español, con regreso a `/login` de la app.
+ * Nunca revela si la cuenta existe (D6): "usuario no encontrado" se trata como éxito.
+ * Spec: auth "Recuperación de contraseña" · Diseño: recuperar-contrasena D5
  */
 export async function sendPasswordReset(email: string): Promise<void> {
+  auth.languageCode = 'es';
   try {
-    await sendPasswordResetEmail(auth, email.trim());
+    await sendPasswordResetEmail(auth, email.trim(), {
+      url: `${window.location.origin}/login`,
+    });
   } catch (error) {
     if (error instanceof FirebaseError && error.code === 'auth/user-not-found') return;
     throw error;
   }
+}
+
+const RESET_MESSAGES: Record<string, string> = {
+  'auth/invalid-email': 'Ingresa un correo válido.',
+  'auth/missing-email': 'Ingresa un correo válido.',
+  'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+  'auth/network-request-failed': 'No hay conexión. Revisa tu internet e inténtalo de nuevo.',
+};
+
+/** Mensaje en español para errores al pedir el enlace de restablecimiento (recuperar-contrasena D5). */
+export function resetErrorMessage(error: unknown): string {
+  const code = error instanceof FirebaseError ? error.code : '';
+  return RESET_MESSAGES[code] ?? 'No pudimos enviar el enlace. Inténtalo de nuevo.';
 }
 
 const MESSAGES: Record<string, string> = {

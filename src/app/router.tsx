@@ -28,6 +28,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/login', lazy: page(() => import('@/pages/LoginPage')) },
           { path: '/registro', lazy: page(() => import('@/pages/RegisterPage')) },
+          { path: '/recuperar', lazy: page(() => import('@/pages/ForgotPasswordPage')) },
         ],
       },
       {

@@ -79,19 +79,22 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Correo o contraseña incorrectos.');
   });
 
-  it('"¿Olvidaste tu clave?" pide el correo y luego confirma el envío', async () => {
-    renderLogin();
-    const forgot = screen.getByRole('button', { name: '¿Olvidaste tu clave?' });
-    await userEvent.click(forgot);
-    expect(email()).toHaveAccessibleDescription('Escribe tu correo para enviarte el enlace.');
-    expect(service.sendPasswordReset).not.toHaveBeenCalled();
-
-    await userEvent.type(email(), 'carlos@ejemplo.com');
-    await userEvent.click(forgot);
-    expect(service.sendPasswordReset).toHaveBeenCalledWith('carlos@ejemplo.com');
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Si existe una cuenta con ese correo, te enviamos un enlace',
+  it('"¿Olvidaste tu clave?" lleva a /recuperar con el correo escrito', async () => {
+    const router = createMemoryRouter(
+      [
+        { path: '/login', element: <LoginPage /> },
+        { path: '/recuperar', element: <p>recuperar</p> },
+      ],
+      { initialEntries: ['/login'] },
     );
+    render(<RouterProvider router={router} />);
+    await userEvent.type(email(), ' carlos@ejemplo.com ');
+    await userEvent.click(screen.getByRole('link', { name: '¿Olvidaste tu clave?' }));
+    expect(await screen.findByText('recuperar')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/recuperar');
+    expect(router.state.location.search).toBe('');
+    expect(router.state.location.state).toEqual({ email: 'carlos@ejemplo.com' });
+    expect(service.sendPasswordReset).not.toHaveBeenCalled();
   });
 
   it('ingresa con Google y no muestra error si se cierra la ventana', async () => {
