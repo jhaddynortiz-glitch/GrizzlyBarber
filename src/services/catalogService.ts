@@ -35,6 +35,25 @@ export interface BarberOffer {
   offering: Offering;
 }
 
+/** ¿El barbero tiene al menos un día u horario de trabajo configurado? */
+export function hasConfiguredSchedule(
+  barber: Pick<Barber, 'schedule' | 'workDays' | 'hours' | 'extraDays'>,
+): boolean {
+  if (barber.schedule && Object.keys(barber.schedule).length > 0) return true;
+  if (barber.workDays && barber.workDays.length > 0) return true;
+  if (barber.extraDays && Object.keys(barber.extraDays).length > 0) return true;
+  return Boolean(barber.hours);
+}
+
+/** ¿El barbero puede recibir reservas (activo, con horario configurado y al menos un servicio activo)? */
+export function isBarberBookable(barber: Barber): boolean {
+  return (
+    barber.active &&
+    hasConfiguredSchedule(barber) &&
+    Object.values(barber.offerings).some((offering) => offering?.active)
+  );
+}
+
 /** Barberos que ofrecen el servicio (oferta activa), con su precio y duración. */
 export function barbersForService(barbers: Barber[], serviceId: string): BarberOffer[] {
   return barbers

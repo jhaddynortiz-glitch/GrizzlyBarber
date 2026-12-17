@@ -15,8 +15,12 @@ import { getAdminSummary as getAdminSummaryInDb, parseSummaryInput } from './adm
 import { getAdminConversion as getAdminConversionInDb } from './admin/conversion.js';
 import { getAdminDemand as getAdminDemandInDb } from './admin/demand.js';
 import {
+  assignBarber as assignBarberInDb,
   listAdminBarbers,
+  lookupUserByEmail as lookupUserByEmailInDb,
+  parseAssignBarber,
   parseBarberId,
+  parseLookupUserEmail,
   previewRemoveBarber as previewRemoveBarberInDb,
   removeBarber as removeBarberInDb,
 } from './admin/barbers.js';
@@ -523,6 +527,28 @@ export const removeBarber = onCall(async (request) => {
   const adminId = requireAdmin(request);
   try {
     return await removeBarberInDb(db, getAuth(), adminId, parseBarberId(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Busca una cuenta registrada por correo para asignar el rol de barbero (agregar-barbero D1). */
+export const lookupUserByEmail = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    const { email } = parseLookupUserEmail(request.data);
+    return await lookupUserByEmailInDb(db, getAuth(), email);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Convierte una cuenta existente en barbero creando `barbers/{id}` y sus claims (agregar-barbero D1). */
+export const assignBarber = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    const input = parseAssignBarber(request.data);
+    return await assignBarberInDb(db, getAuth(), adminId, input);
   } catch (error) {
     throw toHttps(error);
   }

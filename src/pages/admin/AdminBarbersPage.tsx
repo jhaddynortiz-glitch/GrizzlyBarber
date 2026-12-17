@@ -1,15 +1,15 @@
 import { Plus, Star } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AddBarberSheet } from '@/components/admin/barbers/AddBarberSheet';
 import { BarberInitials, BarberStatusBadge } from '@/components/admin/barbers/BarberStatusBadge';
 import { RemoveBarberSheet } from '@/components/admin/barbers/RemoveBarberSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
-import { BottomSheet, Button, buttonVariants, FilterPills } from '@/components/ui';
+import { Button, buttonVariants, FilterPills } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
 import { cn } from '@/lib/cn';
 import type { AdminBarber } from '@/services/adminBarbersService';
 import { formatAmount } from '@/services/cashService';
-import { ComingSoon } from '../ComingSoon';
 import { useAdminBarbers } from './useAdminBarbers';
 
 type Filter = 'all' | 'active' | 'inactive';
@@ -86,6 +86,13 @@ export default function AdminBarbersPage() {
   const barbers = state.status === 'ready' ? state.barbers : [];
   const active = barbers.filter(isActive).length;
   const inactive = barbers.length - active;
+  const occupiedChairs = barbers.filter(isActive).map((b) => b.chairNumber);
+  const nextFreeChair = (() => {
+    const taken = new Set(occupiedChairs);
+    let n = 1;
+    while (taken.has(n)) n++;
+    return n;
+  })();
   const shown = barbers.filter((b) =>
     filter === 'all' ? true : filter === 'active' ? isActive(b) : !isActive(b),
   );
@@ -158,9 +165,17 @@ export default function AdminBarbersPage() {
           reload();
         }}
       />
-      <BottomSheet open={adding} onOpenChange={setAdding} title="Agregar barbero">
-        <ComingSoon title="Agregar barbero" card="[admin] agregar-barbero" />
-      </BottomSheet>
+      <AddBarberSheet
+        open={adding}
+        occupiedChairs={occupiedChairs}
+        defaultChair={nextFreeChair}
+        onOpenChange={setAdding}
+        onAssigned={(result) => {
+          setNotice(`${result.name} ahora es barbero (Sillón #${result.chairNumber}).`);
+          setAdding(false);
+          reload();
+        }}
+      />
     </div>
   );
 }

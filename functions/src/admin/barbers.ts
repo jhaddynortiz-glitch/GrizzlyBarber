@@ -5,10 +5,12 @@
  */
 import type { Auth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
+import { z } from 'zod';
 import { ruleForDate } from '../barber/blockRules.js';
 import { hoursOnDate, slotId, slotTimes, type ScheduleSource } from '../booking/rules.js';
 import { BookingError } from '../booking/store.js';
 import { laPazDateKey, laPazInstant } from '../booking/time.js';
+import { slugOf } from '../catalog/service.js';
 import { logAdminAction } from './log.js';
 import { monthRange } from './summary.js';
 
@@ -387,4 +389,205 @@ export async function removeBarber(
     }
   }
   return { removed: true, moved: result.moved };
+}
+
+export const lookupUserEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Escribe un correo válido.'),
+});
+
+export const assignBarberSchema = z.object({
+  uid: z.string().trim().min(1, 'Falta el usuario.').max(128, 'Usuario inválido.'),
+  chairNumber: z
+    .number()
+    .int('El sillón debe ser un número entero.')
+    .min(1, 'El sillón mínimo es 1.')
+    .max(99, 'El sillón máximo es 99.'),
+});
+
+function parseWithSchema<T>(schema: z.ZodType<T>, data: unknown): T {
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    throw new BookingError('invalid', parsed.error.issues[0]?.message ?? 'Datos inválidos.');
+  }
+  return parsed.data;
+}
+
+export function parseLookupUserEmail(data: unknown): { email: string } {
+  return parseWithSchema(lookupUserEmailSchema, data);
+}
+
+export function parseAssignBarber(data: unknown): { uid: string; chairNumber: number } {
+  return parseWithSchema(assignBarberSchema, data);
+}
+
+export interface LookupAuth {
+  getUserByEmail(email: string): Promise<{
+    uid: string;
+    email?: string;
+    displayName?: string;
+    phoneNumber?: string;
+    customClaims?: Record<string, unknown>;
+  }>;
+}
+
+export interface AssignAuth extends ClaimsAuth {
+  getUser(uid: string): Promise<{
+    uid?: string;
+    email?: string;
+    displayName?: string;
+    customClaims?: Record<string, unknown>;
+  }>;
+}
+
+export interface UserLookupResult {
+  uid: string;
+  email: string;
+  displayName: string;
+  phone: string | null;
+  isBarber: boolean;
+  isAdmin: boolean;
+  roleLabel: string;
+}
+
+/** Busca una cuenta registrada por correo para asignarle el rol de barbero (agregar-barbero D1). */
+export async function lookupUserByEmail(
+  db: Firestore,
+  auth: LookupAuth,
+  email: string,
+): Promise<UserLookupResult> {
+  let user: Awaited<ReturnType<LookupAuth['getUserByEmail']>>;
+  try {
+    user = await auth.getUserByEmail(email);
+  } catch {
+    throw new BookingError('not-found', 'No existe una cuenta registrada con ese correo.');
+  }
+
+  const userDoc = await db.doc(`users/${user.uid}`).get();
+  const rawName: unknown = userDoc.get('displayName');
+  const displayName =
+    (typeof rawName === 'string' && rawName.trim()) ||
+    user.displayName?.trim() ||
+    (user.email ?? email).split('@')[0];
+
+  const rawPhone: unknown = userDoc.get('phone');
+  const phone =
+    (typeof rawPhone === 'string' && rawPhone.trim()) || user.phoneNumber?.trim() || null;
+
+  const isBarber = user.customClaims?.role === 'barber';
+  const isAdmin = user.customClaims?.admin === true;
+  const roleLabel = isBarber
+    ? isAdmin
+      ? 'Barbero · Admin'
+      : 'Barbero'
+    : isAdmin
+      ? 'Cliente · Admin'
+      : 'Cliente';
+
+  return {
+    uid: user.uid,
+    email: user.email ?? email,
+    displayName,
+    phone,
+    isBarber,
+    isAdmin,
+    roleLabel,
+  };
+}
+
+/**
+ * Convierte una cuenta existente en barbero: crea `barbers/{id}` sin jornada ni servicios activos,
+ * registra `assign-barber` en `adminLog` y asigna los claims preservando `admin` (agregar-barbero D1).
+ */
+export async function assignBarber(
+  db: Firestore,
+  auth: AssignAuth,
+  adminId: string,
+  input: { uid: string; chairNumber: number },
+): Promise<{ barberId: string; name: string; chairNumber: number }> {
+  let user: Awaited<ReturnType<AssignAuth['getUser']>>;
+  try {
+    user = await auth.getUser(input.uid);
+  } catch {
+    throw new BookingError('not-found', 'No encontramos esa cuenta.');
+  }
+
+  if (user.customClaims?.role === 'barber') {
+    throw new BookingError('invalid', 'Esta cuenta ya tiene el rol de barbero.');
+  }
+
+  const userDoc = await db.doc(`users/${input.uid}`).get();
+  const rawName: unknown = userDoc.get('displayName');
+  const name =
+    (typeof rawName === 'string' && rawName.trim()) ||
+    user.displayName?.trim() ||
+    user.email?.split('@')[0] ||
+    'Barbero';
+
+  let barberId = '';
+  await db.runTransaction(async (tx) => {
+    const barbersSnap = await tx.get(db.collection('barbers'));
+    const existingIds = new Set<string>();
+
+    for (const doc of barbersSnap.docs) {
+      existingIds.add(doc.id);
+      if (doc.get('active') === false) continue;
+      if (doc.get('userId') === input.uid) {
+        throw new BookingError('invalid', 'Esta cuenta ya está vinculada a un barbero activo.');
+      }
+      if (doc.get('chairNumber') === input.chairNumber) {
+        const owner: unknown = doc.get('name');
+        const ownerName = typeof owner === 'string' && owner ? owner : 'otro barbero';
+        throw new BookingError(
+          'invalid',
+          `El sillón #${input.chairNumber} ya está ocupado por ${ownerName}.`,
+        );
+      }
+    }
+
+    const baseSlug = slugOf(name);
+    let candidate = baseSlug;
+    let suffix = 2;
+    while (existingIds.has(candidate)) {
+      candidate = `${baseSlug}-${suffix++}`;
+    }
+    barberId = candidate;
+
+    tx.set(db.doc(`barbers/${barberId}`), {
+      userId: input.uid,
+      name,
+      rank: 'Barbero',
+      bio: '',
+      specialties: [],
+      shift: 'afternoon',
+      hours: null,
+      workDays: [],
+      schedule: null,
+      chairNumber: input.chairNumber,
+      rating: 0,
+      ratingCount: 0,
+      cutsCount: 0,
+      active: true,
+      offerings: {},
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    await logAdminAction(
+      db,
+      {
+        adminId,
+        action: 'assign-barber',
+        target: `barbers/${barberId}`,
+        details: { userId: input.uid, chairNumber: input.chairNumber, name },
+      },
+      tx,
+    );
+  });
+
+  await auth.setCustomUserClaims(input.uid, {
+    ...(user.customClaims ?? {}),
+    role: 'barber',
+    barberId,
+  });
+
+  return { barberId, name, chairNumber: input.chairNumber };
 }

@@ -7,6 +7,7 @@ import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { focusRing } from '@/components/ui/focus';
 import { useCatalog, type CatalogData } from '@/hooks/useCatalog';
 import { cn } from '@/lib/cn';
+import { isBarberBookable } from '@/services/catalogService';
 import { useBooking } from '@/store/booking';
 import type { Barber, ServiceItem } from '@/types';
 import { trackFunnel } from '@/services/funnelService';
@@ -39,7 +40,7 @@ function useEntryFromHome(catalog: CatalogData | null) {
 
     const { reset, selectService, selectBarber } = useBooking.getState();
     reset();
-    if (barberId && catalog.barbers.some((b) => b.id === barberId)) {
+    if (barberId && catalog.barbers.some((b) => b.id === barberId && isBarberBookable(b))) {
       selectBarber(barberId, { locked: true });
     }
     if (serviceId && catalog.entries.some((e) => e.service.id === serviceId)) {

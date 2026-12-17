@@ -10,8 +10,15 @@ const fs = vi.hoisted(() => ({
 vi.mock('firebase/firestore', () => fs);
 vi.mock('@/config/firestore', () => ({ db: {} }));
 
-const { barbersForService, catalogFor, listBarbers, listServices, priceFrom } =
-  await import('./catalogService');
+const {
+  barbersForService,
+  catalogFor,
+  hasConfiguredSchedule,
+  isBarberBookable,
+  listBarbers,
+  listServices,
+  priceFrom,
+} = await import('./catalogService');
 
 const service = (id: string, order: number, active = true): ServiceItem => ({
   id,
@@ -71,6 +78,26 @@ describe('catalogService (lógica pura)', () => {
   it('calcula el precio "desde" como el menor entre barberos', () => {
     expect(priceFrom([mateo, lucas], 'corte-completo')).toBe(50);
     expect(priceFrom([mateo, lucas], 'spa')).toBeNull();
+  });
+
+  it('excluye barberos recién creados sin jornada o sin servicios activos (agregar-barbero)', () => {
+    const sinJornada: Barber = {
+      ...barber('nuevo-sin-dias', { spa: { price: 80, durationMinutes: 60, active: true } }),
+      workDays: [],
+      schedule: null,
+      hours: null,
+    };
+    const sinServicios = barber('nuevo-sin-servicios', {});
+    const conDiaExtra: Barber = {
+      ...sinJornada,
+      extraDays: { '2026-12-17': { start: 14, end: 21 } },
+    };
+    expect(hasConfiguredSchedule(sinJornada)).toBe(false);
+    expect(isBarberBookable(sinJornada)).toBe(false);
+    expect(isBarberBookable(sinServicios)).toBe(false);
+    expect(isBarberBookable(conDiaExtra)).toBe(true);
+    expect(isBarberBookable(mateo)).toBe(true);
+    expect(barbersForService([mateo, sinServicios], 'spa')).toEqual([]);
   });
 
   it('el catálogo solo muestra servicios activos ofrecidos por algún barbero, en orden', () => {

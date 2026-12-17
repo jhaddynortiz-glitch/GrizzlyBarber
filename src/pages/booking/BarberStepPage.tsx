@@ -5,7 +5,7 @@ import { BarberReviewsSheet } from '@/components/booking/BarberReviewsSheet';
 import { BookingStepLayout } from '@/components/booking/BookingStepLayout';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { useCatalog } from '@/hooks/useCatalog';
-import { barbersForService, type BarberOffer } from '@/services/catalogService';
+import { barbersForService, isBarberBookable, type BarberOffer } from '@/services/catalogService';
 import { useBooking } from '@/store/booking';
 import type { Barber } from '@/types';
 import { trackFunnel } from '@/services/funnelService';
@@ -28,7 +28,11 @@ export default function BarberStepPage() {
   const entry = catalog?.entries.find((e) => e.service.id === serviceId) ?? null;
   const offers = useMemo(
     () =>
-      catalog && serviceId ? barbersForService(catalog.barbers, serviceId).sort(byRating) : [],
+      catalog && serviceId
+        ? barbersForService(catalog.barbers, serviceId)
+            .filter((o) => isBarberBookable(o.barber))
+            .sort(byRating)
+        : [],
     [catalog, serviceId],
   );
   // Un barbero guardado que no ofrece el servicio cuenta como no elegido (D3).

@@ -8,6 +8,8 @@ const api = vi.hoisted(() => ({
   listAdminBarbers: vi.fn(),
   previewRemoveBarber: vi.fn(),
   removeBarber: vi.fn(),
+  lookupUserByEmail: vi.fn(),
+  assignBarber: vi.fn(),
 }));
 vi.mock('@/services/adminBarbersService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -66,6 +68,20 @@ beforeEach(() => {
   api.listAdminBarbers.mockResolvedValue(barbers);
   api.previewRemoveBarber.mockResolvedValue({ total: 2, moves: [{}, {}], conflicts: [] });
   api.removeBarber.mockResolvedValue({ removed: true, moved: 2 });
+  api.lookupUserByEmail.mockResolvedValue({
+    uid: 'u-marcos',
+    email: 'marcos.barber@gmail.com',
+    displayName: 'Marcos Alarcón',
+    phone: '+59171904211',
+    isBarber: false,
+    isAdmin: false,
+    roleLabel: 'Cliente',
+  });
+  api.assignBarber.mockResolvedValue({
+    barberId: 'marcos-alarcon',
+    name: 'Marcos Alarcón',
+    chairNumber: 2,
+  });
 });
 
 describe('Barberos del panel', () => {
@@ -153,10 +169,79 @@ describe('Barberos del panel', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('"+ Agregar" queda para su tarjeta', async () => {
+  it('"+ Agregar": busca cuenta por correo, sugiere sillón libre, valida ocupado y asigna', async () => {
     renderAt();
     await userEvent.click(await screen.findByRole('button', { name: /Agregar/ }));
-    expect(await screen.findByText('[admin] agregar-barbero')).toBeInTheDocument();
+    const sheet = await screen.findByRole('dialog', { name: 'Agregar barbero' });
+
+    // Sillón libre sugerido: 1 (Luis) y 3 (Lucas) activos -> 2 libre (Damián 4 está inactivo)
+    expect(within(sheet).getByText('Sillón #2')).toBeInTheDocument();
+    const assignBtn = within(sheet).getByRole('button', { name: 'Asignar rol de barbero' });
+    expect(assignBtn).toBeDisabled();
+
+    await userEvent.type(
+      within(sheet).getByLabelText(/Correo del usuario/),
+      'marcos.barber@gmail.com',
+    );
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Buscar' }));
+
+    expect(api.lookupUserByEmail).toHaveBeenCalledWith('marcos.barber@gmail.com');
+    expect(await within(sheet).findByText('Marcos Alarcón')).toBeInTheDocument();
+    expect(within(sheet).getByText('+59171904211 · Rol actual: Cliente')).toBeInTheDocument();
+    expect(within(sheet).getByText('Existe')).toBeInTheDocument();
+    expect(assignBtn).toBeEnabled();
+
+    // Si baja al sillón #1 (ocupado por Luis), avisa y bloquea
+    await userEvent.click(
+      within(sheet).getByRole('button', { name: 'Disminuir número de sillón' }),
+    );
+    expect(
+      within(sheet).getByText('El sillón #1 ya está ocupado por un barbero activo.'),
+    ).toBeInTheDocument();
+    expect(assignBtn).toBeDisabled();
+
+    // Vuelve al #2 libre y asigna
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Aumentar número de sillón' }));
+    await userEvent.click(assignBtn);
+
+    expect(api.assignBarber).toHaveBeenCalledWith('u-marcos', 2);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Marcos Alarcón ahora es barbero (Sillón #2).',
+    );
+    expect(api.listAdminBarbers).toHaveBeenCalledTimes(2);
+  });
+
+  it('"+ Agregar": muestra error si no existe la cuenta o si ya es barbero', async () => {
+    api.lookupUserByEmail
+      .mockRejectedValueOnce(new Error('No existe una cuenta registrada con ese correo.'))
+      .mockResolvedValueOnce({
+        uid: 'u-luis',
+        email: 'luis@grizzly.bo',
+        displayName: 'Luis Gabriel',
+        phone: '+59170000001',
+        isBarber: true,
+        isAdmin: false,
+        roleLabel: 'Barbero',
+      });
+
+    renderAt();
+    await userEvent.click(await screen.findByRole('button', { name: /Agregar/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Agregar barbero' });
+    const emailInput = within(sheet).getByLabelText(/Correo del usuario/);
+
+    await userEvent.type(emailInput, 'nadie@grizzly.bo');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Buscar' }));
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent(
+      'No existe una cuenta registrada con ese correo.',
+    );
+
+    await userEvent.clear(emailInput);
+    await userEvent.type(emailInput, 'luis@grizzly.bo');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Buscar' }));
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent(
+      'Esta cuenta ya tiene el rol de barbero.',
+    );
+    expect(within(sheet).getByRole('button', { name: 'Asignar rol de barbero' })).toBeDisabled();
   });
 
   it('error con reintento', async () => {

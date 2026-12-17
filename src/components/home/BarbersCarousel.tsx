@@ -2,6 +2,7 @@ import { Star, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { focusRing } from '@/components/ui/focus';
 import { cn } from '@/lib/cn';
+import { isBarberBookable } from '@/services/catalogService';
 import type { Barber } from '@/types';
 import { scheduleLabel } from './format';
 import { SectionError, Skeleton } from './SectionError';
@@ -79,15 +80,20 @@ export function BarbersCarousel({ section }: { section: Section<CatalogData> }) 
         <SectionError message="No pudimos cargar los barberos." onRetry={section.retry} />
       )}
       {section.status === 'ready' &&
-        (section.data.barbers.length > 0 ? (
-          <ul className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {section.data.barbers.map((barber) => (
-              <BarberCard key={barber.id} barber={barber} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-on-surface-variant">Pronto presentaremos a nuestro equipo.</p>
-        ))}
+        (() => {
+          const visible = section.data.barbers.filter(isBarberBookable);
+          return visible.length > 0 ? (
+            <ul className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {visible.map((barber) => (
+                <BarberCard key={barber.id} barber={barber} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-on-surface-variant">
+              Pronto presentaremos a nuestro equipo.
+            </p>
+          );
+        })()}
     </section>
   );
 }

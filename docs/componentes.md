@@ -163,9 +163,10 @@ Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA 
 
 ### Admin
 
-| Componente         | Descripción                                                                                                                                      | Usado en      |
-| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- | :------------ |
-| `ServiceFormSheet` | Hoja modal "Configurar servicio": foto a Storage, nombre, categoría, descripción, precio/duración `−/+`, "¿Qué incluye?" y `TOP` (Figma 52:7623) | Admin Negocio |
+| Componente         | Descripción                                                                                                                                      | Usado en       |
+| :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- | :------------- |
+| `ServiceFormSheet` | Hoja modal "Configurar servicio": foto a Storage, nombre, categoría, descripción, precio/duración `−/+`, "¿Qué incluye?" y `TOP` (Figma 52:7623) | Admin Negocio  |
+| `AddBarberSheet`   | Hoja modal "Agregar barbero": buscador por correo, verificación de cuenta, selector de sillón y asignación de rol (Figma 37:6838)                | Admin Barberos |
 
 ---
 

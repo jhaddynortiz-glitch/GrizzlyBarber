@@ -37,6 +37,43 @@ export interface RemovePreview {
 export type RemoveResult =
   { removed: true; moved: number } | { removed: false; conflicts: RemoveConflict[] };
 
+export interface UserLookupResult {
+  uid: string;
+  email: string;
+  displayName: string;
+  phone: string | null;
+  isBarber: boolean;
+  isAdmin: boolean;
+  roleLabel: string;
+}
+
+export interface AssignBarberResult {
+  barberId: string;
+  name: string;
+  chairNumber: number;
+}
+
+export async function lookupUserByEmail(email: string): Promise<UserLookupResult> {
+  try {
+    const call = httpsCallable<{ email: string }, UserLookupResult>(functions, 'lookupUserByEmail');
+    return (await call({ email })).data;
+  } catch (error) {
+    throw userError(error, 'No pudimos buscar ese correo. Intenta de nuevo.');
+  }
+}
+
+export async function assignBarber(uid: string, chairNumber: number): Promise<AssignBarberResult> {
+  try {
+    const call = httpsCallable<{ uid: string; chairNumber: number }, AssignBarberResult>(
+      functions,
+      'assignBarber',
+    );
+    return (await call({ uid, chairNumber })).data;
+  } catch (error) {
+    throw userError(error, 'No pudimos asignar el rol de barbero. Intenta de nuevo.');
+  }
+}
+
 function userError(error: unknown, fallback: string): Error {
   if (
     error instanceof FirebaseError &&

@@ -2,9 +2,13 @@ import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { describe, expect, it, vi } from 'vitest';
 import { BookingError } from '../booking/store.js';
 import {
+  assignBarber,
   barberStatus,
   clientClaims,
+  lookupUserByEmail,
+  parseAssignBarber,
   parseBarberId,
+  parseLookupUserEmail,
   planReassignment,
   removeBarber,
   slotTaken,
@@ -214,7 +218,7 @@ function memoryDb(seed: Record<string, Record<string, unknown>>) {
   };
   let n = 0;
   const db = {
-    doc: (path: string) => ({ path }),
+    doc: (path: string) => ({ path, get: () => Promise.resolve(snap(path)) }),
     collection: (col: string) => ({ ...query(col), doc: () => ({ path: `${col}/log${++n}` }) }),
     runTransaction: <T>(fn: (t: typeof tx) => Promise<T>) => fn(tx),
   } as unknown as Firestore;
@@ -349,5 +353,118 @@ describe('removeBarber', () => {
     await expect(removeBarber(mem.db, fakeAuth({}), 'admin1', 'nadie', now)).rejects.toThrow(
       'No encontramos',
     );
+  });
+});
+
+describe('lookupUserByEmail y assignBarber', () => {
+  it('valida entradas con Zod', () => {
+    expect(parseLookupUserEmail({ email: '  Marcos@Gmail.COM ' })).toEqual({
+      email: 'marcos@gmail.com',
+    });
+    expect(() => parseLookupUserEmail({ email: 'no-es-correo' })).toThrow(BookingError);
+    expect(parseAssignBarber({ uid: 'u1', chairNumber: 4 })).toEqual({
+      uid: 'u1',
+      chairNumber: 4,
+    });
+    expect(() => parseAssignBarber({ uid: 'u1', chairNumber: 0 })).toThrow(BookingError);
+    expect(() => parseAssignBarber({ uid: '', chairNumber: 2 })).toThrow(BookingError);
+  });
+
+  it('lookupUserByEmail devuelve datos del perfil, rol actual y error si no existe', async () => {
+    const mem = memoryDb({
+      'users/u-marcos': { displayName: 'Marcos Alarcón', phone: '+59171904211' },
+    });
+    const auth = {
+      getUserByEmail: vi.fn((email: string) =>
+        email === 'marcos@gmail.com'
+          ? Promise.resolve({
+              uid: 'u-marcos',
+              email: 'marcos@gmail.com',
+              customClaims: { admin: true },
+            })
+          : Promise.reject(new Error('auth/user-not-found')),
+      ),
+    };
+
+    await expect(lookupUserByEmail(mem.db, auth, 'marcos@gmail.com')).resolves.toEqual({
+      uid: 'u-marcos',
+      email: 'marcos@gmail.com',
+      displayName: 'Marcos Alarcón',
+      phone: '+59171904211',
+      isBarber: false,
+      isAdmin: true,
+      roleLabel: 'Cliente · Admin',
+    });
+
+    await expect(lookupUserByEmail(mem.db, auth, 'nadie@gmail.com')).rejects.toThrow(
+      'No existe una cuenta registrada con ese correo.',
+    );
+  });
+
+  it('assignBarber crea barbers/{id} sin jornada ni ofertas, registra adminLog y preserva admin', async () => {
+    const mem = memoryDb({
+      'users/u-marcos': { displayName: 'Marcos Alarcón', phone: '+59171904211' },
+      'barbers/luis': { name: 'Luis', chairNumber: 1, active: true, userId: 'u-luis' },
+      'barbers/marcos-alarcon': { name: 'Marcos Antiguo', chairNumber: 1, active: false },
+    });
+    const auth = {
+      getUser: vi.fn(() =>
+        Promise.resolve({
+          uid: 'u-marcos',
+          email: 'marcos@gmail.com',
+          customClaims: { admin: true },
+        }),
+      ),
+      setCustomUserClaims: vi.fn(() => Promise.resolve()),
+    };
+
+    const res = await assignBarber(mem.db, auth, 'admin-1', { uid: 'u-marcos', chairNumber: 4 });
+    expect(res).toEqual({
+      barberId: 'marcos-alarcon-2',
+      name: 'Marcos Alarcón',
+      chairNumber: 4,
+    });
+    expect(mem.docs.get('barbers/marcos-alarcon-2')).toMatchObject({
+      userId: 'u-marcos',
+      name: 'Marcos Alarcón',
+      chairNumber: 4,
+      active: true,
+      workDays: [],
+      schedule: null,
+      hours: null,
+      offerings: {},
+    });
+    expect(auth.setCustomUserClaims).toHaveBeenCalledWith('u-marcos', {
+      admin: true,
+      role: 'barber',
+      barberId: 'marcos-alarcon-2',
+    });
+    expect(mem.writes).toContain('create adminLog');
+  });
+
+  it('assignBarber rechaza sillón ocupado por barbero activo o cuenta que ya es barbero', async () => {
+    const mem = memoryDb({
+      'users/u2': { displayName: 'Carlos Ruiz' },
+      'barbers/luis': { name: 'Luis', chairNumber: 2, active: true, userId: 'u-luis' },
+    });
+    const clientAuth = {
+      getUser: vi.fn(() => Promise.resolve({ uid: 'u2', customClaims: {} })),
+      setCustomUserClaims: vi.fn(() => Promise.resolve()),
+    };
+
+    await expect(
+      assignBarber(mem.db, clientAuth, 'admin-1', { uid: 'u2', chairNumber: 2 }),
+    ).rejects.toThrow('El sillón #2 ya está ocupado por Luis.');
+    expect(clientAuth.setCustomUserClaims).not.toHaveBeenCalled();
+
+    const alreadyBarberAuth = {
+      getUser: vi.fn(() =>
+        Promise.resolve({ uid: 'u-luis', customClaims: { role: 'barber', barberId: 'luis' } }),
+      ),
+      setCustomUserClaims: vi.fn(() => Promise.resolve()),
+    };
+    await expect(
+      assignBarber(mem.db, alreadyBarberAuth, 'admin-1', { uid: 'u-luis', chairNumber: 5 }),
+    ).rejects.toThrow('Esta cuenta ya tiene el rol de barbero.');
   });
 });
