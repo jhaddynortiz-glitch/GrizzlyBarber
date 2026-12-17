@@ -14,6 +14,7 @@ export async function saveBlockRule(input: {
   weekdays: number[];
   times: string[];
   previousReason?: string | null;
+  barberId?: string;
 }): Promise<{ conflicts: number }> {
   try {
     const call = httpsCallable<typeof input, { conflicts: number }>(functions, 'setBlockRule');

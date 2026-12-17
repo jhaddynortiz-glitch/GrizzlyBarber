@@ -591,3 +591,51 @@ export async function assignBarber(
 
   return { barberId, name, chairNumber: input.chairNumber };
 }
+
+export const setBarberDaySchema = z.object({
+  barberId: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Barbero inválido.'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida.'),
+  inactive: z.boolean(),
+});
+
+export function parseSetBarberDay(data: unknown): {
+  barberId: string;
+  date: string;
+  inactive: boolean;
+} {
+  return parseWithSchema(setBarberDaySchema, data);
+}
+
+/** Marca o desmarca un día inactivo en `barbers/{id}.blockedDates` como admin (AD2, AD4, AD9). */
+export async function setBarberDayInactive(
+  db: Firestore,
+  adminId: string,
+  input: { barberId: string; date: string; inactive: boolean },
+): Promise<{ barberId: string; date: string; inactive: boolean }> {
+  await db.runTransaction(async (tx) => {
+    const ref = db.doc(`barbers/${input.barberId}`);
+    const snap = await tx.get(ref);
+    if (!snap.exists) {
+      throw new BookingError('not-found', 'No encontramos a este barbero.');
+    }
+    tx.update(ref, {
+      blockedDates: input.inactive
+        ? FieldValue.arrayUnion(input.date)
+        : FieldValue.arrayRemove(input.date),
+    });
+    await logAdminAction(
+      db,
+      {
+        adminId,
+        action: 'toggle-barber-day',
+        target: `barbers/${input.barberId}`,
+        details: { date: input.date, inactive: input.inactive },
+      },
+      tx,
+    );
+  });
+  return input;
+}

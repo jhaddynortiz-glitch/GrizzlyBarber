@@ -1,10 +1,11 @@
 import { Star } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { AdminBarberAgendaTab } from '@/components/admin/barbers/AdminBarberAgendaTab';
+import { AdminBarberServicesTab } from '@/components/admin/barbers/AdminBarberServicesTab';
 import { BarberInitials, BarberStatusBadge } from '@/components/admin/barbers/BarberStatusBadge';
 import { BarberCashView } from '@/components/cash/BarberCashView';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { SegmentedTabs } from '@/components/ui';
-import { ComingSoon } from '../ComingSoon';
 import { useAdminBarbers } from './useAdminBarbers';
 
 const TABS = [
@@ -62,10 +63,10 @@ export default function AdminBarberDetailPage() {
           <BarberCashView barberId={barber.id} />
         </SegmentedTabs.Panel>
         <SegmentedTabs.Panel value="agenda" className="pt-4">
-          <ComingSoon title="Agenda" card="[admin] agenda-y-servicios-del-barbero" />
+          <AdminBarberAgendaTab barberId={barber.id} />
         </SegmentedTabs.Panel>
         <SegmentedTabs.Panel value="servicios" className="pt-4">
-          <ComingSoon title="Servicios" card="[admin] agenda-y-servicios-del-barbero" />
+          <AdminBarberServicesTab barberId={barber.id} />
         </SegmentedTabs.Panel>
       </SegmentedTabs>
     </div>

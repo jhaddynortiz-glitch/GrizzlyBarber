@@ -18,7 +18,21 @@ vi.mock('@/services/adminBarbersService', async (importOriginal) => ({
 const cash = vi.hoisted(() => ({
   BarberCashView: vi.fn((props: { barberId: string }) => <p>Caja de prueba {props.barberId}</p>),
 }));
+const tabs = vi.hoisted(() => ({
+  AdminBarberAgendaTab: vi.fn((props: { barberId: string }) => (
+    <p>Agenda de prueba {props.barberId}</p>
+  )),
+  AdminBarberServicesTab: vi.fn((props: { barberId: string }) => (
+    <p>Servicios de prueba {props.barberId}</p>
+  )),
+}));
 vi.mock('@/components/cash/BarberCashView', () => cash);
+vi.mock('@/components/admin/barbers/AdminBarberAgendaTab', () => ({
+  AdminBarberAgendaTab: tabs.AdminBarberAgendaTab,
+}));
+vi.mock('@/components/admin/barbers/AdminBarberServicesTab', () => ({
+  AdminBarberServicesTab: tabs.AdminBarberServicesTab,
+}));
 
 const { default: AdminBarbersPage } = await import('./AdminBarbersPage');
 const { default: AdminBarberDetailPage } = await import('./AdminBarberDetailPage');
@@ -267,7 +281,9 @@ describe('Detalle del barbero', () => {
     expect(screen.getByText('Caja de prueba luis')).toBeInTheDocument();
     expect(cash.BarberCashView.mock.calls.at(-1)?.[0]).toEqual({ barberId: 'luis' });
     await userEvent.click(screen.getByRole('tab', { name: 'Agenda' }));
-    expect(screen.getByText('[admin] agenda-y-servicios-del-barbero')).toBeInTheDocument();
+    expect(screen.getByText('Agenda de prueba luis')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Servicios' }));
+    expect(screen.getByText('Servicios de prueba luis')).toBeInTheDocument();
   });
 
   it('id inexistente', async () => {

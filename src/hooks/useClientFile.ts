@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { getClientFile, type ClientFile } from '@/services/agendaService';
 
 /** Carga la ficha del cliente de una cita (para el barbero). */
-export function useClientFile(appointmentId: string) {
+export function useClientFile(appointmentId: string, asAdmin = false) {
   const [state, setState] = useState<
     { id: string; file: ClientFile } | { id: string; error: string } | null
   >(null);
   useEffect(() => {
     let active = true;
-    getClientFile(appointmentId).then(
+    (asAdmin ? getClientFile(appointmentId, true) : getClientFile(appointmentId)).then(
       (file) => active && setState({ id: appointmentId, file }),
       (error: unknown) =>
         active &&
@@ -20,6 +20,6 @@ export function useClientFile(appointmentId: string) {
     return () => {
       active = false;
     };
-  }, [appointmentId]);
+  }, [appointmentId, asAdmin]);
   return state?.id === appointmentId ? state : null;
 }

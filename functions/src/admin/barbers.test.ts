@@ -9,8 +9,10 @@ import {
   parseAssignBarber,
   parseBarberId,
   parseLookupUserEmail,
+  parseSetBarberDay,
   planReassignment,
   removeBarber,
+  setBarberDayInactive,
   slotTaken,
   type PlanAppointment,
   type PlanBarber,
@@ -466,5 +468,43 @@ describe('lookupUserByEmail y assignBarber', () => {
     await expect(
       assignBarber(mem.db, alreadyBarberAuth, 'admin-1', { uid: 'u-luis', chairNumber: 5 }),
     ).rejects.toThrow('Esta cuenta ya tiene el rol de barbero.');
+  });
+});
+
+describe('setBarberDayInactive', () => {
+  it('valida parámetros con parseSetBarberDay', () => {
+    expect(parseSetBarberDay({ barberId: 'luis', date: '2026-12-18', inactive: true })).toEqual({
+      barberId: 'luis',
+      date: '2026-12-18',
+      inactive: true,
+    });
+    expect(() =>
+      parseSetBarberDay({ barberId: 'luis', date: '18-12-2026', inactive: true }),
+    ).toThrow();
+  });
+
+  it('marca y desmarca el día en blockedDates y registra en adminLog', async () => {
+    const mem = memoryDb({
+      'barbers/luis': { name: 'Luis', active: true, blockedDates: [] },
+    });
+    const res = await setBarberDayInactive(mem.db, 'admin-1', {
+      barberId: 'luis',
+      date: '2026-12-18',
+      inactive: true,
+    });
+    expect(res).toEqual({ barberId: 'luis', date: '2026-12-18', inactive: true });
+    expect(mem.writes).toContain('update barbers/luis');
+    expect(mem.writes).toContain('create adminLog');
+  });
+
+  it('lanza not-found si el barbero no existe', async () => {
+    const mem = memoryDb({});
+    await expect(
+      setBarberDayInactive(mem.db, 'admin-1', {
+        barberId: 'nadie',
+        date: '2026-12-18',
+        inactive: true,
+      }),
+    ).rejects.toThrow('No encontramos a este barbero.');
   });
 });

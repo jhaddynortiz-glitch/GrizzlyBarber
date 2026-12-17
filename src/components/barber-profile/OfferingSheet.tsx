@@ -13,11 +13,13 @@ const DURATION_OPTIONS = [30, 60] as const;
 export function OfferingSheet({
   service,
   current,
+  barberId,
   onOpenChange,
   onSaved,
 }: {
   service?: ServiceItem;
   current?: Offering;
+  barberId?: string;
   onOpenChange: (open: boolean) => void;
   onSaved: (created?: boolean) => void;
 }) {
@@ -53,6 +55,7 @@ export function OfferingSheet({
         description: cleanDesc,
         price: p,
         durationMinutes: d,
+        ...(barberId ? { barberId } : {}),
       }).then(
         () => onSaved(true),
         (failure: unknown) => {
@@ -75,6 +78,7 @@ export function OfferingSheet({
       price: p,
       durationMinutes: d,
       active: current.active,
+      ...(barberId ? { barberId } : {}),
     }).then(
       () => onSaved(false),
       (failure: unknown) => {

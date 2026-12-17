@@ -202,21 +202,25 @@ function toMessage(error: unknown, fallback: string): Error {
 export async function completeAppointment(
   appointmentId: string,
   method: BalanceMethod,
+  asAdmin = false,
 ): Promise<{ stamps: number | null; rewardEarned: boolean; released: boolean }> {
   try {
     const call = httpsCallable<
-      { appointmentId: string; method: BalanceMethod },
+      { appointmentId: string; method: BalanceMethod; asAdmin?: boolean },
       { stamps: number | null; rewardEarned: boolean; released: boolean }
     >(functions, 'completeAppointment');
-    return (await call({ appointmentId, method })).data;
+    return (await call({ appointmentId, method, ...(asAdmin ? { asAdmin: true } : {}) })).data;
   } catch (error) {
     throw toMessage(error, 'No pudimos registrar el cobro. Intenta de nuevo.');
   }
 }
 
-export async function markNoShow(appointmentId: string): Promise<void> {
+export async function markNoShow(appointmentId: string, asAdmin = false): Promise<void> {
   try {
-    await httpsCallable(functions, 'markNoShow')({ appointmentId });
+    await httpsCallable(
+      functions,
+      'markNoShow',
+    )({ appointmentId, ...(asAdmin ? { asAdmin: true } : {}) });
   } catch (error) {
     throw toMessage(error, 'No pudimos marcar la inasistencia. Intenta de nuevo.');
   }
@@ -231,13 +235,13 @@ export interface ClientFile {
 }
 
 /** Ficha del cliente de una cita propia (perfil-cliente-pantalla D6). */
-export async function getClientFile(appointmentId: string): Promise<ClientFile> {
+export async function getClientFile(appointmentId: string, asAdmin = false): Promise<ClientFile> {
   try {
-    const call = httpsCallable<{ appointmentId: string }, ClientFile>(
+    const call = httpsCallable<{ appointmentId: string; asAdmin?: boolean }, ClientFile>(
       functions,
       'getClientProfile',
     );
-    return (await call({ appointmentId })).data;
+    return (await call({ appointmentId, ...(asAdmin ? { asAdmin: true } : {}) })).data;
   } catch (error) {
     throw toMessage(error, 'No pudimos cargar la ficha del cliente.');
   }
@@ -280,6 +284,7 @@ export async function cancelByBarber(input: {
   appointmentId: string;
   reason: string;
   depositReturned: boolean;
+  asAdmin?: boolean;
 }): Promise<{ refundedAmount: number }> {
   try {
     const call = httpsCallable<typeof input, { refundedAmount: number }>(
@@ -292,10 +297,17 @@ export async function cancelByBarber(input: {
   }
 }
 
-/** El barbero confirma o rechaza un pago "Por verificar" (pago-qr-estatico-bnb D4). */
-export async function reviewPayment(appointmentId: string, approve: boolean): Promise<void> {
+/** El barbero o admin confirma o rechaza un pago "Por verificar" (pago-qr-estatico-bnb D4). */
+export async function reviewPayment(
+  appointmentId: string,
+  approve: boolean,
+  asAdmin = false,
+): Promise<void> {
   try {
-    await httpsCallable(functions, 'reviewPayment')({ appointmentId, approve });
+    await httpsCallable(
+      functions,
+      'reviewPayment',
+    )({ appointmentId, approve, ...(asAdmin ? { asAdmin: true } : {}) });
   } catch (error) {
     throw toMessage(error, 'No pudimos registrar la verificación. Intenta de nuevo.');
   }

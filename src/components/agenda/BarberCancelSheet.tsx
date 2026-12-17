@@ -9,10 +9,12 @@ import type { Appointment } from '@/types';
 /** Hoja "Cancelar cita" del barbero (cancelar-cita-pendiente D2). */
 export function BarberCancelSheet({
   appointment,
+  asAdmin = false,
   onOpenChange,
   onDone,
 }: {
   appointment: Appointment;
+  asAdmin?: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: (result: { refundedAmount: number }) => void;
 }) {
@@ -27,7 +29,12 @@ export function BarberCancelSheet({
     if (!reason) return;
     setSending(true);
     setError(null);
-    cancelByBarber({ appointmentId: appointment.id, reason, depositReturned: returned }).then(
+    cancelByBarber({
+      appointmentId: appointment.id,
+      reason,
+      depositReturned: returned,
+      ...(asAdmin ? { asAdmin: true } : {}),
+    }).then(
       (result) => {
         setSending(false);
         onDone(result);

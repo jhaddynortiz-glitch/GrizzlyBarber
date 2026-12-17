@@ -10,7 +10,14 @@ import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { requireAdmin, requireBarber, requireClient } from './access.js';
+import {
+  requireAdmin,
+  requireBarber,
+  requireBarberOrAdmin,
+  requireClient,
+  resolveActorForAppointment,
+} from './access.js';
+import { logAdminAction } from './admin/log.js';
 import { getAdminSummary as getAdminSummaryInDb, parseSummaryInput } from './admin/summary.js';
 import { getAdminConversion as getAdminConversionInDb } from './admin/conversion.js';
 import { getAdminDemand as getAdminDemandInDb } from './admin/demand.js';
@@ -21,8 +28,10 @@ import {
   parseAssignBarber,
   parseBarberId,
   parseLookupUserEmail,
+  parseSetBarberDay,
   previewRemoveBarber as previewRemoveBarberInDb,
   removeBarber as removeBarberInDb,
+  setBarberDayInactive as setBarberDayInactiveInDb,
 } from './admin/barbers.js';
 import {
   confirmedToCount,
@@ -218,12 +227,28 @@ export const cancelAppointment = onCall(async (request) => {
   }
 });
 
+async function auditIfAdmin(
+  adminId: string | null,
+  action: string,
+  target: string,
+  details?: Record<string, unknown>,
+) {
+  if (adminId) await logAdminAction(db, { adminId, action, target, details });
+}
+
 /** El barbero cobra el saldo y cierra la cita; suma un sello al cliente (cobro-de-cita D2). */
 export const completeAppointment = onCall(async (request) => {
-  const barberId = requireBarber(request);
   try {
+    const appointmentId = appointmentIdOf(request.data);
+    const asAdmin = (request.data as { asAdmin?: unknown } | null)?.asAdmin === true;
+    const actor = await resolveActorForAppointment(db, request, appointmentId, asAdmin);
     const method = (request.data as { method?: unknown } | null)?.method;
-    return await completeInDb(db, barberId, appointmentIdOf(request.data), method);
+    const result = await completeInDb(db, actor.barberId, appointmentId, method);
+    await auditIfAdmin(actor.adminId, 'complete-appointment', `appointments/${appointmentId}`, {
+      barberId: actor.barberId,
+      method,
+    });
+    return result;
   } catch (error) {
     throw toHttps(error);
   }
@@ -231,9 +256,14 @@ export const completeAppointment = onCall(async (request) => {
 
 /** El cliente no se presentó: pierde el adelanto (cobro-de-cita D3). */
 export const markNoShow = onCall(async (request) => {
-  const barberId = requireBarber(request);
   try {
-    await markNoShowInDb(db, barberId, appointmentIdOf(request.data));
+    const appointmentId = appointmentIdOf(request.data);
+    const asAdmin = (request.data as { asAdmin?: unknown } | null)?.asAdmin === true;
+    const actor = await resolveActorForAppointment(db, request, appointmentId, asAdmin);
+    await markNoShowInDb(db, actor.barberId, appointmentId);
+    await auditIfAdmin(actor.adminId, 'mark-no-show', `appointments/${appointmentId}`, {
+      barberId: actor.barberId,
+    });
     return { ok: true };
   } catch (error) {
     throw toHttps(error);
@@ -268,11 +298,17 @@ export const ensureMemberCode = onCall(async (request) => {
   }
 });
 
-/** Ficha del cliente para el barbero de la cita (perfil-cliente-pantalla D6). */
+/** Ficha del cliente para el barbero de la cita o el admin (perfil-cliente-pantalla D6, AD9). */
 export const getClientProfile = onCall(async (request) => {
-  const barberId = requireBarber(request);
   try {
-    return await getClientProfileInDb(db, barberId, appointmentIdOf(request.data));
+    const appointmentId = appointmentIdOf(request.data);
+    const asAdmin = (request.data as { asAdmin?: unknown } | null)?.asAdmin === true;
+    const actor = await resolveActorForAppointment(db, request, appointmentId, asAdmin);
+    const profile = await getClientProfileInDb(db, actor.barberId, appointmentId);
+    await auditIfAdmin(actor.adminId, 'view-client-profile', `appointments/${appointmentId}`, {
+      barberId: actor.barberId,
+    });
+    return profile;
   } catch (error) {
     throw toHttps(error);
   }
@@ -286,9 +322,9 @@ export const syncClientContactOnProfile = onDocumentWritten('users/{uid}', async
   if (updated > 0) logger.info('Citas actualizadas con los datos del cliente', { updated });
 });
 
-/** El barbero crea o edita su oferta de un servicio (perfil-barbero-pantalla D3). */
+/** El barbero o admin crea o edita la oferta de un servicio (perfil-barbero-pantalla D3, AD9). */
 export const setOffering = onCall(async (request) => {
-  const barberId = requireBarber(request);
+  const actor = requireBarberOrAdmin(request, request.data);
   const input = parseOffering(request.data);
   if (!input) {
     throw new HttpsError(
@@ -297,7 +333,14 @@ export const setOffering = onCall(async (request) => {
     );
   }
   try {
-    return await setOfferingInDb(db, barberId, input);
+    const offering = await setOfferingInDb(db, actor.barberId, input);
+    await auditIfAdmin(actor.adminId, 'set-barber-offering', `barbers/${actor.barberId}`, {
+      serviceId: input.serviceId,
+      price: input.price,
+      durationMinutes: input.durationMinutes,
+      active: input.active,
+    });
+    return offering;
   } catch (error) {
     throw toHttps(error);
   }
@@ -320,9 +363,9 @@ export const registerWalkIn = onCall(async (request) => {
   }
 });
 
-/** El barbero crea un servicio nuevo en el catálogo y lo activa en su oferta (agregar-servicio-habilitado). */
+/** El barbero o admin crea un servicio nuevo en el catálogo y lo activa para el barbero (AD9). */
 export const createService = onCall(async (request) => {
-  const barberId = requireBarber(request);
+  const actor = requireBarberOrAdmin(request, request.data);
   const input = parseService(request.data);
   if (!input) {
     throw new HttpsError(
@@ -331,15 +374,20 @@ export const createService = onCall(async (request) => {
     );
   }
   try {
-    return await createServiceInDb(db, barberId, input);
+    const created = await createServiceInDb(db, actor.barberId, input);
+    await auditIfAdmin(actor.adminId, 'create-barber-service', `services/${created.serviceId}`, {
+      barberId: actor.barberId,
+      name: input.name,
+    });
+    return created;
   } catch (error) {
     throw toHttps(error);
   }
 });
 
-/** El barbero guarda, edita o elimina un bloqueo recurrente (bloquear-horas-recurrentes D2). */
+/** El barbero o admin guarda, edita o elimina un bloqueo recurrente (bloquear-horas-recurrentes D2, AD9). */
 export const setBlockRule = onCall(async (request) => {
-  const barberId = requireBarber(request);
+  const actor = requireBarberOrAdmin(request, request.data);
   const input = parseBlockRule(request.data);
   if (!input) {
     throw new HttpsError(
@@ -348,48 +396,76 @@ export const setBlockRule = onCall(async (request) => {
     );
   }
   try {
-    return await setBlockRuleInDb(db, barberId, input);
+    const res = await setBlockRuleInDb(db, actor.barberId, input);
+    await auditIfAdmin(actor.adminId, 'set-barber-block-rule', `barbers/${actor.barberId}`, {
+      reason: input.reason,
+      weekdays: input.weekdays,
+      times: input.times,
+    });
+    return res;
   } catch (error) {
     throw toHttps(error);
   }
 });
 
-/** El barbero bloquea o desbloquea una hora puntual en cualquier día reservable (bloquear-horarios-otros-dias). */
+/** El barbero o admin bloquea o desbloquea una hora puntual en cualquier día reservable (AD9). */
 export const toggleHourBlock = onCall(async (request) => {
-  const barberId = requireBarber(request);
+  const actor = requireBarberOrAdmin(request, request.data);
   const input = parseHourBlock(request.data);
   if (!input) {
     throw new HttpsError('invalid-argument', 'Revisa la fecha y la hora del bloqueo.');
   }
   try {
-    return await toggleHourBlockInDb(db, barberId, input);
+    const res = await toggleHourBlockInDb(db, actor.barberId, input);
+    await auditIfAdmin(actor.adminId, 'toggle-barber-hour-block', `barbers/${actor.barberId}`, {
+      date: input.date,
+      startTime: input.startTime,
+      block: input.block,
+    });
+    return res;
   } catch (error) {
     throw toHttps(error);
   }
 });
 
-/** El barbero habilita (o desactiva) un día de descanso para una eventualidad (dia-extra-barbero D2). */
+/** El barbero o admin habilita (o desactiva) un día de descanso para una eventualidad (AD9). */
 export const setExtraDay = onCall(async (request) => {
-  const barberId = requireBarber(request);
+  const actor = requireBarberOrAdmin(request, request.data);
   const input = parseExtraDay(request.data);
   if (!input) {
     throw new HttpsError('invalid-argument', 'Revisa el horario: horas en punto entre 6 y 23.');
   }
   try {
-    return await setExtraDayInDb(db, barberId, input);
+    const res = await setExtraDayInDb(db, actor.barberId, input);
+    await auditIfAdmin(actor.adminId, 'set-barber-extra-day', `barbers/${actor.barberId}`, {
+      date: input.date,
+      hours: input.hours,
+    });
+    return res;
   } catch (error) {
     throw toHttps(error);
   }
 });
 
-/** El barbero cancela una cita pendiente; el adelanto lo devuelve en físico (cancelar-cita-pendiente D1). */
+/** El barbero o admin cancela una cita pendiente; el adelanto lo devuelve en físico (AD9). */
 export const cancelByBarber = onCall(async (request) => {
-  const barberId = requireBarber(request);
   const input = parseBarberCancel(request.data);
   if (!input)
     throw new HttpsError('invalid-argument', 'Elige un motivo de la lista para cancelar.');
   try {
-    return await cancelByBarberInDb(db, barberId, input);
+    const asAdmin = (request.data as { asAdmin?: unknown } | null)?.asAdmin === true;
+    const actor = await resolveActorForAppointment(db, request, input.appointmentId, asAdmin);
+    const res = await cancelByBarberInDb(db, actor.barberId, input);
+    await auditIfAdmin(
+      actor.adminId,
+      'cancel-appointment-by-admin',
+      `appointments/${input.appointmentId}`,
+      {
+        barberId: actor.barberId,
+        reason: input.reason,
+      },
+    );
+    return res;
   } catch (error) {
     throw toHttps(error);
   }
@@ -408,16 +484,21 @@ export const reportPayment = onCall(async (request) => {
   }
 });
 
-/** El barbero confirma o rechaza un pago "Por verificar" (pago-qr-estatico-bnb). */
+/** El barbero o admin confirma o rechaza un pago "Por verificar" (pago-qr-estatico-bnb, AD9). */
 export const reviewPayment = onCall(async (request) => {
-  const barberId = requireBarber(request);
   try {
     const appointmentId = appointmentIdOf(request.data);
     const approve = (request.data as { approve?: unknown } | null)?.approve;
     if (typeof approve !== 'boolean') {
       throw new HttpsError('invalid-argument', 'Indica si confirmas o rechazas el pago.');
     }
-    await reviewPaymentInDb(db, barberId, appointmentId, approve);
+    const asAdmin = (request.data as { asAdmin?: unknown } | null)?.asAdmin === true;
+    const actor = await resolveActorForAppointment(db, request, appointmentId, asAdmin);
+    await reviewPaymentInDb(db, actor.barberId, appointmentId, approve);
+    await auditIfAdmin(actor.adminId, 'review-payment', `appointments/${appointmentId}`, {
+      barberId: actor.barberId,
+      approve,
+    });
     return { ok: true };
   } catch (error) {
     throw toHttps(error);
@@ -549,6 +630,17 @@ export const assignBarber = onCall(async (request) => {
   try {
     const input = parseAssignBarber(request.data);
     return await assignBarberInDb(db, getAuth(), adminId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Marca o desmarca un día inactivo para un barbero como admin y registra en adminLog (AD9). */
+export const setBarberDayInactive = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    const input = parseSetBarberDay(request.data);
+    return await setBarberDayInactiveInDb(db, adminId, input);
   } catch (error) {
     throw toHttps(error);
   }

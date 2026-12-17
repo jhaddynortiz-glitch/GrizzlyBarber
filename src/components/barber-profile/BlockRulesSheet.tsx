@@ -29,10 +29,12 @@ export interface BlockRuleSaved {
 /** Hoja "Bloquear hora": bloqueos recurrentes por motivo (Figma 723:13066; D4). */
 export function BlockRulesSheet({
   barber,
+  barberId,
   onOpenChange,
   onSaved,
 }: {
   barber: ScheduleSource & Pick<Barber, 'blockRules'>;
+  barberId?: string;
   onOpenChange: (open: boolean) => void;
   onSaved: (result: BlockRuleSaved) => void;
 }) {
@@ -105,6 +107,7 @@ export function BlockRulesSheet({
       reason: draft.reason,
       weekdays: [...draft.weekdays].sort(),
       times: [...times].sort(),
+      ...(barberId ? { barberId } : {}),
     }).then(
       ({ conflicts }) => {
         setSending(false);

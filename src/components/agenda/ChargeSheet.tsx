@@ -20,10 +20,12 @@ export type ChargeOutcome =
 /** Hoja "Cobro de turno" (Figma 12:14370; cobro-de-cita D5). */
 export function ChargeSheet({
   appointment,
+  asAdmin = false,
   onOpenChange,
   onDone,
 }: {
   appointment: Appointment;
+  asAdmin?: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: (outcome: ChargeOutcome) => void;
 }) {
@@ -31,7 +33,7 @@ export function ChargeSheet({
   const [confirmNoShow, setConfirmNoShow] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const file = useClientFile(appointment.id);
+  const file = useClientFile(appointment.id, asAdmin);
 
   const run = <T,>(action: () => Promise<T>, done: (result: T) => void) => {
     setSending(true);
@@ -138,7 +140,10 @@ export function ChargeSheet({
                 onClick={() =>
                   method &&
                   run(
-                    () => completeAppointment(appointment.id, method),
+                    () =>
+                      asAdmin
+                        ? completeAppointment(appointment.id, method, true)
+                        : completeAppointment(appointment.id, method),
                     (r) =>
                       onDone({
                         kind: 'completed',
@@ -176,7 +181,7 @@ export function ChargeSheet({
               disabled={sending}
               onClick={() =>
                 run(
-                  () => markNoShow(appointment.id),
+                  () => (asAdmin ? markNoShow(appointment.id, true) : markNoShow(appointment.id)),
                   () => onDone({ kind: 'no_show' }),
                 )
               }

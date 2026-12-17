@@ -13,12 +13,14 @@ import type { Appointment } from '@/types';
  */
 export function ClientFileSheet({
   appointment,
+  asAdmin = false,
   onOpenChange,
 }: {
   appointment: Appointment;
+  asAdmin?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const state = useClientFile(appointment.id);
+  const state = useClientFile(appointment.id, asAdmin);
   return (
     <BottomSheet
       open

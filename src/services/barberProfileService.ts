@@ -34,9 +34,17 @@ export const slotDocId = (barberId: string, date: string, startTime: string) =>
   `${barberId}_${date}_${startTime.replace(':', '')}`;
 
 /** Bloquea una hora libre vía servidor (valida ventana, jornada y citas/retenciones activas). */
-export async function blockHour(_barberId: string, date: string, startTime: string) {
+export async function blockHour(
+  barberId: string,
+  date: string,
+  startTime: string,
+  asAdmin = false,
+) {
   try {
-    await httpsCallable(functions, 'toggleHourBlock')({ date, startTime, block: true });
+    await httpsCallable(
+      functions,
+      'toggleHourBlock',
+    )({ date, startTime, block: true, ...(asAdmin ? { barberId } : {}) });
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -54,9 +62,17 @@ export async function blockHour(_barberId: string, date: string, startTime: stri
 }
 
 /** Desbloquea una hora bloqueada puntualmente vía servidor. */
-export async function unblockHour(_barberId: string, date: string, startTime: string) {
+export async function unblockHour(
+  barberId: string,
+  date: string,
+  startTime: string,
+  asAdmin = false,
+) {
   try {
-    await httpsCallable(functions, 'toggleHourBlock')({ date, startTime, block: false });
+    await httpsCallable(
+      functions,
+      'toggleHourBlock',
+    )({ date, startTime, block: false, ...(asAdmin ? { barberId } : {}) });
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -79,13 +95,41 @@ export async function setDayInactive(barberId: string, date: string, inactive: b
   });
 }
 
+/** Marca o desmarca un día inactivo desde el panel admin vía Cloud Function + adminLog. */
+export async function setAdminDayInactive(
+  barberId: string,
+  date: string,
+  inactive: boolean,
+): Promise<void> {
+  try {
+    await httpsCallable(functions, 'setBarberDayInactive')({ barberId, date, inactive });
+  } catch (error) {
+    if (
+      error instanceof FirebaseError &&
+      ['functions/invalid-argument', 'functions/permission-denied', 'functions/not-found'].includes(
+        error.code,
+      )
+    ) {
+      throw new Error(error.message);
+    }
+    throw new Error('No pudimos actualizar la disponibilidad del día. Intenta de nuevo.');
+  }
+}
+
 /**
  * Habilita un día de descanso con su horario, o lo desactiva con `null` (dia-extra-barbero D2).
  * Lo valida la Function `setExtraDay`.
  */
-export async function setExtraDay(date: string, hours: WorkHours | null): Promise<void> {
+export async function setExtraDay(
+  date: string,
+  hours: WorkHours | null,
+  barberId?: string,
+): Promise<void> {
   try {
-    await httpsCallable(functions, 'setExtraDay')({ date, hours });
+    await httpsCallable(
+      functions,
+      'setExtraDay',
+    )({ date, hours, ...(barberId ? { barberId } : {}) });
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -105,6 +149,7 @@ export async function saveOffering(input: {
   price: number;
   durationMinutes: number;
   active: boolean;
+  barberId?: string;
 }): Promise<void> {
   try {
     await httpsCallable(functions, 'setOffering')(input);
@@ -125,6 +170,7 @@ export async function createService(input: {
   description: string;
   price: number;
   durationMinutes: number;
+  barberId?: string;
 }): Promise<{ serviceId: string }> {
   try {
     const call = httpsCallable<typeof input, { serviceId: string }>(functions, 'createService');
