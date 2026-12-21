@@ -3,7 +3,13 @@
  * reemplazo), con su horario, solo esa fecha. Diseño: openspec/changes/dia-extra-barbero D1–D2.
  */
 import type { Firestore } from 'firebase-admin/firestore';
-import { BOOKING_DAYS, hoursOn, type BarberData, type WorkHours } from '../booking/rules.js';
+import {
+  BOOKING_DAYS,
+  hoursOn,
+  parseBookingDays,
+  type BarberData,
+  type WorkHours,
+} from '../booking/rules.js';
 import { BookingError } from '../booking/store.js';
 import { addDays, laPazDateKey, weekdayOf } from '../booking/time.js';
 
@@ -37,13 +43,15 @@ export function applyExtraDay(
   barber: Pick<BarberData, 'shift' | 'hours' | 'workDays' | 'schedule' | 'extraDays'>,
   input: ExtraDayInput,
   today: string,
+  bookingDays = BOOKING_DAYS,
 ): { extraDays: Record<string, WorkHours> } | { error: string } {
+  const windowDays = parseBookingDays(bookingDays);
   const kept = Object.fromEntries(
     Object.entries(barber.extraDays ?? {}).filter(([d]) => d >= today && d !== input.date),
   );
   if (input.hours === null) return { extraDays: kept };
-  if (input.date < today || input.date > addDays(today, BOOKING_DAYS - 1)) {
-    return { error: `Solo puedes habilitar hoy o los ${BOOKING_DAYS - 1} días siguientes.` };
+  if (input.date < today || input.date > addDays(today, windowDays - 1)) {
+    return { error: `Solo puedes habilitar hoy o los ${windowDays - 1} días siguientes.` };
   }
   if (hoursOn(barber, weekdayOf(input.date)) !== null) {
     return { error: 'Ese día ya trabajas según tu horario.' };
@@ -60,9 +68,13 @@ export async function setExtraDay(
 ): Promise<{ appointments: number }> {
   const ref = db.doc(`barbers/${barberId}`);
   await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
+    const [snap, shopSnap] = await Promise.all([
+      tx.get(ref),
+      tx.get(db.doc('business_config/shop')),
+    ]);
     if (!snap.exists) throw new BookingError('not-found', 'Tu perfil de barbero no existe.');
-    const result = applyExtraDay(snap.data() as BarberData, input, laPazDateKey(now));
+    const bookingDays = parseBookingDays(shopSnap.get('bookingDays'));
+    const result = applyExtraDay(snap.data() as BarberData, input, laPazDateKey(now), bookingDays);
     if ('error' in result) throw new BookingError('invalid', result.error);
     tx.update(ref, { extraDays: result.extraDays });
   });

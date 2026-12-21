@@ -59,9 +59,11 @@ export function TimeSlotGrid({
                 aria-label={
                   state === 'past'
                     ? `${startTime} (ya pasó)`
-                    : taken
-                      ? `${startTime} (ocupado)`
-                      : startTime
+                    : state === 'excluded'
+                      ? `${startTime} (no aplica)`
+                      : taken
+                        ? `${startTime} (ocupado)`
+                        : startTime
                 }
                 aria-describedby={now ? badgeId : undefined}
                 onChange={() => onSelect(startTime)}
@@ -80,7 +82,13 @@ export function TimeSlotGrid({
                 aria-hidden
                 className="text-xs font-light uppercase leading-4 tracking-[0.06em]"
               >
-                {state === 'past' ? 'Pasó' : taken ? 'Ocupado' : 'Disponible'}
+                {state === 'past'
+                  ? 'Pasó'
+                  : state === 'excluded'
+                    ? 'No aplica'
+                    : taken
+                      ? 'Ocupado'
+                      : 'Disponible'}
               </span>
             </label>
           </li>

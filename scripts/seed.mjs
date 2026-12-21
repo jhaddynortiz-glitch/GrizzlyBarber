@@ -70,6 +70,12 @@ for (const coupon of data.coupons ?? []) {
 
 batch.set(db.doc('business_config/shop'), data.shop, { merge: true });
 console.log(`  ↻ business_config/shop — ${data.shop.address}`);
+if (data.loyalty) {
+  batch.set(db.doc('business_config/loyalty'), data.loyalty, { merge: true });
+  console.log(
+    `  ↻ business_config/loyalty — ${data.loyalty.cutsRequired} cortes · ${data.loyalty.rewardValidityDays} días`,
+  );
+}
 
 await batch.commit();
 console.log(`\n✅ Seed aplicado en el proyecto ${projectId}.`);

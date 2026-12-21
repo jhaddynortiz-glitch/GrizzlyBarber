@@ -54,13 +54,14 @@ export const useBooking = create<BookingState>()(
       selectService: (serviceId, barberOffersIt) =>
         set((state) => {
           if (state.serviceId === serviceId) return {};
+          const keepsCoupon =
+            !state.coupon?.serviceIds?.length || state.coupon.serviceIds.includes(serviceId);
           return {
             serviceId,
             date: null,
             startTime: null,
             appointmentId: null,
-            // El cupón depende del servicio.
-            coupon: null,
+            coupon: keepsCoupon ? state.coupon : null,
             ...(barberOffersIt ? {} : { barberId: null, barberLocked: false }),
           };
         }),

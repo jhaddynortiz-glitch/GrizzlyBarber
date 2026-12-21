@@ -12,7 +12,7 @@ import {
 import type { ServiceCategory, ServiceItem } from '@/types';
 
 const MIN_DURATION = 30;
-const MAX_DURATION = 60;
+const MAX_DURATION = 360;
 const DURATION_STEP = 15;
 const PRICE_STEP = 5;
 const MAX_PRICE = 2000;

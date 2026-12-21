@@ -13,6 +13,8 @@ export interface BarberOptionProps {
   onSelect: () => void;
   /** Abre sus reseñas (resenas-publicas D4); solo si tiene valoraciones. */
   onShowReviews?: () => void;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /** Barbero seleccionable del paso 2 (Figma 269:7085) con su precio y duración (§9.7). */
@@ -22,18 +24,21 @@ export function BarberOption({
   checked,
   onSelect,
   onShowReviews,
+  disabled = false,
+  disabledReason,
 }: BarberOptionProps) {
   return (
     <OptionCard
       name="barber"
       value={barber.id}
       checked={checked}
+      disabled={disabled}
       onSelect={onSelect}
       imageUrl={barber.imageUrl}
       imageAlt={`Foto de ${barber.name}`}
       fallbackIcon={User}
       footer={
-        onShowReviews && barber.ratingCount > 0 ? (
+        onShowReviews && barber.ratingCount > 0 && !disabled ? (
           <button
             type="button"
             onClick={onShowReviews}
@@ -66,6 +71,9 @@ export function BarberOption({
             </li>
           ))}
         </ul>
+      )}
+      {disabled && disabledReason && (
+        <p className="mt-1.5 text-xs font-medium text-outline">{disabledReason}</p>
       )}
       <p className="mt-2 font-display text-sm font-bold text-primary">
         {offering.price} Bs · {offering.durationMinutes} min

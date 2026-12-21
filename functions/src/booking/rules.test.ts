@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  blocksForDuration,
   bookingCode,
   confirmationOutcome,
+  consecutiveBlocksProblem,
+  consecutiveHours,
   blockStarts,
   depositFor,
   holdDeadline,
@@ -260,5 +263,24 @@ describe('confirmationOutcome', () => {
     expect(
       confirmationOutcome(pending, { status: 'expired', paymentDeadline: deadline }, now),
     ).toBe('late');
+  });
+});
+
+describe('servicios de varios bloques', () => {
+  it('calcula bloques según duración (30–360 min)', () => {
+    expect(blocksForDuration(30)).toBe(1);
+    expect(blocksForDuration(60)).toBe(1);
+    expect(blocksForDuration(90)).toBe(2);
+    expect(blocksForDuration(120)).toBe(2);
+    expect(blocksForDuration(150)).toBe(3);
+  });
+
+  it('genera horas consecutivas y valida contra la jornada y bloqueos', () => {
+    expect(consecutiveHours('14:00', 3)).toEqual(['14:00', '15:00', '16:00']);
+    expect(consecutiveHours('22:00', 3)).toEqual([]);
+    expect(consecutiveBlocksProblem(barber, '2026-11-24', '14:00', 2)).toBeNull();
+    expect(consecutiveBlocksProblem(barber, '2026-11-24', '20:00', 2)).toMatch(
+      /no está disponible/,
+    );
   });
 });

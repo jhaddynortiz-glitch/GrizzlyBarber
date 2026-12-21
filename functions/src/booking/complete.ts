@@ -2,7 +2,7 @@
  * Cobro y cierre de la cita por el barbero (producto §5.4, §6.6).
  * Diseño: openspec/changes/cobro-de-cita/design.md D1–D3.
  */
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import type { AppointmentStatus } from './rules.js';
 import { BookingError, readSlots } from './store.js';
 import { laPazInstant } from './time.js';
@@ -10,6 +10,7 @@ import { laPazInstant } from './time.js';
 export const BALANCE_METHODS = ['qr', 'caja'] as const;
 export type BalanceMethod = (typeof BALANCE_METHODS)[number];
 export const DEFAULT_CUTS_REQUIRED = 5;
+export const DEFAULT_REWARD_VALIDITY_DAYS = 90;
 
 export function isBalanceMethod(value: unknown): value is BalanceMethod {
   return typeof value === 'string' && (BALANCE_METHODS as readonly string[]).includes(value);
@@ -99,6 +100,13 @@ export async function completeAppointment(
     const configured = configSnap.get('cutsRequired') as unknown;
     const cutsRequired =
       typeof configured === 'number' && configured > 0 ? configured : DEFAULT_CUTS_REQUIRED;
+    const configuredValidity = configSnap.get('rewardValidityDays') as unknown;
+    const rewardValidityDays =
+      typeof configuredValidity === 'number' &&
+      Number.isInteger(configuredValidity) &&
+      configuredValidity > 0
+        ? configuredValidity
+        : DEFAULT_REWARD_VALIDITY_DAYS;
 
     const price = Number(data.price) || 0;
     const deposit = Number(data.depositAmount) || 0;
@@ -123,11 +131,14 @@ export async function completeAppointment(
       loyalty: { stamps: loyalty.stamps, totalCompletedCuts: loyalty.totalCompletedCuts },
     });
     if (loyalty.rewardEarned) {
+      const expiresAt = Timestamp.fromDate(
+        new Date(now.getTime() + rewardValidityDays * 86_400_000),
+      );
       tx.create(db.collection('rewards').doc(), {
         userId: clientId,
         status: 'available',
         createdAt: FieldValue.serverTimestamp(),
-        expiresAt: null,
+        expiresAt,
         sourceAppointmentId: appointmentId,
       });
     }

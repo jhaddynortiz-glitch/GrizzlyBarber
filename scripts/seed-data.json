@@ -232,7 +232,13 @@
         "start": 9,
         "end": 21
       }
-    }
+    },
+    "holdMinutes": 10,
+    "bookingDays": 10
+  },
+  "loyalty": {
+    "cutsRequired": 5,
+    "rewardValidityDays": 90
   },
   "coupons": [
     {

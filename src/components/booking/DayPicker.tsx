@@ -62,7 +62,11 @@ export function DayPicker({
               </span>
               <span className="text-4xl font-bold leading-8 text-on-surface">{date.getDate()}</span>
               <span className="rounded bg-surface-highest px-2 py-0.5 text-[13px] font-semibold text-primary">
-                {disabled ? 'Sin cupos' : `${day.freeCount} cupos`}
+                {day.couponExcluded
+                  ? 'No aplica'
+                  : disabled
+                    ? 'Sin cupos'
+                    : `${day.freeCount} cupos`}
               </span>
             </button>
           </li>

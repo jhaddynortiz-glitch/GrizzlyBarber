@@ -60,6 +60,20 @@ export function ChargeSheet({
       <div className="flex flex-col gap-5">
         <CouponNote appointment={appointment} className="text-sm" />
         <dl className="flex flex-col gap-2 rounded-xl bg-surface-low p-4 text-sm">
+          {appointment.basePrice !== undefined && appointment.basePrice > appointment.price && (
+            <>
+              <div className="flex justify-between text-on-surface-variant">
+                <dt>Precio base</dt>
+                <dd className="font-display line-through">{formatBs(appointment.basePrice)}</dd>
+              </div>
+              <div className="flex justify-between text-primary">
+                <dt>Descuento cupón</dt>
+                <dd className="font-display font-semibold">
+                  − {formatBs(appointment.basePrice - appointment.price)}
+                </dd>
+              </div>
+            </>
+          )}
           <div className="flex justify-between text-on-surface-variant">
             <dt>Total del servicio</dt>
             <dd className="font-display font-semibold text-on-surface">

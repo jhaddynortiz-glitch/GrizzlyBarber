@@ -30,10 +30,10 @@ export const BOOKING_DAYS = 10;
 /** Minutos desde el inicio de la hora en curso durante los cuales se permite "Reservar ahora". */
 export const CURRENT_BLOCK_CUTOFF_MINUTES = 15;
 
-/** Fechas "YYYY-MM-DD" de hoy y los `BOOKING_DAYS - 1` días siguientes en hora de Bolivia (UTC−4). */
-export function bookingDays(now: Date): string[] {
+/** Fechas "YYYY-MM-DD" de hoy y los `daysCount - 1` días siguientes en hora de Bolivia (UTC−4). */
+export function bookingDays(now: Date, daysCount = BOOKING_DAYS): string[] {
   const today = laPazDateKey(now);
-  return Array.from({ length: BOOKING_DAYS }, (_, i) => addLaPazDays(today, i));
+  return Array.from({ length: daysCount }, (_, i) => addLaPazDays(today, i));
 }
 
 /** Fecha local de un "YYYY-MM-DD" a una hora "HH:mm". */
@@ -49,8 +49,8 @@ export function isSlotTaken(slot: Pick<Slot, 'status' | 'heldUntil'>, now: Date)
   return slot.heldUntil !== null && slot.heldUntil.getTime() > now.getTime();
 }
 
-/** `past`: bloque de hoy cuya hora ya pasó; se muestra deshabilitado (reservar-ahora). */
-export type BlockState = 'free' | 'taken' | 'past';
+/** `past`: bloque de hoy cuya hora ya pasó; `excluded`: no aplica con el cupón. */
+export type BlockState = 'free' | 'taken' | 'past' | 'excluded';
 
 export interface DayAvailability {
   date: string;
@@ -60,6 +60,8 @@ export interface DayAvailability {
   freeCount: number;
   /** Bloque de hoy que ya empezó pero no terminó y está libre: "Reservar ahora" (reservar-ahora). */
   current: string | null;
+  /** Día fuera del cupón aplicado. */
+  couponExcluded?: boolean;
 }
 
 /** Bloques de un día para un barbero. `takenTimes`: horas de inicio ocupadas ese día. */
@@ -107,13 +109,55 @@ export function dayAvailability(
   };
 }
 
-/** Disponibilidad de los `BOOKING_DAYS` días a partir de los slots leídos. */
+/** Cantidad de bloques consecutivos de 1 h que ocupa una duración (30–360 min). */
+export function blocksForDuration(durationMinutes: number): number {
+  if (!Number.isFinite(durationMinutes) || durationMinutes <= 60) return 1;
+  return Math.ceil(durationMinutes / 60);
+}
+
+/**
+ * Filtra los días disponibles para que solo queden libres las horas de inicio que tienen
+ * `blocksNeeded` bloques consecutivos libres en el mismo día.
+ */
+export function forConsecutiveBlocks(
+  days: DayAvailability[],
+  blocksNeeded: number,
+): DayAvailability[] {
+  if (blocksNeeded <= 1) return days;
+  const hasConsecutive = (free: ReadonlySet<string>, startTime: string): boolean => {
+    const startHour = Number(startTime.slice(0, 2));
+    for (let i = 1; i < blocksNeeded; i++) {
+      const h = startHour + i;
+      if (h > 23) return false;
+      const key = `${String(h).padStart(2, '0')}:00`;
+      if (!free.has(key)) return false;
+    }
+    return true;
+  };
+  return days.map((day) => {
+    const free = new Set(day.blocks.filter((b) => b.state === 'free').map((b) => b.startTime));
+    const blocks = day.blocks.map((b) =>
+      b.state === 'free' && !hasConsecutive(free, b.startTime)
+        ? { ...b, state: 'taken' as const }
+        : b,
+    );
+    return {
+      ...day,
+      blocks,
+      freeCount: blocks.filter((b) => b.state === 'free').length,
+      current: day.current && hasConsecutive(free, day.current) ? day.current : null,
+    };
+  });
+}
+
+/** Disponibilidad de los `daysCount` días a partir de los slots leídos. */
 export function weekAvailability(
   barber: ScheduleSource & Pick<Barber, 'blockedDates' | 'blockRules'>,
   slots: Pick<Slot, 'date' | 'startTime' | 'status' | 'heldUntil'>[],
   now: Date,
+  daysCount = BOOKING_DAYS,
 ): DayAvailability[] {
-  return bookingDays(now).map((date) => {
+  return bookingDays(now, daysCount).map((date) => {
     const taken = new Set(
       slots.filter((s) => s.date === date && isSlotTaken(s, now)).map((s) => s.startTime),
     );

@@ -8,6 +8,7 @@ import {
   blockStarts,
   blockStartsOn,
   hoursOn,
+  parseBookingDays,
   slotId,
   type BarberData,
 } from '../booking/rules.js';
@@ -170,11 +171,13 @@ export function validateHourBlock(
   >,
   input: HourBlockInput,
   now: Date,
+  bookingDays = BOOKING_DAYS,
 ): string | null {
+  const windowDays = parseBookingDays(bookingDays);
   const today = laPazDateKey(now);
-  const last = addDays(today, BOOKING_DAYS - 1);
+  const last = addDays(today, windowDays - 1);
   if (input.date < today || input.date > last) {
-    return `Solo puedes bloquear horarios de hoy o los ${BOOKING_DAYS - 1} días siguientes.`;
+    return `Solo puedes bloquear horarios de hoy o los ${windowDays - 1} días siguientes.`;
   }
   if (!input.block) return null;
   if (
@@ -200,9 +203,14 @@ export async function toggleHourBlock(
   const slotRef = db.doc(`slots/${slotId(barberId, input.date, input.startTime)}`);
 
   await db.runTransaction(async (tx) => {
-    const [barberSnap, slotSnap] = await Promise.all([tx.get(barberRef), tx.get(slotRef)]);
+    const [barberSnap, slotSnap, shopSnap] = await Promise.all([
+      tx.get(barberRef),
+      tx.get(slotRef),
+      tx.get(db.doc('business_config/shop')),
+    ]);
     if (!barberSnap.exists) throw new BookingError('not-found', 'Tu perfil de barbero no existe.');
-    const error = validateHourBlock(barberSnap.data() as BarberData, input, now);
+    const bookingDays = parseBookingDays(shopSnap.get('bookingDays'));
+    const error = validateHourBlock(barberSnap.data() as BarberData, input, now, bookingDays);
     if (error) throw new BookingError('invalid', error);
 
     if (input.block) {

@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/config/firestore', () => ({ db: {} }));
 const {
+  blocksForDuration,
   blockStarts,
   bookingDays,
   dayAvailability,
+  forConsecutiveBlocks,
   hoursOn,
   hoursOnDate,
   isSlotTaken,
@@ -204,5 +206,21 @@ describe('weekAvailability', () => {
     const tuesday = week[1];
     expect(tuesday.blocks.find((b) => b.startTime === '15:00')?.state).toBe('taken');
     expect(tuesday.blocks.find((b) => b.startTime === '16:00')?.state).toBe('free');
+  });
+
+  it('filtra horas sin bloques consecutivos suficientes para servicios largos', () => {
+    expect(blocksForDuration(120)).toBe(2);
+    expect(blocksForDuration(150)).toBe(3);
+    const week = weekAvailability(
+      afternoon,
+      [{ date: '2026-11-24', startTime: '17:00', status: 'booked', heldUntil: null }],
+      now,
+    );
+    const twoHour = forConsecutiveBlocks(week, 2)[1];
+    // 16:00 no sirve (17:00 ocupado) y 20:00 no sirve (fin de jornada 21:00)
+    expect(twoHour.blocks.find((b) => b.startTime === '14:00')?.state).toBe('free');
+    expect(twoHour.blocks.find((b) => b.startTime === '15:00')?.state).toBe('free');
+    expect(twoHour.blocks.find((b) => b.startTime === '16:00')?.state).toBe('taken');
+    expect(twoHour.blocks.find((b) => b.startTime === '20:00')?.state).toBe('taken');
   });
 });

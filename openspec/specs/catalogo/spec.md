@@ -130,3 +130,26 @@ A barber SHALL be able to create a new service in the base catalog through a ser
 #### Scenario: Escritura directa desde la app
 - **WHEN** la app intenta escribir en `services` directamente
 - **THEN** Firestore MUST rechazar la escritura
+
+### Requirement: Duración variable de servicios hasta 360 minutos
+The system SHALL allow barbers and administrators to configure service base durations and barber offering durations between 30 and 360 minutes (with quick presets `30`, `60`, `120` min and custom numeric input in `OfferingSheet`, and stepper up to `360` min in `ServiceFormSheet`), and MUST copy the resulting duration and required blocks to new appointments without modifying existing ones.
+
+#### Scenario: Configurar duración larga en OfferingSheet
+- **WHEN** el barbero crea un servicio o edita su oferta en `/barbero/perfil` eligiendo `120 min` o ingresando una duración válida entre `30` y `360` minutos
+- **THEN** `createService` y `setOffering` MUST aceptar la duración y mostrar en la hoja cuántos bloques de 1 hora ocupa (`Math.ceil(duration / 60)`)
+
+#### Scenario: Rechazo de duración fuera de rango
+- **WHEN** se envía una duración menor a `30` o mayor a `360` minutos (o no entera)
+- **THEN** el servidor MUST rechazar la operación sin guardar
+
+### Requirement: Subida de imagen de servicio por barberos y validación en `createService`
+Firebase Storage rules for `/services/{serviceId}/{fileName}` SHALL allow users with `role == 'barber'` (in addition to `admin: true`) to create or update image files smaller than 5 MB, while keeping deletion restricted to `admin: true`. The `createService` server function SHALL validate an optional `imageUrl` (HTTPS URL) and persist it on `services/{id}`.
+
+#### Scenario: Barbero sube imagen a Storage
+- **WHEN** un usuario autenticado con `role == 'barber'` sube una imagen menor a 5 MB a `/services/{serviceId}/{fileName}`
+- **THEN** Storage MUST permitir la escritura
+- **AND** si un cliente sin rol `barber` ni `admin` intenta subir o si el barbero intenta borrar, Storage MUST rechazar la operación
+
+#### Scenario: Validación de `imageUrl` en `createService`
+- **WHEN** `createService` recibe un `imageUrl` que no es una URL HTTPS válida
+- **THEN** el servidor MUST rechazar la petición sin crear el servicio

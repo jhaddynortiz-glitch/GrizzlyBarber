@@ -233,43 +233,53 @@ describe('Paso 3 · Selecciona día y hora', () => {
   });
 
   it('cupón para 2 personas: solo horas con la siguiente libre (cupones-y-promociones)', async () => {
-    coupons.checkCoupon.mockResolvedValue({
-      code: 'GRIZZLY2X70',
-      type: 'pair',
-      label: '2 personas por 70 Bs',
-      price: 70,
+    useBooking.setState({
+      date: '2026-11-24',
+      startTime: '15:00',
+      coupon: {
+        code: 'GRIZZLY2X70',
+        type: 'pair',
+        label: '2 personas por 70 Bs',
+        price: 70,
+      },
     });
-    useBooking.setState({ date: '2026-11-24', startTime: '15:00' });
     renderStep();
     await screen.findByRole('radio', { name: '15:00' });
     // Martes 24: 16:00 ocupado → 15:00 ya no sirve para 2 personas; 20:00 es la última.
     act(() => emit([slot('2026-11-24', '16:00')]));
-    await userEvent.type(screen.getByLabelText(/¿Tienes un cupón\?/), 'grizzly2x70');
-    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
-    expect(coupons.checkCoupon).toHaveBeenCalledWith('GRIZZLY2X70', 'fade');
     const applied = await screen.findByRole('region', { name: 'Cupón aplicado' });
-    expect(applied).toHaveTextContent('GRIZZLY2X70 · 2 personas por 70 Bs');
-    expect(useBooking.getState().coupon).toMatchObject({ code: 'GRIZZLY2X70' });
+    expect(applied).toHaveTextContent('GRIZZLY2X70');
+    expect(applied).toHaveTextContent('2 personas por 70 Bs');
     expect(screen.getByRole('radio', { name: '15:00 (ocupado)' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: '20:00 (ocupado)' })).toBeDisabled();
     expect(screen.getByRole('status')).toHaveTextContent('la hora siguiente a las 15:00');
     expect(continueButton()).toBeDisabled();
     await userEvent.click(screen.getByRole('radio', { name: '17:00' }));
-    expect(applied).toHaveTextContent('17:00 – 19:00 · 2 personas · Bs 70 en total');
+    expect(useBooking.getState().startTime).toBe('17:00');
     expect(continueButton()).toBeEnabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Quitar cupón' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar' }));
     expect(useBooking.getState().coupon).toBeNull();
     expect(screen.getByRole('radio', { name: '20:00' })).toBeEnabled();
   });
 
-  it('cupón inválido: muestra el motivo del servidor', async () => {
-    coupons.checkCoupon.mockRejectedValue(new Error('Ese cupón venció.'));
+  it('cupón con días y horas válidas deshabilita los que no aplican', async () => {
+    useBooking.setState({
+      date: '2026-11-25',
+      coupon: {
+        code: 'MIER17',
+        type: 'discount',
+        label: '20 Bs de descuento',
+        discountBs: 20,
+        validDays: [3],
+        validHours: ['17:00'],
+      },
+    });
     renderStep();
-    await screen.findByRole('radio', { name: '16:00' });
-    await userEvent.type(screen.getByLabelText(/¿Tienes un cupón\?/), 'VIEJO');
-    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ese cupón venció.');
-    expect(useBooking.getState().coupon).toBeNull();
+    await screen.findByRole('radio', { name: '17:00' });
+    expect(screen.getByRole('button', { name: /martes, 24 de noviembre/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /miércoles, 25 de noviembre/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: '17:00' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: '16:00 (no aplica)' })).toBeDisabled();
   });
 
   it('el bloque retenido por la propia cita se ve libre', async () => {

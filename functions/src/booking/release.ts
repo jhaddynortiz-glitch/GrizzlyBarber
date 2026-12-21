@@ -4,6 +4,7 @@
  */
 import { FieldValue, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 import type { AppointmentStatus } from './rules.js';
+import { releaseCouponUse } from './coupons.js';
 import { BookingError, readSlots, releaseSlots } from './store.js';
 import { laPazInstant } from './time.js';
 
@@ -67,6 +68,7 @@ export async function releaseHold(
       tx.set(db.doc(`payments/${orderId}`), { status: 'expired' }, { merge: true });
     }
     releaseSlots(tx, slots, appointmentId);
+    releaseCouponUse(tx, db, ref, data);
     return { released: true };
   });
 }

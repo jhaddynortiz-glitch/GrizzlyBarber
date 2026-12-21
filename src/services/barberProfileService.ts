@@ -5,8 +5,10 @@
 import { FirebaseError } from 'firebase/app';
 import { arrayRemove, arrayUnion, doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db } from '@/config/firestore';
 import { functions } from '@/config/functions';
+import { storage } from '@/config/storage';
 import type { Appointment, Barber, Slot, WorkHours } from '@/types';
 import {
   blockStartsOn,
@@ -170,6 +172,7 @@ export async function createService(input: {
   description: string;
   price: number;
   durationMinutes: number;
+  imageUrl?: string;
   barberId?: string;
 }): Promise<{ serviceId: string }> {
   try {
@@ -185,6 +188,45 @@ export async function createService(input: {
       throw new Error(error.message);
     }
     throw new Error('No pudimos crear el servicio. Intenta de nuevo.');
+  }
+}
+
+const MAX_BARBER_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Sube la foto de perfil del barbero a Storage (`barbers/{barberId}/...`) y devuelve su URL pública. */
+export async function uploadBarberImage(barberId: string, file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('La foto de perfil debe ser una imagen.');
+  }
+  if (file.size >= MAX_BARBER_IMAGE_BYTES) {
+    throw new Error('La foto pesa 5 MB o más. Elige una imagen más liviana.');
+  }
+  const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const fileRef = ref(storage, `barbers/${barberId}/${Date.now()}-${cleanName}`);
+  await uploadBytes(fileRef, file, { contentType: file.type });
+  return getDownloadURL(fileRef);
+}
+
+/** Actualiza el perfil público del barbero vía Cloud Function (`updateBarberProfile`). */
+export async function updateBarberProfile(input: {
+  name: string;
+  rank: string;
+  bio: string;
+  specialties: string[];
+  imageUrl?: string;
+}): Promise<void> {
+  try {
+    await httpsCallable(functions, 'updateBarberProfile')(input);
+  } catch (error) {
+    if (
+      error instanceof FirebaseError &&
+      ['functions/invalid-argument', 'functions/permission-denied', 'functions/not-found'].includes(
+        error.code,
+      )
+    ) {
+      throw new Error(error.message);
+    }
+    throw new Error('No pudimos actualizar tu perfil. Intenta de nuevo.');
   }
 }
 

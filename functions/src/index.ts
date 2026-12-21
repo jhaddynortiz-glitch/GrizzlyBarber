@@ -18,6 +18,10 @@ import {
   resolveActorForAppointment,
 } from './access.js';
 import { logAdminAction } from './admin/log.js';
+import {
+  parseUpdateBusinessConfig,
+  updateBusinessConfig as updateBusinessConfigInDb,
+} from './admin/businessConfig.js';
 import { getAdminSummary as getAdminSummaryInDb, parseSummaryInput } from './admin/summary.js';
 import { getAdminConversion as getAdminConversionInDb } from './admin/conversion.js';
 import { getAdminDemand as getAdminDemandInDb } from './admin/demand.js';
@@ -64,6 +68,10 @@ import {
 } from './barber/blockRules.js';
 import { parseExtraDay, setExtraDay as setExtraDayInDb } from './barber/extraDays.js';
 import {
+  parseUpdateBarberProfile,
+  updateBarberProfile as updateBarberProfileInDb,
+} from './barber/profile.js';
+import {
   completeAppointment as completeInDb,
   markNoShow as markNoShowInDb,
 } from './booking/complete.js';
@@ -72,7 +80,13 @@ import { releaseHold as releaseHoldInDb } from './booking/release.js';
 import { getClientProfile as getClientProfileInDb } from './profile/clientProfile.js';
 import { ensureMemberCode as ensureMemberCodeInDb } from './profile/memberCode.js';
 import { contactChange, syncClientContact } from './profile/syncClientName.js';
-import { resolveCoupon } from './booking/coupons.js';
+import { checkCouponForClient } from './booking/coupons.js';
+import {
+  listAdminCoupons as listAdminCouponsInDb,
+  parseSaveAdminCoupon,
+  saveAdminCoupon as saveAdminCouponInDb,
+  toggleAdminCoupon as toggleAdminCouponInDb,
+} from './admin/coupons.js';
 import { parseRequest } from './booking/rules.js';
 import { parseWalkIn, registerWalkIn as registerWalkInInDb } from './booking/walkIn.js';
 import {
@@ -142,15 +156,16 @@ export const createBooking = onCall(async (request) => {
   }
 });
 
-/** Valida un cupón en el paso 3, sin reservar nada (cupones-y-promociones D3). */
+/** Valida un cupón en el paso 1 (o con servicio), sin reservar nada. */
 export const checkCoupon = onCall(async (request) => {
   const uid = requireClient(request);
   const { code, serviceId } = (request.data ?? {}) as Record<string, unknown>;
-  if (typeof code !== 'string' || typeof serviceId !== 'string' || !serviceId) {
+  if (typeof code !== 'string' || !code.trim()) {
     throw new HttpsError('invalid-argument', 'Escribe el código del cupón.');
   }
+  const optionalServiceId = typeof serviceId === 'string' && serviceId ? serviceId : undefined;
   try {
-    return await resolveCoupon(db, uid, code, serviceId);
+    return await checkCouponForClient(db, uid, code, optionalServiceId);
   } catch (error) {
     throw toHttps(error);
   }
@@ -641,6 +656,69 @@ export const setBarberDayInactive = onCall(async (request) => {
   try {
     const input = parseSetBarberDay(request.data);
     return await setBarberDayInactiveInDb(db, adminId, input);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Actualiza `business_config/shop` y `business_config/loyalty` desde Negocio › Ajustes (AD8). */
+export const updateBusinessConfig = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    const parsed = parseUpdateBusinessConfig(request.data);
+    if (typeof parsed === 'string') {
+      throw new HttpsError('invalid-argument', parsed);
+    }
+    return await updateBusinessConfigInDb(db, adminId, parsed);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Actualiza la ficha pública del barbero autenticado (`barbers/{barberId}`). */
+export const updateBarberProfile = onCall(async (request) => {
+  const barberId = requireBarber(request);
+  try {
+    const parsed = parseUpdateBarberProfile(request.data);
+    if (typeof parsed === 'string') {
+      throw new HttpsError('invalid-argument', parsed);
+    }
+    return await updateBarberProfileInDb(db, barberId, parsed);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Lista los cupones del negocio para Negocio › Cupones (AD10). */
+export const listAdminCoupons = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await listAdminCouponsInDb(db);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Crea o edita un cupón desde Negocio › Cupones (AD2, AD4, AD10). */
+export const saveAdminCoupon = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    const parsed = parseSaveAdminCoupon(request.data);
+    if (typeof parsed === 'string') {
+      throw new HttpsError('invalid-argument', parsed);
+    }
+    return await saveAdminCouponInDb(db, adminId, parsed);
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Activa o desactiva un cupón desde Negocio › Cupones (AD2, AD4). */
+export const toggleAdminCoupon = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  const { code, active } = (request.data ?? {}) as Record<string, unknown>;
+  try {
+    return await toggleAdminCouponInDb(db, adminId, code, active);
   } catch (error) {
     throw toHttps(error);
   }

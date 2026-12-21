@@ -1,6 +1,8 @@
 import { ArrowRight, Check, Plus, Scissors } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { AdminCouponsTab } from '@/components/admin/coupons/AdminCouponsTab';
+import { BusinessSettingsTab } from '@/components/admin/BusinessSettingsTab';
 import { ServiceFormSheet } from '@/components/admin/ServiceFormSheet';
 import { AreaSwitchLink } from '@/components/layout/AreaSwitchLink';
 import { SignOutButton } from '@/components/layout/SignOutButton';
@@ -10,7 +12,6 @@ import { cn } from '@/lib/cn';
 import { toggleCatalogService } from '@/services/adminCatalogService';
 import { barbersForService, listAllServices, listBarbers } from '@/services/catalogService';
 import type { Barber, ServiceItem } from '@/types';
-import { ComingSoon } from '../ComingSoon';
 
 type BusinessTab = 'cupones' | 'servicios' | 'ajustes';
 
@@ -107,7 +108,7 @@ export default function AdminBusinessPage() {
         onValueChange={handleTabChange}
       >
         <SegmentedTabs.Panel value="cupones">
-          <ComingSoon title="Cupones" card="[admin] cupones-y-promociones" />
+          <AdminCouponsTab services={services} barbers={barbers} />
         </SegmentedTabs.Panel>
 
         <SegmentedTabs.Panel value="servicios" className="flex flex-col gap-4">
@@ -235,7 +236,7 @@ export default function AdminBusinessPage() {
         </SegmentedTabs.Panel>
 
         <SegmentedTabs.Panel value="ajustes">
-          <ComingSoon title="Ajustes" card="[admin] configuracion-del-negocio" />
+          <BusinessSettingsTab />
         </SegmentedTabs.Panel>
       </SegmentedTabs>
 

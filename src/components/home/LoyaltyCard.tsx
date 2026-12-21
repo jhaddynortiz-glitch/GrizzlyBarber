@@ -1,18 +1,38 @@
 import { Gift, TicketPercent } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
+import { getLoyaltyConfig } from '@/services/shopService';
 import { CUTS_REQUIRED, stampsLabel } from './format';
 import { SectionError, Skeleton } from './SectionError';
 import type { Section } from './useHomeData';
 
-/** Tarjeta Grizzly de 5 sellos (reemplaza "Puntos Grizzly", producto §6.6). Solo con sesión. */
+/** Tarjeta Grizzly de sellos (reemplaza "Puntos Grizzly", producto §6.6). Solo con sesión. */
 export function LoyaltyCard({
   section,
   rewards,
+  cutsRequired: cutsProp,
 }: {
   section: Section<number>;
   /** Servicios gratis disponibles (Perfil); se omite en el Inicio. */
   rewards?: number;
+  cutsRequired?: number;
 }) {
+  const [configuredCuts, setConfiguredCuts] = useState(CUTS_REQUIRED);
+  useEffect(() => {
+    if (cutsProp !== undefined) return;
+    let active = true;
+    getLoyaltyConfig()
+      .then((cfg) => {
+        if (active) setConfiguredCuts(cfg.cutsRequired);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [cutsProp]);
+
+  const cutsRequired = cutsProp ?? configuredCuts;
+
   if (section.status === 'loading') return <Skeleton className="h-[114px]" />;
   if (section.status === 'error') {
     return <SectionError message="No pudimos cargar tu tarjeta Grizzly." onRetry={section.retry} />;
@@ -40,12 +60,12 @@ export function LoyaltyCard({
           <span className="text-xl font-semibold text-primary">{stamps}</span>
           <span className="text-[10px] font-bold tracking-[0.08em] text-on-surface-variant">
             {' '}
-            / {CUTS_REQUIRED} cortes
+            / {cutsRequired} cortes
           </span>
         </p>
       </div>
       <div aria-hidden className="flex gap-1.5">
-        {Array.from({ length: CUTS_REQUIRED }, (_, i) => (
+        {Array.from({ length: cutsRequired }, (_, i) => (
           <span
             key={i}
             className={cn(
@@ -58,7 +78,7 @@ export function LoyaltyCard({
         ))}
       </div>
       <p className="font-display text-xs font-bold tracking-[0.06em] text-primary">
-        {stampsLabel(stamps)}
+        {stampsLabel(stamps, cutsRequired)}
       </p>
       {rewards !== undefined && rewards > 0 && (
         <p className="flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary">

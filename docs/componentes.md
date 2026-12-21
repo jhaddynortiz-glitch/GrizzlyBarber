@@ -82,21 +82,22 @@ Enlace base: `https://www.figma.com/design/2zNbwG3mqxkur2bwkZwHyx/Grizzlybarber?
 
 Código en `src/components/ui/` (exportados desde `index.ts`). Catálogo visual en desarrollo: `http://localhost:5173/?catalogo`.
 
-| Componente      | Archivo             | Variantes / props                                                                                                    | Figma                                           |
-| :-------------- | :------------------ | :------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------- |
-| `Button`        | `Button.tsx`        | `variant`: primary · gradient · secondary · tonal; `size`: md (42px) · lg (48px); `fullWidth`, `loading`, `disabled` | set `Button` 8:3596; CTA de 670:4123 / 670:4257 |
-| `TextField`     | `TextField.tsx`     | `label`, `icon`, `hint`, `error`, `optional`, `required`                                                             | 670:4123, 670:4257                              |
-| `PasswordField` | `TextField.tsx`     | mostrar / ocultar                                                                                                    | 670:4123                                        |
-| `PhoneField`    | `TextField.tsx`     | prefijo fijo `BO +591`, 8 dígitos                                                                                    | 670:4257                                        |
-| `Checkbox`      | `Checkbox.tsx`      | `label`, `checked`, `onCheckedChange` (Radix)                                                                        | 670:4123                                        |
-| `Toggle`        | `Toggle.tsx`        | `label`, `description`, `icon` (Radix Switch)                                                                        | 269:10077, 41:16709                             |
-| `SegmentedTabs` | `SegmentedTabs.tsx` | `options`, `SegmentedTabs.Panel` (Radix Tabs)                                                                        | `Overlay+Border` 8:3499                         |
-| `FilterPills`   | `FilterPills.tsx`   | `options` con `count`                                                                                                | set `Button` 577:6655                           |
-| `Badge`         | `Badge.tsx`         | pending · completed · cancelled · featured                                                                           | 269:10382, 577:7141, 426:14704                  |
-| `Tag`           | `Badge.tsx`         | especialidades                                                                                                       | 269:7085                                        |
-| `Chip`          | `Badge.tsx`         | `selected`, `onSelectedChange`                                                                                       | 269:10580, 269:10510                            |
-| `StepProgress`  | `StepProgress.tsx`  | `current`, `total` (4)                                                                                               | 8:1380                                          |
-| `BottomSheet`   | `BottomSheet.tsx`   | `open`, `title`, `description` (Radix Dialog)                                                                        | 269:10580, 269:10510, 12:14370                  |
+| Componente      | Archivo             | Variantes / props                                                                                                               | Figma                                           |
+| :-------------- | :------------------ | :------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------- |
+| `Button`        | `Button.tsx`        | `variant`: primary · gradient · secondary · tonal; `size`: md (42px) · lg (48px); `fullWidth`, `loading`, `disabled`            | set `Button` 8:3596; CTA de 670:4123 / 670:4257 |
+| `TextField`     | `TextField.tsx`     | `label`, `icon`, `hint`, `error`, `optional`, `required`                                                                        | 670:4123, 670:4257                              |
+| `PasswordField` | `TextField.tsx`     | mostrar / ocultar                                                                                                               | 670:4123                                        |
+| `PhoneField`    | `TextField.tsx`     | prefijo fijo `BO +591`, 8 dígitos                                                                                               | 670:4257                                        |
+| `Select`        | `Select.tsx`        | selector desplegable con tokens del sistema (`value`, `options`, `onValueChange`, `ariaLabel`); **reemplaza `<select>` nativo** | `BusinessSettingsTab`                           |
+| `Checkbox`      | `Checkbox.tsx`      | `label`, `checked`, `onCheckedChange` (Radix)                                                                                   | 670:4123                                        |
+| `Toggle`        | `Toggle.tsx`        | `label`, `description`, `icon` (Radix Switch)                                                                                   | 269:10077, 41:16709                             |
+| `SegmentedTabs` | `SegmentedTabs.tsx` | `options`, `SegmentedTabs.Panel` (Radix Tabs)                                                                                   | `Overlay+Border` 8:3499                         |
+| `FilterPills`   | `FilterPills.tsx`   | `options` con `count`                                                                                                           | set `Button` 577:6655                           |
+| `Badge`         | `Badge.tsx`         | pending · completed · cancelled · featured                                                                                      | 269:10382, 577:7141, 426:14704                  |
+| `Tag`           | `Badge.tsx`         | especialidades                                                                                                                  | 269:7085                                        |
+| `Chip`          | `Badge.tsx`         | `selected`, `onSelectedChange`                                                                                                  | 269:10580, 269:10510                            |
+| `StepProgress`  | `StepProgress.tsx`  | `current`, `total` (4)                                                                                                          | 8:1380                                          |
+| `BottomSheet`   | `BottomSheet.tsx`   | `open`, `title`, `description` (Radix Dialog)                                                                                   | 269:10580, 269:10510, 12:14370                  |
 
 Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA en `variants.ts`.
 
@@ -146,20 +147,21 @@ Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA 
 
 ### Barbero
 
-| Componente            | Descripción                                                                                                               | Usado en                         |
-| :-------------------- | :------------------------------------------------------------------------------------------------------------------------ | :------------------------------- |
-| `AgendaFilterTabs`    | Todos (n) · En atención · Próximo                                                                                         | Agenda                           |
-| `AgendaSlotCard`      | Hora, cliente, servicio, abono, nota, "1ª vez", servicio gratis; bloque libre con "Registrar walk-in" ✏️                  | Agenda                           |
-| `ChargeSheet`         | Desglose, método de cobro (QR / caja), notas del cliente, confirmar                                                       | Cobro                            |
-| `WalkInSheet`         | Nombre + celular + servicio ✏️ (sin diseño)                                                                               | Agenda                           |
-| `BarberProfileHeader` | Foto, rango, rating, cortes, estado + "Pausa 15m"                                                                         | Perfil barbero                   |
-| `ShiftSelector`       | Mañana / Tarde                                                                                                            | Perfil barbero                   |
-| `WeekdaySelector`     | L–D con estado activo / libre                                                                                             | Perfil barbero                   |
-| `OfferingRow`         | Servicio con precio y duración del barbero                                                                                | Perfil barbero, editar servicios |
-| `ChairPreferences`    | Música y cortesía                                                                                                         | Perfil barbero                   |
-| `BlockDaysEntry`      | "Modo vacaciones / Bloquear días"                                                                                         | Perfil barbero                   |
-| `BlockRulesSheet`     | "Bloquear hora": motivo (Almuerzo, Médico, + Añadir), días L–S y horas del turno; se repite cada semana (Figma 723:13066) | Perfil barbero                   |
-| `CashCalendar`        | Calendario mensual de la caja: periodo en dorado, hoy con anillo, punto en días con cortes (Figma 795:7750)               | Caja y cuentas                   |
+| Componente               | Descripción                                                                                                               | Usado en                         |
+| :----------------------- | :------------------------------------------------------------------------------------------------------------------------ | :------------------------------- |
+| `AgendaFilterTabs`       | Todos (n) · En atención · Próximo                                                                                         | Agenda                           |
+| `AgendaSlotCard`         | Hora, cliente, servicio, abono, nota, "1ª vez", servicio gratis; bloque libre con "Registrar walk-in" ✏️                  | Agenda                           |
+| `ChargeSheet`            | Desglose, método de cobro (QR / caja), notas del cliente, confirmar                                                       | Cobro                            |
+| `WalkInSheet`            | Nombre + celular + servicio ✏️ (sin diseño)                                                                               | Agenda                           |
+| `BarberProfileHeader`    | Foto, rango, rating, cortes, estado + "Pausa 15m"                                                                         | Perfil barbero                   |
+| `ShiftSelector`          | Mañana / Tarde                                                                                                            | Perfil barbero                   |
+| `WeekdaySelector`        | L–D con estado activo / libre                                                                                             | Perfil barbero                   |
+| `OfferingRow`            | Servicio con precio y duración del barbero                                                                                | Perfil barbero, editar servicios |
+| `ChairPreferences`       | Música y cortesía                                                                                                         | Perfil barbero                   |
+| `BlockDaysEntry`         | "Modo vacaciones / Bloquear días"                                                                                         | Perfil barbero                   |
+| `BlockRulesSheet`        | "Bloquear hora": motivo (Almuerzo, Médico, + Añadir), días L–S y horas del turno; se repite cada semana (Figma 723:13066) | Perfil barbero                   |
+| `EditBarberProfileSheet` | Hoja modal para editar nombre público, rango, bio, especialidades y foto de perfil del barbero en Storage                 | Perfil barbero                   |
+| `CashCalendar`           | Calendario mensual de la caja: periodo en dorado, hoy con anillo, punto en días con cortes (Figma 795:7750)               | Caja y cuentas                   |
 
 ### Admin
 
@@ -169,6 +171,9 @@ Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA 
 | `AddBarberSheet`         | Hoja modal "Agregar barbero": buscador por correo, verificación de cuenta, selector de sillón y asignación de rol (Figma 37:6838)                | Admin Barberos |
 | `AdminBarberAgendaTab`   | Pestaña Agenda de un barbero en Admin: selector de día, filtros, citas, ficha de cliente y cobro en efectivo (Figma 37:7392)                     | Admin Barbero  |
 | `AdminBarberServicesTab` | Pestaña Servicios y horarios de un barbero en Admin: día inactivo, bloqueo de horas, reglas, día extra y servicios activos (Figma 37:7801)       | Admin Barbero  |
+| `BusinessSettingsTab`    | Pestaña Ajustes de Negocio: pagos QR y reservas, ventana de reservas, Tarjeta Grizzly, reparto barbero/salón y ubicación/horario (Figma 46:7646) | Admin Negocio  |
+| `AdminCouponsTab`        | Pestaña Cupones de Negocio: lista con usos, toggle activo, enlace compartible y acceso a edición (Figma 46:7211)                                 | Admin Negocio  |
+| `CouponFormSheet`        | Hoja modal "Configurar cupón": código, descuento Bs, límites, servicios, barberos, días, horarios y vigencia (Figma 54:11192)                    | Admin Negocio  |
 
 ---
 

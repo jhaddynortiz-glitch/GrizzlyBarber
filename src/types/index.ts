@@ -150,15 +150,46 @@ export interface AppointmentRating {
   comment: string;
 }
 
-/** Cupón aplicado a una reserva (cupones-y-promociones D1). */
+export type CouponType = 'discount' | 'upgrade' | 'pair';
+
+/** Cupón aplicado a una reserva (cupones-y-promociones D1, cupones-descuento-flujo-guiado). */
 export interface AppliedCoupon {
   code: string;
-  type: 'upgrade' | 'pair';
+  type: CouponType;
   label: string;
+  /** Descuento fijo en Bs (`type === 'discount'`). */
+  discountBs?: number;
   /** Upgrade: la mejora gratis. */
   perk?: string;
   /** 2 personas: precio total. */
   price?: number;
+  /** Restricciones opcionales para el flujo guiado en Pasos 1, 2 y 3. */
+  serviceIds?: string[];
+  barberIds?: string[];
+  validDays?: number[];
+  validHours?: string[];
+  validFrom?: string;
+  validUntil?: string;
+}
+
+/** Cupón completo gestionado desde Negocio › Cupones. */
+export interface AdminCoupon {
+  code: string;
+  type: CouponType;
+  label: string;
+  discountBs?: number;
+  perk?: string;
+  price?: number;
+  serviceIds: string[];
+  barberIds: string[];
+  validDays: number[];
+  validHours: string[];
+  maxUses: number | null;
+  maxUsesPerClient: number;
+  usedCount: number;
+  validFrom: string;
+  validUntil: string;
+  active: boolean;
 }
 
 /** Reseña pública de una cita valorada (resenas-publicas D1). */
@@ -230,6 +261,8 @@ export interface Appointment {
   startTime: string;
   /** Copia del precio y la duración al reservar. */
   price: number;
+  /** Precio base del servicio antes de aplicar descuento por cupón (si hubo). */
+  basePrice?: number;
   durationMinutes: number;
   depositAmount: number;
   depositStatus: DepositStatus;
@@ -284,11 +317,23 @@ export interface ShopInfo {
   barberSharePercent: number;
   /** Adelanto fijo en Bs (pago-qr-estatico-bnb); 10 si falta. */
   depositAmount: number;
+  /** Minutos para pagar con el QR antes de liberar el horario (10 por defecto). */
+  holdMinutes: number;
+  /** Días de anticipación para reservar (5, 7, 10, 14 o 30; 10 por defecto). */
+  bookingDays: 5 | 7 | 10 | 14 | 30;
   paymentAccount: PaymentAccount | null;
   /** Coordenadas WGS84 para el mapa y "Cómo llegar" (inicio-ubicacion D1); null si faltan. */
   location: ShopLocation | null;
   /** Horario de atención; mismo formato que el de los barberos (inicio-ubicacion D1). */
   openingHours: WeeklySchedule | null;
+}
+
+/** Configuración de la Tarjeta Grizzly: `business_config/loyalty`. */
+export interface LoyaltyConfig {
+  /** Cortes requeridos para 1 servicio gratis (5 por defecto). */
+  cutsRequired: number;
+  /** Días de vigencia del premio desde que se genera (90 por defecto). */
+  rewardValidityDays: number;
 }
 
 export interface ShopLocation {

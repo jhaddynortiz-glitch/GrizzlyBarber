@@ -231,3 +231,10 @@ The barber SHALL be able to block and unblock individual time slots for today or
 - **WHEN** el barbero intenta bloquear un bloque que ya tiene una cita activa (`booked` / `walk_in`) o una retención de pago vigente (`held`)
 - **THEN** el servidor MUST rechazar la operación sin modificar la cita ni la retención
 - **AND** la interfaz MUST mostrar al barbero el motivo por el cual no se puede bloquear ese horario
+
+### Requirement: Visualización y cobro de citas con cupón de descuento
+The barber's agenda and `ChargeSheet` SHALL display the applied coupon discount (`basePrice`, `discountBs`, `finalPrice`, `depositAmount`) and compute the remaining balance to collect in the salon from `finalPrice - depositAmount`.
+
+#### Scenario: Cobrar cita con cupón de descuento en ChargeSheet
+- **WHEN** el barbero abre `ChargeSheet` para una cita con cupón de descuento
+- **THEN** MUST ver el detalle del cupón aplicado y cobrar el saldo exacto (`finalPrice - depositAmount`)

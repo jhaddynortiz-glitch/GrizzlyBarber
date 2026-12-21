@@ -71,8 +71,8 @@ export function formatOpeningHours(hours: WeeklySchedule): string[] {
 }
 
 /** "3 de 5 cortes · te faltan 2 para tu servicio gratis" (fidelizacion: Progreso). */
-export function stampsLabel(stamps: number): string {
-  const remaining = CUTS_REQUIRED - stamps;
+export function stampsLabel(stamps: number, cutsRequired = CUTS_REQUIRED): string {
+  const remaining = Math.max(0, cutsRequired - stamps);
   const tail = remaining === 1 ? 'te falta 1' : `te faltan ${remaining}`;
-  return `${stamps} de ${CUTS_REQUIRED} cortes · ${tail} para tu servicio gratis`;
+  return `${stamps} de ${cutsRequired} cortes · ${tail} para tu servicio gratis`;
 }

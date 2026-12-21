@@ -7,25 +7,33 @@ import { OptionCard } from './OptionCard';
 export interface ServiceOptionProps {
   service: ServiceItem;
   price: number;
+  /** Precio original antes de descuento (si aplica cupón). */
+  originalPrice?: number;
   /** "desde" cuando el precio final depende del barbero. */
   priceIsFrom: boolean;
   checked: boolean;
   onSelect: () => void;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /** Servicio seleccionable del paso 1 (Figma 269:1059). */
 export function ServiceOption({
   service,
   price,
+  originalPrice,
   priceIsFrom,
   checked,
   onSelect,
+  disabled = false,
+  disabledReason,
 }: ServiceOptionProps) {
   return (
     <OptionCard
       name="service"
       value={service.id}
       checked={checked}
+      disabled={disabled}
       onSelect={onSelect}
       imageUrl={service.imageUrl}
       fallbackIcon={Scissors}
@@ -40,10 +48,18 @@ export function ServiceOption({
       <p className="line-clamp-2 text-xs leading-[18px] text-on-surface-variant">
         {service.description}
       </p>
-      <p className="mt-1 font-display text-primary">
+      <p className="mt-1 flex items-baseline gap-2 font-display text-primary">
         {priceIsFrom && <span className="text-xs font-semibold">desde </span>}
+        {originalPrice !== undefined && originalPrice > price && (
+          <span className="text-base font-medium text-on-surface-variant line-through">
+            {originalPrice} Bs
+          </span>
+        )}
         <span className="text-2xl font-bold">{price} Bs</span>
       </p>
+      {disabled && disabledReason && (
+        <p className="mt-1 text-xs font-medium text-outline">{disabledReason}</p>
+      )}
       {checked && service.includes && service.includes.length > 0 && (
         <div className="mt-2 flex flex-col gap-1">
           <p className="font-display text-[10px] font-bold uppercase tracking-[0.08em] text-tertiary">

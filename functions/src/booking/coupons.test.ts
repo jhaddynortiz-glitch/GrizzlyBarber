@@ -20,15 +20,39 @@ const upgrade = {
   active: true,
   perk: 'Lavado con masaje',
 };
-const ctx = { serviceId: 'gold-experience', today: '2026-12-05', usedBefore: false };
+const ctx = {
+  serviceId: 'gold-experience',
+  today: '2026-12-05',
+  usedByClient: 0,
+  usedBefore: false,
+};
+
+const discount = {
+  type: 'discount' as const,
+  label: '10 Bs OFF',
+  discountBs: 10,
+  serviceIds: ['gold-experience'],
+  barberIds: ['marco'],
+  validDays: [2, 3],
+  validHours: ['09:00', '10:00'],
+  maxUses: 10,
+  maxUsesPerClient: 1,
+  usedCount: 2,
+  validFrom: '2026-12-01',
+  validUntil: '2026-12-31',
+  active: true,
+};
 
 describe('validateCoupon (cupones-y-promociones D2)', () => {
-  it('aplica un cupón para 2 personas y uno de upgrade', () => {
+  it('aplica un cupón para 2 personas, upgrade y descuento', () => {
     expect(validateCoupon('GRIZZLY2X70', pair, ctx)).toEqual({
       code: 'GRIZZLY2X70',
       type: 'pair',
       label: '2 personas por 70 Bs',
       price: 70,
+      serviceIds: ['gold-experience'],
+      validFrom: '2026-12-01',
+      validUntil: '2026-12-31',
     });
     expect(
       validateCoupon('UPGRADEMASAJE', upgrade, { ...ctx, serviceId: 'platinum-experience' }),
@@ -37,6 +61,51 @@ describe('validateCoupon (cupones-y-promociones D2)', () => {
       type: 'upgrade',
       label: 'Lavado con masaje gratis',
       perk: 'Lavado con masaje',
+      serviceIds: ['platinum-experience'],
+      validFrom: '2026-12-01',
+      validUntil: '2026-12-31',
+    });
+    expect(
+      validateCoupon('MARTES10', discount, {
+        ...ctx,
+        barberId: 'marco',
+        date: '2026-12-02',
+        startTime: '09:00',
+      }),
+    ).toMatchObject({
+      code: 'MARTES10',
+      type: 'discount',
+      discountBs: 10,
+    });
+  });
+
+  it('valida restricciones de barbero, día, hora y límite global', () => {
+    expect(
+      validateCoupon('MARTES10', discount, {
+        ...ctx,
+        barberId: 'luis',
+        date: '2026-12-02',
+        startTime: '09:00',
+      }),
+    ).toEqual({ error: 'Ese cupón no aplica con este barbero.' });
+    expect(
+      validateCoupon('MARTES10', discount, {
+        ...ctx,
+        barberId: 'marco',
+        date: '2026-12-04',
+        startTime: '09:00',
+      }),
+    ).toEqual({ error: 'Ese cupón no aplica en ese día.' });
+    expect(
+      validateCoupon('MARTES10', discount, {
+        ...ctx,
+        barberId: 'marco',
+        date: '2026-12-02',
+        startTime: '15:00',
+      }),
+    ).toEqual({ error: 'Ese cupón no aplica en ese horario.' });
+    expect(validateCoupon('MARTES10', { ...discount, usedCount: 10 }, ctx)).toEqual({
+      error: 'Este cupón alcanzó su límite de usos.',
     });
   });
 
@@ -45,8 +114,17 @@ describe('validateCoupon (cupones-y-promociones D2)', () => {
     expect(validateCoupon('X', { ...pair, active: false }, ctx)).toEqual({
       error: 'Ese cupón no existe.',
     });
-    expect(validateCoupon('X', pair, { ...ctx, today: '2026-11-30' })).toEqual({
-      error: 'Ese cupón aún no está vigente.',
+    expect(
+      validateCoupon(
+        'X',
+        { ...pair, validFrom: '2026-11-01', validUntil: '2026-11-29' },
+        { ...ctx, today: '2026-11-30', date: '2026-11-30' },
+      ),
+    ).toEqual({
+      error: 'Ese cupón venció.',
+    });
+    expect(validateCoupon('X', pair, { ...ctx, today: '2026-11-30', date: '2026-11-30' })).toEqual({
+      error: 'Ese cupón aún no está vigente para esa fecha.',
     });
     expect(validateCoupon('X', pair, { ...ctx, today: '2027-01-01' })).toEqual({
       error: 'Ese cupón venció.',

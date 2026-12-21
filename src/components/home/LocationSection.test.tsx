@@ -17,6 +17,8 @@ const SHOP: ShopInfo = {
   city: 'La Paz',
   barberSharePercent: 70,
   depositAmount: 10,
+  holdMinutes: 10,
+  bookingDays: 10,
   paymentAccount: null,
   location: { lat: -16.5, lng: -68.12 },
   openingHours: { '0': null, '1': h, '2': h, '3': h, '4': h, '5': h, '6': h },

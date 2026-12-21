@@ -1,6 +1,17 @@
-import { AlertTriangle, Check, Lock, Scissors, Star, Unlock, User } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Loader2,
+  Lock,
+  Pencil,
+  Scissors,
+  Star,
+  Unlock,
+  User,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { BlockRulesSheet, type BlockRuleSaved } from '@/components/barber-profile/BlockRulesSheet';
+import { EditBarberProfileSheet } from '@/components/barber-profile/EditBarberProfileSheet';
 import { ExtraDayPanel } from '@/components/barber-profile/ExtraDayPanel';
 import { OfferingSheet } from '@/components/barber-profile/OfferingSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
@@ -73,7 +84,9 @@ export default function BarberProfilePage() {
   } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [togglingServiceId, setTogglingServiceId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     if (!barberId) return;
@@ -175,7 +188,7 @@ export default function BarberProfilePage() {
             <User aria-hidden className="h-8 w-8 text-on-surface-variant" />
           )}
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-xl font-bold tracking-[-0.025em] text-on-surface">
             {barber.name}
           </h1>
@@ -189,6 +202,18 @@ export default function BarberProfilePage() {
           </p>
           <p className="text-xs text-on-surface-variant">{barber.cutsCount} cortes realizados</p>
         </div>
+        <button
+          type="button"
+          aria-label="Editar perfil"
+          onClick={() => setProfileOpen(true)}
+          className={cn(
+            'inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-surface-high px-3 py-1.5 font-display text-xs font-semibold text-on-surface hover:text-primary',
+            focusRing,
+          )}
+        >
+          <Pencil aria-hidden className="h-3.5 w-3.5" />
+          Editar
+        </button>
       </section>
 
       {notice && (
@@ -470,29 +495,46 @@ export default function BarberProfilePage() {
                     </span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  aria-pressed={offering.active}
-                  aria-label={`${offering.active ? 'Pausar' : 'Ofrecer'} ${service.name}`}
-                  disabled={busy}
-                  onClick={() =>
-                    run(() =>
-                      saveOffering({
-                        serviceId: service.id,
-                        price: offering.price,
-                        durationMinutes: offering.durationMinutes,
-                        active: !offering.active,
-                      }),
-                    )
-                  }
-                  className={cn(
-                    'flex h-[25px] w-[25px] shrink-0 items-center justify-center rounded-full',
-                    focusRing,
-                    offering.active ? 'bg-primary' : 'bg-surface-high',
-                  )}
-                >
-                  {offering.active && <Check aria-hidden className="h-4 w-4 text-on-primary" />}
-                </button>
+                {(() => {
+                  const isToggling = togglingServiceId === service.id;
+                  return (
+                    <button
+                      type="button"
+                      aria-pressed={offering.active}
+                      aria-busy={isToggling}
+                      aria-label={`${offering.active ? 'Pausar' : 'Ofrecer'} ${service.name}`}
+                      disabled={busy || isToggling}
+                      onClick={() => {
+                        setTogglingServiceId(service.id);
+                        run(() =>
+                          saveOffering({
+                            serviceId: service.id,
+                            price: offering.price,
+                            durationMinutes: offering.durationMinutes,
+                            active: !offering.active,
+                          }).finally(() => setTogglingServiceId(null)),
+                        );
+                      }}
+                      className={cn(
+                        'flex h-[25px] w-[25px] shrink-0 items-center justify-center rounded-full',
+                        focusRing,
+                        offering.active ? 'bg-primary' : 'bg-surface-high',
+                      )}
+                    >
+                      {isToggling ? (
+                        <Loader2
+                          aria-hidden
+                          className={cn(
+                            'h-3.5 w-3.5 animate-spin',
+                            offering.active ? 'text-on-primary' : 'text-on-surface',
+                          )}
+                        />
+                      ) : (
+                        offering.active && <Check aria-hidden className="h-4 w-4 text-on-primary" />
+                      )}
+                    </button>
+                  );
+                })()}
               </li>
             );
           })}
@@ -539,6 +581,17 @@ export default function BarberProfilePage() {
                 ? 'Servicio creado y activado en tu perfil.'
                 : 'Servicio guardado. Las citas ya reservadas conservan su precio.',
             });
+          }}
+        />
+      )}
+      {profileOpen && (
+        <EditBarberProfileSheet
+          barber={barber}
+          onOpenChange={setProfileOpen}
+          onSaved={() => {
+            setProfileOpen(false);
+            setCatalogVersion((v) => v + 1);
+            setNotice({ text: 'Perfil actualizado.' });
           }}
         />
       )}

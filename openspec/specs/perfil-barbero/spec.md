@@ -102,3 +102,38 @@ The barber profile SHALL show today and the next 9 days with their free slots an
 #### Scenario: Desbloquear
 - **WHEN** el barbero elige un bloque inactivo y pulsa "Desbloquear hora"
 - **THEN** el bloque MUST volver a estar disponible
+
+### Requirement: Indicador de carga al activar o pausar un servicio
+When the barber toggles a service offering on or off in `/barbero/perfil` ("Mis servicios"), the circular toggle button for that service SHALL display a loading spinner and remain disabled until `setOffering` completes, and MUST restore the previous state and show an error message if it fails.
+
+#### Scenario: Mostrar loader mientras se guarda la oferta
+- **WHEN** el barbero pulsa el interruptor circular de un servicio en "Mis servicios"
+- **THEN** ese botón MUST mostrar un indicador de carga (`aria-busy="true"` y spinner animado) y quedar deshabilitado mientras responde `setOffering`
+
+#### Scenario: Error al activar o pausar servicio
+- **WHEN** `setOffering` falla
+- **THEN** el botón MUST quitar el loader, mantener el estado previo del servicio y mostrar el mensaje de error en pantalla
+
+### Requirement: Foto opcional al crear un servicio desde el perfil del barbero
+When creating a new service from `/barbero/perfil` (`OfferingSheet`), the barber SHALL be able to optionally attach an image (< 5 MB) that is uploaded to Firebase Storage and saved as `imageUrl` on the created service; if no image is selected, the service MUST be created without `imageUrl` and display the default scissors icon.
+
+#### Scenario: Crear servicio nuevo con foto
+- **WHEN** el barbero abre "Agregar servicio", elige una imagen válida (< 5 MB) y guarda el servicio
+- **THEN** la app MUST subir la imagen a `/services/{draftKey}/{fileName}` en Storage y enviar su `imageUrl` a `createService`
+- **AND** el servicio creado MUST mostrarse con esa foto en la carta de servicios
+
+#### Scenario: Crear servicio nuevo sin foto
+- **WHEN** el barbero crea un servicio sin seleccionar imagen
+- **THEN** el servicio MUST crearse sin `imageUrl` y mostrarse con el ícono de tijeras por defecto
+
+### Requirement: Edición del perfil público del barbero
+The barber SHALL be able to edit their public profile (`name`, `rank`, `bio`, `specialties` and profile photo) from `/barbero/perfil` via a Zod-validated server Cloud Function (`updateBarberProfile`) and upload their photo to `/barbers/{barberId}/{fileName}` in Firebase Storage (`< 5 MB`, `image/.*`), without altering server-managed fields (`rating`, `cutsCount`, `chairNumber`, `active`, `userId`).
+
+#### Scenario: Editar datos y foto del perfil desde /barbero/perfil
+- **WHEN** el barbero pulsa "Editar" en su cabecera de `/barbero/perfil`, modifica nombre, rango, bio, especialidades o sube una foto válida (< 5 MB) y guarda
+- **THEN** la app MUST subir la foto a `/barbers/{barberId}/...` (si cambió) y llamar a `updateBarberProfile`
+- **AND** la ficha pública del barbero en `/barbero/perfil`, el Inicio y el Paso 2 de reserva MUST mostrar los datos actualizados
+
+#### Scenario: Validación y permisos en Storage y Cloud Function
+- **WHEN** un usuario sin rol `barber` llama a `updateBarberProfile`, envía campos fuera de rango (ej. nombre < 3 caracteres), o intenta subir una foto a `/barbers/{otroId}/...` sin ser dueño ni `admin`
+- **THEN** el sistema MUST rechazar la operación sin modificar la base de datos ni Storage

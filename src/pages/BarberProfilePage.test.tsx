@@ -17,10 +17,16 @@ const api = vi.hoisted(() => ({
   setExtraDay: vi.fn(() => Promise.resolve()),
   saveOffering: vi.fn(() => Promise.resolve()),
   createService: vi.fn(() => Promise.resolve({ serviceId: 'corte-mascarilla' })),
+  uploadServiceImage: vi.fn(() => Promise.resolve('https://example.com/service.jpg')),
+  uploadBarberImage: vi.fn(() => Promise.resolve('https://example.com/barber.jpg')),
+  updateBarberProfile: vi.fn(() => Promise.resolve()),
   saveBlockRule: vi.fn(),
 }));
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/config/functions', () => ({ functions: {} }));
+vi.mock('@/services/adminCatalogService', () => ({
+  uploadServiceImage: api.uploadServiceImage,
+}));
 vi.mock('@/services/catalogService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/catalogService')>()),
   listServices: api.listServices,
@@ -43,6 +49,8 @@ vi.mock('@/services/barberProfileService', async (importOriginal) => ({
   setExtraDay: api.setExtraDay,
   saveOffering: api.saveOffering,
   createService: api.createService,
+  uploadBarberImage: api.uploadBarberImage,
+  updateBarberProfile: api.updateBarberProfile,
 }));
 
 vi.mock('@/services/blockRules', async (importOriginal) => ({
@@ -431,5 +439,95 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
       durationMinutes: 45,
       active: true,
     });
+  });
+
+  it('muestra loader al activar o pausar un servicio y restaura el estado si falla', async () => {
+    let rejectCall!: (reason?: unknown) => void;
+    api.saveOffering.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectCall = reject;
+        }),
+    );
+
+    renderPage();
+    const toggle = await screen.findByRole('button', { name: 'Pausar Fade Signature' });
+    await userEvent.click(toggle);
+
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute('aria-busy', 'true');
+
+    rejectCall(new Error('Error al guardar el servicio.'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error al guardar el servicio.');
+    expect(toggle).not.toBeDisabled();
+    expect(toggle).toHaveAttribute('aria-busy', 'false');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('permite adjuntar una foto opcional al crear un servicio nuevo', async () => {
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    try {
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /Agregar servicio/ }));
+      const sheet = await screen.findByRole('dialog', { name: 'Agregar servicio' });
+
+      const file = new File(['img'], 'corte.jpg', { type: 'image/jpeg' });
+      const fileInput = within(sheet).getByLabelText('Foto del servicio');
+      await userEvent.upload(fileInput, file);
+
+      await userEvent.type(within(sheet).getByLabelText(/Nombre del servicio/), 'Corte VIP');
+      await userEvent.type(
+        within(sheet).getByLabelText(/Descripción corta/),
+        'Corte completo con foto.',
+      );
+      await userEvent.type(within(sheet).getByLabelText(/Precio/), '90');
+      await userEvent.click(
+        within(sheet).getByRole('button', { name: 'Crear y activar servicio' }),
+      );
+
+      expect(api.uploadServiceImage).toHaveBeenCalledTimes(1);
+      expect(api.createService).toHaveBeenCalledWith({
+        name: 'Corte VIP',
+        description: 'Corte completo con foto.',
+        price: 90,
+        durationMinutes: 60,
+        imageUrl: 'https://example.com/service.jpg',
+      });
+    } finally {
+      createUrl.mockRestore();
+      revokeUrl.mockRestore();
+    }
+  });
+
+  it('permite editar el perfil público del barbero con foto', async () => {
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:barber');
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    try {
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Editar perfil' }));
+      const sheet = await screen.findByRole('dialog', { name: 'Editar perfil' });
+
+      const nameInput = within(sheet).getByLabelText(/Nombre público/);
+      await userEvent.clear(nameInput);
+      await userEvent.type(nameInput, 'Mateo Pro');
+
+      const file = new File(['img'], 'mateo.jpg', { type: 'image/jpeg' });
+      await userEvent.upload(within(sheet).getByLabelText('Foto de perfil'), file);
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar perfil' }));
+
+      expect(api.uploadBarberImage).toHaveBeenCalledWith('mateo-silva', file);
+      expect(api.updateBarberProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Mateo Pro',
+          imageUrl: 'https://example.com/barber.jpg',
+        }),
+      );
+      expect(await screen.findByRole('status')).toHaveTextContent('Perfil actualizado.');
+    } finally {
+      createUrl.mockRestore();
+      revokeUrl.mockRestore();
+    }
   });
 });

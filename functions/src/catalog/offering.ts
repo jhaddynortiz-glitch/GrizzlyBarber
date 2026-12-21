@@ -25,7 +25,7 @@ export function parseOffering(data: unknown): OfferingInput | null {
     typeof durationMinutes !== 'number' ||
     !Number.isInteger(durationMinutes) ||
     durationMinutes < 30 ||
-    durationMinutes > 60
+    durationMinutes > 360
   ) {
     return null;
   }

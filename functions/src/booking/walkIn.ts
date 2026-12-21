@@ -4,8 +4,11 @@
  */
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import {
+  blocksForDuration,
   blockStartsOn,
   bookingCode,
+  consecutiveBlocksProblem,
+  consecutiveHours,
   hoursOnDate,
   isSlotTaken,
   pastBookingsAllowed,
@@ -98,22 +101,36 @@ export async function registerWalkIn(
   }
 
   const offering = barber.offerings[request.serviceId]!;
+  const totalBlocks = blocksForDuration(offering.durationMinutes);
+  if (totalBlocks > 1) {
+    const blocksError = consecutiveBlocksProblem(
+      barber,
+      request.date,
+      request.startTime,
+      totalBlocks,
+    );
+    if (blocksError) throw new BookingError('invalid', blocksError);
+  }
+  const times = consecutiveHours(request.startTime, totalBlocks);
+  const extraSlots = times.slice(1);
   const appointmentRef = db.collection('appointments').doc();
-  const slotRef = db.doc(`slots/${slotId(barberId, request.date, request.startTime)}`);
+  const slotRefs = times.map((t) => db.doc(`slots/${slotId(barberId, request.date, t)}`));
 
   await db.runTransaction(async (tx) => {
-    const slot = await tx.get(slotRef);
-    if (slot.exists) {
-      const data: SlotData = {
-        status: slot.get('status') as SlotData['status'],
-        heldUntil:
-          slot.get('heldUntil') instanceof Timestamp
-            ? (slot.get('heldUntil') as Timestamp).toDate()
-            : null,
-        appointmentId: String(slot.get('appointmentId') ?? ''),
-      };
-      if (isSlotTaken(data, now, new Set())) {
-        throw new BookingError('slot-taken', 'Ese horario acaba de ocuparse. Elige otro bloque.');
+    const slotSnaps = await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+    for (const slot of slotSnaps) {
+      if (slot.exists) {
+        const data: SlotData = {
+          status: slot.get('status') as SlotData['status'],
+          heldUntil:
+            slot.get('heldUntil') instanceof Timestamp
+              ? (slot.get('heldUntil') as Timestamp).toDate()
+              : null,
+          appointmentId: String(slot.get('appointmentId') ?? ''),
+        };
+        if (isSlotTaken(data, now, new Set())) {
+          throw new BookingError('slot-taken', 'Ese horario acaba de ocuparse. Elige otro bloque.');
+        }
       }
     }
     tx.create(appointmentRef, {
@@ -127,6 +144,7 @@ export async function registerWalkIn(
       serviceName: service.name,
       date: request.date,
       startTime: request.startTime,
+      ...(extraSlots.length > 0 ? { extraSlots } : {}),
       price: offering.price,
       durationMinutes: offering.durationMinutes,
       depositAmount: 0,
@@ -140,13 +158,15 @@ export async function registerWalkIn(
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    tx.set(slotRef, {
-      barberId,
-      date: request.date,
-      startTime: request.startTime,
-      status: 'walk_in',
-      heldUntil: null,
-      appointmentId: appointmentRef.id,
+    slotRefs.forEach((ref, i) => {
+      tx.set(ref, {
+        barberId,
+        date: request.date,
+        startTime: times[i],
+        status: 'walk_in',
+        heldUntil: null,
+        appointmentId: appointmentRef.id,
+      });
     });
   });
   return { appointmentId: appointmentRef.id, linked: clientId !== null };

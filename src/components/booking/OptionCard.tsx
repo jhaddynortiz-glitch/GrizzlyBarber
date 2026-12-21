@@ -15,6 +15,7 @@ export interface OptionCardProps {
   children: ReactNode;
   /** Contenido debajo de la tarjeta, fuera del radio (p. ej. "Ver reseñas"). */
   footer?: ReactNode;
+  disabled?: boolean;
 }
 
 /**
@@ -31,6 +32,7 @@ export function OptionCard({
   fallbackIcon: FallbackIcon,
   children,
   footer,
+  disabled = false,
 }: OptionCardProps) {
   return (
     <li>
@@ -39,6 +41,7 @@ export function OptionCard({
           'flex cursor-pointer items-center gap-4 rounded-xl border bg-surface-low p-5 transition-colors',
           'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background',
           checked ? 'border-primary' : 'border-outline-variant/40 hover:border-outline-variant',
+          disabled && 'cursor-not-allowed opacity-35 hover:border-outline-variant/40',
         )}
       >
         <input
@@ -46,6 +49,7 @@ export function OptionCard({
           name={name}
           value={value}
           checked={checked}
+          disabled={disabled}
           onChange={onSelect}
           className="sr-only"
         />

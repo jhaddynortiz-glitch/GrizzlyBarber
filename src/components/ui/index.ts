@@ -4,6 +4,7 @@ export { Button } from './Button';
 export { Checkbox } from './Checkbox';
 export { FilterPills } from './FilterPills';
 export { SegmentedTabs } from './SegmentedTabs';
+export { Select, type SelectOption, type SelectProps } from './Select';
 export { StepProgress } from './StepProgress';
 export { PasswordField, TextField } from './TextField';
 export { Toggle } from './Toggle';

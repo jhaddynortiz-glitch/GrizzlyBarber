@@ -12,15 +12,18 @@ import {
   type Transaction,
 } from 'firebase-admin/firestore';
 import type { PaymentProvider } from '../payments/provider.js';
-import { resolveCoupon, type AppliedCoupon } from './coupons.js';
+import { releaseCouponUse, resolveCoupon, type AppliedCoupon } from './coupons.js';
 import {
+  blocksForDuration,
   bookingCode,
   confirmationOutcome,
+  consecutiveBlocksProblem,
+  consecutiveHours,
   depositFor,
   holdDeadline,
   isSlotTaken,
-  nextHour,
-  pairProblem,
+  parseBookingDays,
+  parseHoldMinutes,
   slotId,
   slotTimes,
   validateBooking,
@@ -88,6 +91,7 @@ function writeExpiry(
     status: 'expired',
     updatedAt: FieldValue.serverTimestamp(),
   });
+  releaseCouponUse(tx, db, db.doc(`appointments/${appointment.id}`), appointment.data);
   const orderId = (appointment.data.payment as { orderId?: string } | null)?.orderId;
   if (orderId) tx.set(db.doc(`payments/${orderId}`), { status: 'expired' }, { merge: true });
   releaseSlots(tx, slots, appointment.id, skipSlotPaths);
@@ -118,21 +122,46 @@ export async function createBooking(
   if (!userSnap.exists || !userSnap.get('phone')) {
     throw new BookingError('precondition', 'Completa tu perfil (nombre y celular) para reservar.');
   }
-  const problem = validateBooking(request, service, barber, now);
+  const bookingDays = parseBookingDays(shopSnap.get('bookingDays'));
+  const holdMinutes = parseHoldMinutes(shopSnap.get('holdMinutes'));
+  const problem = validateBooking(request, service, barber, now, bookingDays);
   if (problem || !service || !barber)
     throw new BookingError('invalid', problem ?? 'Reserva inválida.');
 
   const offering = barber.offerings[request.serviceId]!;
   // Cupón (cupones-y-promociones D4): upgrade anota la mejora; 2 personas ocupa la hora siguiente.
   const coupon: AppliedCoupon | null = request.couponCode
-    ? await resolveCoupon(db, uid, request.couponCode, request.serviceId, now)
+    ? await resolveCoupon(
+        db,
+        uid,
+        request.couponCode,
+        {
+          serviceId: request.serviceId,
+          barberId: request.barberId,
+          date: request.date,
+          startTime: request.startTime,
+        },
+        now,
+      )
     : null;
-  if (coupon?.type === 'pair') {
-    const pairError = pairProblem(barber, request.date, request.startTime);
-    if (pairError) throw new BookingError('invalid', pairError);
+  const serviceBlocks = blocksForDuration(offering.durationMinutes);
+  const totalBlocks = coupon?.type === 'pair' ? serviceBlocks * 2 : serviceBlocks;
+  if (totalBlocks > 1) {
+    const blocksError = consecutiveBlocksProblem(
+      barber,
+      request.date,
+      request.startTime,
+      totalBlocks,
+      coupon?.type === 'pair' ? '2 personas' : 'este servicio',
+    );
+    if (blocksError) throw new BookingError('invalid', blocksError);
   }
-  const extraSlots = coupon?.type === 'pair' ? [nextHour(request.startTime)] : [];
-  const price = coupon?.type === 'pair' && coupon.price ? coupon.price : offering.price;
+  const extraSlots = consecutiveHours(request.startTime, totalBlocks).slice(1);
+  const basePrice = coupon?.type === 'pair' && coupon.price ? coupon.price : offering.price;
+  const price =
+    coupon?.type === 'discount' && coupon.discountBs
+      ? Math.max(0, Math.round((basePrice - coupon.discountBs) * 100) / 100)
+      : basePrice;
   // "1ª vez" para la agenda: sin citas completadas antes (agenda-barbero D2).
   const previous = await db
     .collection('appointments')
@@ -141,8 +170,9 @@ export async function createBooking(
     .limit(1)
     .get();
   const firstVisit = previous.empty;
-  const amount = depositFor(price, shopSnap.get('depositAmount'));
-  const deadline = holdDeadline(now);
+  const amount = price === 0 ? 0 : depositFor(price, shopSnap.get('depositAmount'));
+  const waived = amount === 0;
+  const deadline = holdDeadline(now, holdMinutes);
   const appointmentRef = db.collection('appointments').doc();
   const times = [request.startTime, ...extraSlots];
   const slotRefs = times.map((t) => db.doc(`slots/${slotId(request.barberId, request.date, t)}`));
@@ -174,8 +204,11 @@ export async function createBooking(
     pending.docs.forEach((d, i) =>
       writeExpiry(tx, db, { id: d.id, data: d.data() }, previousSlots[i], newPaths),
     );
+    if (coupon) {
+      tx.update(db.doc(`coupons/${coupon.code}`), { usedCount: FieldValue.increment(1) });
+    }
     tx.create(appointmentRef, {
-      code: null,
+      code: waived ? bookingCode() : null,
       clientId: uid,
       clientName: String(userSnap.get('displayName') ?? ''),
       clientPhone: String(userSnap.get('phone') ?? ''),
@@ -186,16 +219,18 @@ export async function createBooking(
       date: request.date,
       startTime: request.startTime,
       price,
+      ...(basePrice !== price ? { basePrice } : {}),
       durationMinutes: offering.durationMinutes,
-      ...(coupon ? { coupon } : {}),
+      ...(coupon ? { coupon, couponUseCounted: true } : {}),
       ...(extraSlots.length > 0 ? { extraSlots } : {}),
       depositAmount: amount,
-      depositStatus: 'pending',
-      status: 'awaiting_payment',
-      paymentDeadline: Timestamp.fromDate(deadline),
+      depositStatus: waived ? 'waived' : 'pending',
+      status: waived ? 'confirmed' : 'awaiting_payment',
+      paymentDeadline: waived ? null : Timestamp.fromDate(deadline),
       payment: null,
       source: 'app',
       firstVisit,
+      ...(waived ? { confirmedAt: FieldValue.serverTimestamp() } : {}),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -204,12 +239,21 @@ export async function createBooking(
         barberId: request.barberId,
         date: request.date,
         startTime: times[i],
-        status: 'held',
-        heldUntil: Timestamp.fromDate(deadline),
+        status: waived ? 'booked' : 'held',
+        heldUntil: waived ? null : Timestamp.fromDate(deadline),
         appointmentId: appointmentRef.id,
       }),
     );
   });
+
+  if (waived) {
+    return {
+      appointmentId: appointmentRef.id,
+      amount: 0,
+      qrPayload: '',
+      deadline: deadline.toISOString(),
+    };
+  }
 
   try {
     const order = await provider.createOrder({

@@ -7,13 +7,14 @@ import { BookingError } from '../booking/store.js';
 import { MAX_PRICE } from './offering.js';
 
 export const MIN_SERVICE_DURATION = 30;
-export const MAX_SERVICE_DURATION = 60;
+export const MAX_SERVICE_DURATION = 360;
 
 export interface CreateServiceInput {
   name: string;
   description: string;
   price: number;
   durationMinutes: number;
+  imageUrl?: string;
 }
 
 const cleanText = (value: string) => value.trim().replace(/\s+/g, ' ');
@@ -41,7 +42,7 @@ export function slugOf(name: string): string {
 
 export function parseService(data: unknown): CreateServiceInput | null {
   if (typeof data !== 'object' || data === null) return null;
-  const { name, description, price, durationMinutes } = data as Record<string, unknown>;
+  const { name, description, price, durationMinutes, imageUrl } = data as Record<string, unknown>;
   if (typeof name !== 'string' || typeof description !== 'string') return null;
   const cleanName = cleanText(name);
   const cleanDesc = cleanText(description);
@@ -58,11 +59,19 @@ export function parseService(data: unknown): CreateServiceInput | null {
   ) {
     return null;
   }
+  let cleanImageUrl: string | undefined;
+  if (imageUrl !== undefined && imageUrl !== null && imageUrl !== '') {
+    if (typeof imageUrl !== 'string') return null;
+    const trimmed = imageUrl.trim();
+    if (trimmed.length > 2048 || !trimmed.startsWith('https://')) return null;
+    cleanImageUrl = trimmed;
+  }
   return {
     name: cleanName,
     description: cleanDesc,
     price: Math.round(price * 100) / 100,
     durationMinutes,
+    ...(cleanImageUrl ? { imageUrl: cleanImageUrl } : {}),
   };
 }
 
@@ -129,6 +138,7 @@ export async function createService(
       category: 'hair',
       basePrice: input.price,
       baseDuration: input.durationMinutes,
+      ...(input.imageUrl ? { imageUrl: input.imageUrl } : {}),
       featured: false,
       order: maxOrder + 1,
       active: true,

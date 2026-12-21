@@ -9,6 +9,17 @@ export const DEFAULT_DEPOSIT = 10;
 /** Minutos para pagar con el QR y tocar "Ya pagué" (retención del horario): 10 (producto P3). */
 export const HOLD_MINUTES = 10;
 export const BOOKING_DAYS = 10;
+const ALLOWED_BOOKING_DAYS = new Set([5, 7, 10, 14, 30]);
+
+export function parseBookingDays(value: unknown): number {
+  return typeof value === 'number' && ALLOWED_BOOKING_DAYS.has(value) ? value : BOOKING_DAYS;
+}
+
+export function parseHoldMinutes(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 60
+    ? value
+    : HOLD_MINUTES;
+}
 /** Minutos desde el inicio de la hora en curso durante los cuales se permite reservarla. */
 export const CURRENT_BLOCK_CUTOFF_MINUTES = 15;
 
@@ -159,12 +170,53 @@ export function nextHour(time: string): string {
   return `${String(Number(time.slice(0, 2)) + 1).padStart(2, '0')}:00`;
 }
 
-/** Bloques que ocupa una cita: el de inicio y, para 2 personas, los siguientes (D4). */
+/** Cantidad de bloques consecutivos de 1 h que ocupa una duración (30–360 min). */
+export function blocksForDuration(durationMinutes: number): number {
+  if (!Number.isFinite(durationMinutes) || durationMinutes <= 60) return 1;
+  return Math.ceil(durationMinutes / 60);
+}
+
+/** Horas en punto consecutivas desde `startTime`; vacío si supera las 23:00. */
+export function consecutiveHours(startTime: string, count: number): string[] {
+  const start = Number(startTime.slice(0, 2));
+  if (!Number.isInteger(start) || count < 1 || start + count - 1 > 23) return [];
+  return Array.from({ length: count }, (_, i) => `${String(start + i).padStart(2, '0')}:00`);
+}
+
+/** Bloques que ocupa una cita: el de inicio y los adicionales en `extraSlots` (D4). */
 export function slotTimes(appointment: { startTime?: unknown; extraSlots?: unknown }): string[] {
   const extra = Array.isArray(appointment.extraSlots)
     ? appointment.extraSlots.filter((t): t is string => typeof t === 'string')
     : [];
   return [String(appointment.startTime), ...extra];
+}
+
+/**
+ * Verifica que `totalBlocks` bloques consecutivos (incluyendo `startTime`) estén dentro del
+ * horario del barbero ese día y sin bloqueos recurrentes. `null` si sirve.
+ */
+export function consecutiveBlocksProblem(
+  barber: BarberData,
+  date: string,
+  startTime: string,
+  totalBlocks: number,
+  reasonLabel = 'este servicio',
+): string | null {
+  const hours = consecutiveHours(startTime, totalBlocks);
+  if (hours.length !== totalBlocks) {
+    return `El último horario no alcanza para ${reasonLabel} (${totalBlocks} h seguidas).`;
+  }
+  const starts = blockStartsOn(barber, date);
+  const weekday = weekdayOf(date);
+  for (const h of hours.slice(1)) {
+    const blocked = (barber.blockRules ?? []).some(
+      (r) => r.weekdays.includes(weekday) && r.times.includes(h),
+    );
+    if (!starts.includes(h) || blocked) {
+      return `El horario siguiente (${h}) no está disponible para ${reasonLabel}.`;
+    }
+  }
+  return null;
 }
 
 /**
@@ -189,15 +241,17 @@ export function validateBooking(
   service: ServiceData | null,
   barber: BarberData | null,
   now: Date,
+  bookingDays = BOOKING_DAYS,
 ): string | null {
   if (!service?.active) return 'El servicio no está disponible.';
   if (!barber?.active) return 'El barbero no está disponible.';
   if (!barber.offerings[request.serviceId]?.active) return 'El barbero no ofrece este servicio.';
 
+  const windowDays = parseBookingDays(bookingDays);
   const today = laPazDateKey(now);
-  const last = addDays(today, BOOKING_DAYS - 1);
+  const last = addDays(today, windowDays - 1);
   if (request.date < today || request.date > last) {
-    return `Solo se puede reservar hoy y los ${BOOKING_DAYS - 1} días siguientes.`;
+    return `Solo se puede reservar hoy y los ${windowDays - 1} días siguientes.`;
   }
   const weekday = weekdayOf(request.date);
   if (
@@ -236,8 +290,8 @@ export function depositFor(price: number, deposit: unknown = DEFAULT_DEPOSIT): n
   return Math.round(Math.min(fixed, price) * 100) / 100;
 }
 
-export function holdDeadline(now: Date): Date {
-  return new Date(now.getTime() + HOLD_MINUTES * 60_000);
+export function holdDeadline(now: Date, holdMinutes = HOLD_MINUTES): Date {
+  return new Date(now.getTime() + parseHoldMinutes(holdMinutes) * 60_000);
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

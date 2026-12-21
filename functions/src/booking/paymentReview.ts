@@ -4,6 +4,7 @@
  */
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { bookingCode, type AppointmentStatus } from './rules.js';
+import { releaseCouponUse } from './coupons.js';
 import { BookingError, readSlots, releaseSlots } from './store.js';
 
 export interface PaymentReportInput {
@@ -124,6 +125,7 @@ export async function reviewPayment(
       updatedAt: FieldValue.serverTimestamp(),
     });
     releaseSlots(tx, slots, appointmentId);
+    releaseCouponUse(tx, db, ref, data);
     if (paymentRef) tx.set(paymentRef, { status: 'rejected' }, { merge: true });
   });
 }

@@ -12,8 +12,9 @@ describe('parseOffering', () => {
     expect(parseOffering({ ...ok, price: 0 })).toBeNull();
     expect(parseOffering({ ...ok, price: 5000 })).toBeNull();
     expect(parseOffering({ ...ok, durationMinutes: 30 })?.durationMinutes).toBe(30);
+    expect(parseOffering({ ...ok, durationMinutes: 120 })?.durationMinutes).toBe(120);
     expect(parseOffering({ ...ok, durationMinutes: 29 })).toBeNull();
-    expect(parseOffering({ ...ok, durationMinutes: 61 })).toBeNull();
+    expect(parseOffering({ ...ok, durationMinutes: 361 })).toBeNull();
     expect(parseOffering({ ...ok, durationMinutes: 50.5 })).toBeNull();
     expect(parseOffering({ ...ok, active: 'si' })).toBeNull();
     expect(parseOffering({ ...ok, serviceId: '../x' })).toBeNull();

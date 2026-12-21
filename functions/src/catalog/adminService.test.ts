@@ -42,7 +42,7 @@ describe('parseSaveCatalogService', () => {
     expect(() => parseSaveCatalogService({ ...valid, category: 'otro' })).toThrow(BookingError);
     expect(() => parseSaveCatalogService({ ...valid, basePrice: 0 })).toThrow(BookingError);
     expect(() => parseSaveCatalogService({ ...valid, baseDuration: 29 })).toThrow(BookingError);
-    expect(() => parseSaveCatalogService({ ...valid, baseDuration: 61 })).toThrow(BookingError);
+    expect(() => parseSaveCatalogService({ ...valid, baseDuration: 361 })).toThrow(BookingError);
     expect(() => parseSaveCatalogService({ ...valid, includes: ['Ok'] })).toThrow(BookingError);
     expect(() =>
       parseSaveCatalogService({ ...valid, imageUrl: 'http://insegura.test/a.jpg' }),

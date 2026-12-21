@@ -38,10 +38,15 @@ const barber = (id: string, name: string, offerings: Barber['offerings']): Barbe
 });
 
 const api = vi.hoisted(() => ({ listServices: vi.fn(), listBarbers: vi.fn() }));
+const coupons = vi.hoisted(() => ({ checkCoupon: vi.fn() }));
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/services/catalogService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/catalogService')>()),
   ...api,
+}));
+vi.mock('@/services/bookingService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/bookingService')>()),
+  ...coupons,
 }));
 
 const { default: ServiceStepPage } = await import('./ServiceStepPage');
@@ -171,5 +176,33 @@ describe('Paso 1 · Selecciona el Servicio', () => {
     renderAt('/reservar/servicio');
     await userEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
     expect(await screen.findAllByRole('radio')).toHaveLength(3);
+  });
+
+  it('cupón en paso 1 muestra banner, deshabilita servicios excluidos y muestra error si es inválido', async () => {
+    coupons.checkCoupon.mockResolvedValueOnce({
+      code: 'CORTE20',
+      type: 'discount',
+      label: '20 Bs de descuento',
+      discountBs: 20,
+      serviceIds: ['corte'],
+    });
+    renderAt('/reservar/servicio');
+    await screen.findAllByRole('radio');
+    await userEvent.type(screen.getByLabelText(/¿Tienes un cupón\?/), 'corte20');
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(coupons.checkCoupon).toHaveBeenCalledWith('CORTE20');
+    const banner = await screen.findByRole('region', { name: 'Cupón aplicado' });
+    expect(banner).toHaveTextContent('CORTE20');
+    expect(banner).toHaveTextContent('20 Bs de descuento');
+    expect(option('Ritual de Barba')).toBeDisabled();
+    expect(option('Corte Completo')).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar' }));
+    expect(option('Ritual de Barba')).toBeEnabled();
+
+    coupons.checkCoupon.mockRejectedValueOnce(new Error('Ese cupón venció.'));
+    await userEvent.type(screen.getByLabelText(/¿Tienes un cupón\?/), 'VIEJO');
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ese cupón venció.');
   });
 });

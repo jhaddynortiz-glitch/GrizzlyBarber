@@ -2,14 +2,19 @@ import { AlertTriangle, ArrowRight, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { BookingStepLayout } from '@/components/booking/BookingStepLayout';
-import { CouponField } from '@/components/booking/CouponField';
+import { CouponBanner } from '@/components/booking/CouponBanner';
 import { DayPicker } from '@/components/booking/DayPicker';
 import { TimeSlotGrid } from '@/components/booking/TimeSlotGrid';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { useAvailability } from '@/hooks/useAvailability';
 import { useCatalog } from '@/hooks/useCatalog';
-import { forPair } from '@/lib/coupon';
-import { BOOKING_DAYS, type DayAvailability } from '@/services/availabilityService';
+import { filterDaysForCoupon } from '@/lib/coupon';
+import {
+  blocksForDuration,
+  BOOKING_DAYS,
+  forConsecutiveBlocks,
+  type DayAvailability,
+} from '@/services/availabilityService';
 import { useBooking } from '@/store/booking';
 import { trackFunnel } from '@/services/funnelService';
 
@@ -50,7 +55,11 @@ export default function ScheduleStepPage() {
   if (!barberId || (data && !offers)) return <Navigate to="/reservar/barbero" replace />;
 
   const loaded = availability.status === 'ready' ? availability.data : [];
-  const days = coupon?.type === 'pair' ? forPair(loaded) : loaded;
+  const offeringDuration =
+    (barber && serviceId && barber.offerings[serviceId]?.durationMinutes) || 60;
+  const blocksNeeded = blocksForDuration(offeringDuration) * (coupon?.type === 'pair' ? 2 : 1);
+  const byBlocks = blocksNeeded > 1 ? forConsecutiveBlocks(loaded, blocksNeeded) : loaded;
+  const days = coupon ? filterDaysForCoupon(byBlocks, coupon) : byBlocks;
   const savedIsFree = isFree(days, date, startTime);
   // La selección guardada se perdió (otro la tomó o ya empezó) mientras sigue dentro de la ventana.
   const lost =
@@ -133,6 +142,7 @@ export default function ScheduleStepPage() {
             </section>
           )}
           <section aria-labelledby="day-title" className="flex flex-col gap-3">
+            {coupon && <CouponBanner coupon={coupon} onRemove={() => setCoupon(null)} />}
             <h2
               id="day-title"
               className="font-display text-2xl font-bold tracking-[-0.01em] text-on-surface"
@@ -159,19 +169,11 @@ export default function ScheduleStepPage() {
               }
             />
           </section>
-          {serviceId && (
-            <CouponField
-              serviceId={serviceId}
-              coupon={coupon}
-              startTime={savedIsFree ? startTime : null}
-              onChange={setCoupon}
-            />
-          )}
           {days.every((d) => d.freeCount === 0) && (
             <p className="text-sm text-on-surface-variant">
               {barber?.name} no tiene horarios libres
-              {coupon?.type === 'pair' ? ' para 2 personas' : ''} en los próximos {BOOKING_DAYS}{' '}
-              días. Puedes elegir otro barbero.
+              {coupon?.type === 'pair' ? ' para 2 personas' : ''} en los próximos{' '}
+              {days.length || BOOKING_DAYS} días. Puedes elegir otro barbero.
             </p>
           )}
         </>

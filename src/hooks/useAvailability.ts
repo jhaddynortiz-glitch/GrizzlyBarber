@@ -4,8 +4,14 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNow } from './useNow';
-import { bookingDays, watchTakenSlots, weekAvailability } from '@/services/availabilityService';
+import {
+  BOOKING_DAYS,
+  bookingDays,
+  watchTakenSlots,
+  weekAvailability,
+} from '@/services/availabilityService';
 import type { DayAvailability } from '@/services/availabilityService';
+import { getShop } from '@/services/shopService';
 import type { Barber, Slot } from '@/types';
 import type { Section } from './useSection';
 
@@ -18,7 +24,19 @@ export function useAvailability(
   ownAppointmentId: string | null = null,
 ): Section<DayAvailability[]> {
   const now = useNow(60_000);
-  const days = bookingDays(now);
+  const [daysCount, setDaysCount] = useState(BOOKING_DAYS);
+  useEffect(() => {
+    let active = true;
+    getShop()
+      .then((shop) => {
+        if (active && shop?.bookingDays) setDaysCount(shop.bookingDays);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+  const days = bookingDays(now, daysCount);
   const daysKey = days.join(',');
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
@@ -43,6 +61,6 @@ export function useAvailability(
     const slots = state.slots.filter(
       (s) => !(s.status === 'held' && ownAppointmentId && s.appointmentId === ownAppointmentId),
     );
-    return { status: 'ready', data: weekAvailability(barber, slots, now) };
-  }, [barber, state, key, now, retry, ownAppointmentId]);
+    return { status: 'ready', data: weekAvailability(barber, slots, now, daysCount) };
+  }, [barber, state, key, now, retry, ownAppointmentId, daysCount]);
 }

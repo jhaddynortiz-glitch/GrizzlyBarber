@@ -18,7 +18,17 @@ service firebase.storage {
       );
     }
     match /services/{serviceId}/{fileName} {
-      // Catálogo público; solo el admin sube, reemplaza o borra fotos (< 5 MB).
+      // Catálogo público; admin o barbero suben/actualizan fotos (< 5 MB), solo admin borra.
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && (request.auth.token.get('admin', false) == true || request.auth.token.role == 'barber')
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null
+        && request.auth.token.get('admin', false) == true;
+    }
+    match /config/qr-bnb/{fileName} {
+      // QR del BNB visible para clientes en pago; solo el admin lo sube o reemplaza (< 5 MB).
       allow read: if true;
       allow create, update, delete: if request.auth != null
         && request.auth.token.get('admin', false) == true
@@ -26,6 +36,17 @@ service firebase.storage {
           request.resource.size < 5 * 1024 * 1024
           && request.resource.contentType.matches('image/.*')
         ));
+    }
+    match /barbers/{barberId}/{fileName} {
+      // Foto pública del barbero; solo el barbero dueño o el admin la suben (< 5 MB), solo admin borra.
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && (request.auth.token.get('admin', false) == true
+          || (request.auth.token.role == 'barber' && request.auth.token.barberId == barberId))
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null
+        && request.auth.token.get('admin', false) == true;
     }
     match /{allPaths=**} {
       allow read, write: if false;

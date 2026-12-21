@@ -74,14 +74,14 @@ export async function createBooking(selection: BookingSelection): Promise<Create
   }
 }
 
-/** Valida un cupón en el paso 3 sin reservar nada (cupones-y-promociones D3). */
-export async function checkCoupon(code: string, serviceId: string): Promise<AppliedCoupon> {
+/** Valida un cupón en el paso 1 (con o sin servicio), sin reservar nada. */
+export async function checkCoupon(code: string, serviceId?: string): Promise<AppliedCoupon> {
   try {
-    const call = httpsCallable<{ code: string; serviceId: string }, AppliedCoupon>(
+    const call = httpsCallable<{ code: string; serviceId?: string }, AppliedCoupon>(
       functions,
       'checkCoupon',
     );
-    return (await call({ code, serviceId })).data;
+    return (await call(serviceId ? { code, serviceId } : { code })).data;
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -102,17 +102,29 @@ const toDate = (value: unknown): Date | null =>
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 const num = (value: unknown) => (typeof value === 'number' ? value : 0);
 
-/** Cupón guardado en la cita (cupones-y-promociones D1). */
+/** Cupón guardado en la cita (cupones-y-promociones D1, cupones-descuento-flujo-guiado). */
 export function toCoupon(value: unknown): AppliedCoupon | null {
   if (typeof value !== 'object' || value === null) return null;
   const c = value as Record<string, unknown>;
-  if ((c.type !== 'upgrade' && c.type !== 'pair') || typeof c.code !== 'string') return null;
+  if (
+    (c.type !== 'discount' && c.type !== 'upgrade' && c.type !== 'pair') ||
+    typeof c.code !== 'string'
+  ) {
+    return null;
+  }
   return {
     code: c.code,
     type: c.type,
     label: str(c.label),
+    ...(typeof c.discountBs === 'number' ? { discountBs: c.discountBs } : {}),
     ...(typeof c.perk === 'string' && c.perk ? { perk: c.perk } : {}),
     ...(typeof c.price === 'number' ? { price: c.price } : {}),
+    ...(Array.isArray(c.serviceIds) ? { serviceIds: c.serviceIds as string[] } : {}),
+    ...(Array.isArray(c.barberIds) ? { barberIds: c.barberIds as string[] } : {}),
+    ...(Array.isArray(c.validDays) ? { validDays: c.validDays as number[] } : {}),
+    ...(Array.isArray(c.validHours) ? { validHours: c.validHours as string[] } : {}),
+    ...(typeof c.validFrom === 'string' ? { validFrom: c.validFrom } : {}),
+    ...(typeof c.validUntil === 'string' ? { validUntil: c.validUntil } : {}),
   };
 }
 
@@ -171,6 +183,7 @@ export function toAppointment(id: string, data: DocumentData): Appointment {
     date: str(data.date),
     startTime: str(data.startTime),
     price: num(data.price),
+    ...(typeof data.basePrice === 'number' ? { basePrice: data.basePrice } : {}),
     durationMinutes: num(data.durationMinutes),
     depositAmount: num(data.depositAmount),
     depositStatus: data.depositStatus as DepositStatus,

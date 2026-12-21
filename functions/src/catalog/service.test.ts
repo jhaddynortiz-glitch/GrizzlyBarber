@@ -27,6 +27,10 @@ describe('parseService', () => {
       durationMinutes: 45,
     });
     expect(parseService({ ...valid, durationMinutes: 60 })?.durationMinutes).toBe(60);
+    expect(
+      parseService({ ...valid, imageUrl: 'https://firebasestorage.googleapis.com/v0/b/x/o/a.jpg' })
+        ?.imageUrl,
+    ).toBe('https://firebasestorage.googleapis.com/v0/b/x/o/a.jpg');
   });
 
   it('rechaza nombre/descripción inválidos, precio <= 0 o duración fuera de 30–60', () => {
@@ -35,8 +39,9 @@ describe('parseService', () => {
     expect(parseService({ ...valid, price: 0 })).toBeNull();
     expect(parseService({ ...valid, price: -10 })).toBeNull();
     expect(parseService({ ...valid, durationMinutes: 29 })).toBeNull();
-    expect(parseService({ ...valid, durationMinutes: 61 })).toBeNull();
+    expect(parseService({ ...valid, durationMinutes: 361 })).toBeNull();
     expect(parseService({ ...valid, durationMinutes: 45.5 })).toBeNull();
+    expect(parseService({ ...valid, imageUrl: 'http://insecure.example/a.jpg' })).toBeNull();
     expect(parseService(null)).toBeNull();
   });
 });

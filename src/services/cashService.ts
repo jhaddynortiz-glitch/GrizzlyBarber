@@ -115,12 +115,13 @@ export function cashSummary(
     .sort(([a], [b]) => (a < b ? 1 : -1))
     .map(([date, list]): CashDay => {
       const dayTotal = round2(list.reduce((sum, a) => sum + a.price, 0));
+      const dayBaseTotal = round2(list.reduce((sum, a) => sum + (a.basePrice ?? a.price), 0));
       return {
         date,
         count: list.length,
         services: [...new Set(list.map((a) => a.serviceName))],
         total: dayTotal,
-        net: round2((dayTotal * sharePercent) / 100),
+        net: round2((dayBaseTotal * sharePercent) / 100),
       };
     });
   const qrPercent = percent(qr);
