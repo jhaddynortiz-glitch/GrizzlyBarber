@@ -159,3 +159,15 @@ The application SHALL display the standard `SplashScreen` loader when a client-s
 - **WHEN** el usuario navega dentro de la SPA a una ruta cargada de forma diferida (como `/terminos` o `/privacidad`) y el módulo tarda en resolverse
 - **THEN** la aplicación MUST mostrar `SplashScreen` como indicador de carga mientras `navigation.state === 'loading'`
 - **AND** MUST retirarlo automáticamente en cuanto la ruta destino termine de cargar
+
+### Requirement: Términos y privacidad
+
+The app SHALL publish its Terms and Conditions at `/terminos` and its Privacy Policy at `/privacidad`, readable by anyone without signing in, and the registration, login and profile screens MUST link to them.
+
+#### Scenario: Leer los términos al registrarse
+- **WHEN** un visitante toca "Términos de Servicio" en el registro
+- **THEN** se abren los términos en una pestaña nueva y su formulario se conserva
+
+#### Scenario: Volver sin historial
+- **WHEN** la página legal se abrió en una pestaña nueva y se toca "Volver"
+- **THEN** la app va al Inicio
