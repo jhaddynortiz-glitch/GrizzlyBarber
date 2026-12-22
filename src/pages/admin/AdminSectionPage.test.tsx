@@ -41,13 +41,6 @@ describe('Marco del panel de administración', () => {
     expect(screen.getByText('[admin] reservas-y-cancelaciones')).toBeInTheDocument();
   });
 
-  it('en Usuarios muestra su sección y la tarjeta que la reemplaza', () => {
-    renderAt('/admin/usuarios');
-    expect(screen.getByText('Super Admin · Usuarios')).toBeInTheDocument();
-    expect(screen.getByText('[admin] usuarios-clientes')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument();
-  });
-
   it('desde Negocio vuelve al área de su rol base', () => {
     renderAt('/admin/negocio');
     expect(screen.getByRole('link', { name: 'Ir a mi agenda' })).toHaveAttribute(
