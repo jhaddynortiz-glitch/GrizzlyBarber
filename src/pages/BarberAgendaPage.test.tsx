@@ -157,7 +157,7 @@ describe('Agenda del barbero', () => {
       'true',
     );
     expect(api.watch.mock.calls[0][0]).toBe('mateo-silva');
-    expect(api.watch.mock.calls[0][1]).toHaveLength(10);
+    expect(api.watch.mock.calls[0][1]).toHaveLength(17);
     expect(screen.getByRole('tab', { name: 'Pendientes 1' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Finalizado 1' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Cancelados 1' })).toBeInTheDocument();
@@ -511,5 +511,68 @@ describe('Agenda del barbero', () => {
     api.listBarbers.mockResolvedValue([]);
     renderAgenda();
     expect(await screen.findByText('Tu cuenta no está vinculada a un barbero')).toBeInTheDocument();
+  });
+
+  it('muestra 7 días anteriores con Hoy seleccionado y permite buscar un rango de fechas', async () => {
+    renderAgenda();
+    await screen.findByRole('article', { name: /17:00 Juan Pérez/ });
+    // Inicia en Hoy (24 de noviembre) pero incluye 7 días anteriores (desde el 17).
+    expect(screen.getByRole('button', { name: /Hoy, martes, 24 de noviembre/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /17 de noviembre/ })).toBeInTheDocument();
+
+    // Al seleccionar ayer (23 de noviembre), no ofrece Bloquear ni Walk-in.
+    await userEvent.click(screen.getByRole('button', { name: /23 de noviembre/ }));
+    expect(screen.queryByRole('button', { name: /Bloquear las/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Registrar walk-in/ })).toBeNull();
+
+    // Buscar rango personalizado.
+    await userEvent.click(screen.getByRole('button', { name: /Buscar fechas/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Últimos 7 días' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ver rango' }));
+    expect(await screen.findByText(/Mostrando del/)).toBeInTheDocument();
+    expect(api.watch).toHaveBeenLastCalledWith(
+      'mateo-silva',
+      expect.arrayContaining(['2026-11-17', '2026-11-23']),
+      expect.any(Function),
+      expect.any(Function),
+    );
+  });
+
+  it('muestra aviso no invasivo de citas pasadas sin finalizar y permite navegar entre días', async () => {
+    renderAgenda();
+    await screen.findByRole('article', { name: /17:00 Juan Pérez/ });
+    act(() =>
+      emit([
+        appt({ id: 'ayer-1', date: '2026-11-22', startTime: '15:00', clientName: 'Carlos' }),
+        appt({ id: 'ayer-2', date: '2026-11-23', startTime: '16:00', clientName: 'Luis' }),
+        appt({ id: 'hoy-1', date: '2026-11-24', startTime: '17:00' }),
+      ]),
+    );
+
+    expect(
+      await screen.findByText('Tienes 2 citas de días anteriores sin finalizar.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /22 de noviembre/ })).toHaveTextContent('1 pend.');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+    expect(screen.getByRole('button', { name: /22 de noviembre/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('tab', { name: 'Pendientes 1' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('article', { name: /15:00 Carlos/ })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByRole('button', { name: /23 de noviembre/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('article', { name: /16:00 Luis/ })).toBeInTheDocument();
   });
 });

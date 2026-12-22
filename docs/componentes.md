@@ -150,6 +150,7 @@ Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA 
 | Componente               | Descripción                                                                                                               | Usado en                         |
 | :----------------------- | :------------------------------------------------------------------------------------------------------------------------ | :------------------------------- |
 | `AgendaFilterTabs`       | Todos (n) · En atención · Próximo                                                                                         | Agenda                           |
+| `AgendaDateRangeSheet`   | Hoja modal "Buscar por fechas": atajos y rango `Desde` – `Hasta` (máx. 31 días) para consultar días pasados               | Agenda                           |
 | `AgendaSlotCard`         | Hora, cliente, servicio, abono, nota, "1ª vez", servicio gratis; bloque libre con "Registrar walk-in" ✏️                  | Agenda                           |
 | `ChargeSheet`            | Desglose, método de cobro (QR / caja), notas del cliente, confirmar                                                       | Cobro                            |
 | `WalkInSheet`            | Nombre + celular + servicio ✏️ (sin diseño)                                                                               | Agenda                           |

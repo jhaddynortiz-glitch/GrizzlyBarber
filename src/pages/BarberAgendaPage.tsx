@@ -1,6 +1,17 @@
-import { CalendarOff, Hourglass, Lock, Unlock, UserPlus, Users } from 'lucide-react';
+import {
+  AlertCircle,
+  Calendar,
+  CalendarOff,
+  Hourglass,
+  Lock,
+  RotateCcw,
+  Unlock,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AgendaAppointmentCard } from '@/components/agenda/AgendaAppointmentCard';
+import { AgendaDateRangeSheet } from '@/components/agenda/AgendaDateRangeSheet';
 import { ChargeSheet, type ChargeOutcome } from '@/components/agenda/ChargeSheet';
 import { ClientFileSheet } from '@/components/agenda/ClientFileSheet';
 import { BarberCancelSheet } from '@/components/agenda/BarberCancelSheet';
@@ -8,12 +19,20 @@ import { AgendaDayPicker } from '@/components/agenda/AgendaDayPicker';
 import { WalkInSheet, type WalkInService } from '@/components/agenda/WalkInSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { Button, SegmentedTabs } from '@/components/ui';
+import { focusRing } from '@/components/ui/focus';
 import { useCatalog } from '@/hooks/useCatalog';
 import { useNow } from '@/hooks/useNow';
+import { addLaPazDays, laPazDateKey } from '@/lib/boliviaTime';
 import { cn } from '@/lib/cn';
-import { agendaDay, watchBarberAppointments, type AgendaDay } from '@/services/agendaService';
+import {
+  agendaDay,
+  agendaDefaultDays,
+  agendaRangeDays,
+  watchBarberAppointments,
+  type AgendaDay,
+} from '@/services/agendaService';
 import { appointmentStart } from '@/services/appointmentService';
-import { bookingDays, watchTakenSlots } from '@/services/availabilityService';
+import { watchTakenSlots } from '@/services/availabilityService';
 import { blockHour, unblockHour } from '@/services/barberProfileService';
 import { useSession } from '@/store/session';
 import type { Appointment, Barber, Slot } from '@/types';
@@ -51,6 +70,53 @@ function Empty({ text }: { text: string }) {
     <p className="rounded-xl bg-surface-low px-4 py-8 text-center text-sm text-on-surface-variant">
       {text}
     </p>
+  );
+}
+
+function PendingBanner({
+  icon,
+  message,
+  dates,
+  currentDate,
+  onNavigate,
+}: {
+  icon: ReactNode;
+  message: string;
+  dates: string[];
+  currentDate: string;
+  onNavigate: (date: string) => void;
+}) {
+  const idx = dates.indexOf(currentDate);
+  const onCurrent = idx !== -1;
+  const hasNext = onCurrent && dates.length > 1;
+  const target = hasNext ? dates[(idx + 1) % dates.length] : dates[0];
+
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-sm text-on-surface"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {icon}
+        <span>{message}</span>
+      </div>
+      {onCurrent && !hasNext ? (
+        <span className="shrink-0 rounded-lg border border-primary/30 bg-surface-low px-2.5 py-1 font-display text-[11px] font-semibold text-primary">
+          Viendo este día
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onNavigate(target)}
+          className={cn(
+            'shrink-0 rounded-lg bg-primary px-3 py-1.5 font-display text-xs font-bold text-on-primary transition-opacity hover:opacity-90',
+            focusRing,
+          )}
+        >
+          {hasNext ? 'Siguiente' : 'Revisar'}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -99,12 +165,14 @@ function List({
 /** "Todos": la jornada en bloques de 1 h con su cita, "Libre", "Bloqueado" o "Reservando…". */
 function Timeline({
   day,
+  isPastDay,
   onWalkIn,
   onToggleBlock,
   blockingTime,
   ...actions
 }: {
   day: AgendaDay;
+  isPastDay: boolean;
   onWalkIn: (startTime: string) => void;
   onToggleBlock: (startTime: string, block: boolean) => void;
   blockingTime: string | null;
@@ -132,7 +200,7 @@ function Timeline({
                 Continúa: {block.continues.clientName || 'Cliente'} (2 personas)
               </p>
             ) : block.state === 'blocked' ? (
-              !block.reason && !block.started ? (
+              !block.reason && !block.started && !isPastDay ? (
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-outline-variant/40 py-2 pl-4 pr-2 text-sm text-on-surface-variant/60">
                   <span className="line-through">Bloqueado</span>
                   <Button
@@ -156,7 +224,7 @@ function Timeline({
                 <Hourglass aria-hidden className="h-4 w-4" />
                 Reservando… (pago en curso)
               </p>
-            ) : block.walkInOpen || !block.started ? (
+            ) : !isPastDay && (block.walkInOpen || !block.started) ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-outline-variant/40 py-2 pl-4 pr-2 text-sm text-on-surface-variant">
                 <span>Libre</span>
                 <div className="flex items-center gap-1.5">
@@ -199,7 +267,14 @@ export default function BarberAgendaPage() {
   const uid = useSession((s) => s.user?.uid ?? null);
   const catalog = useCatalog();
   const now = useNow(60_000);
-  const days = bookingDays(now);
+  const todayKey = laPazDateKey(now);
+  const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const days = useMemo(
+    () =>
+      customRange ? agendaRangeDays(customRange.from, customRange.to) : agendaDefaultDays(now),
+    [customRange, now],
+  );
   const [picked, setPicked] = useState<string | null>(null);
   const [tab, setTab] = useState('todos');
   const [charging, setCharging] = useState<Appointment | null>(null);
@@ -235,11 +310,13 @@ export default function BarberAgendaPage() {
   const { state, retry } = useBarberAppointments(barber?.id ?? null, days);
   const [slots, setSlots] = useState<Slot[]>([]);
   const barberIdForSlots = barber?.id ?? null;
-  const daysKey = days.join(',');
+  const futureDaysKey = days.filter((d) => d >= todayKey).join(',');
   useEffect(() => {
-    if (!barberIdForSlots) return;
-    return watchTakenSlots(barberIdForSlots, daysKey.split(','), setSlots, () => setSlots([]));
-  }, [barberIdForSlots, daysKey]);
+    if (!barberIdForSlots || !futureDaysKey) return;
+    return watchTakenSlots(barberIdForSlots, futureDaysKey.split(','), setSlots, () =>
+      setSlots([]),
+    );
+  }, [barberIdForSlots, futureDaysKey]);
 
   const agenda = useMemo(
     () =>
@@ -251,16 +328,16 @@ export default function BarberAgendaPage() {
               state.list,
               now,
               new Set(
-                slots
+                (futureDaysKey ? slots : [])
                   .filter((sl) => sl.date === date && sl.status === 'blocked')
                   .map((sl) => sl.startTime),
               ),
             ),
           )
         : [],
-    // `days` se deriva de `now`.
+    // `days` se deriva de `now` y `customRange`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [barber, state, now, slots],
+    [barber, state, now, slots, futureDaysKey],
   );
   const walkInServices: WalkInService[] =
     barber && catalog.status === 'ready'
@@ -269,9 +346,26 @@ export default function BarberAgendaPage() {
           return offering?.active ? [{ id: s.id, name: s.name, offering }] : [];
         })
       : [];
-  const toVerify =
-    state?.status === 'ready' ? state.list.filter((a) => a.status === 'payment_review').length : 0;
-  const selected = agenda.find((d) => d.date === picked) ?? agenda[0] ?? null;
+  const toVerifyList = useMemo(
+    () =>
+      state?.status === 'ready'
+        ? state.list
+            .filter((a) => a.status === 'payment_review')
+            .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
+        : [],
+    [state],
+  );
+  const pastUnclosed = useMemo(
+    () =>
+      state?.status === 'ready'
+        ? state.list
+            .filter((a) => a.date < todayKey && a.status === 'confirmed')
+            .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
+        : [],
+    [state, todayKey],
+  );
+  const defaultDate = days.includes(todayKey) ? todayKey : (days[days.length - 1] ?? null);
+  const selected = agenda.find((d) => d.date === (picked ?? defaultDate)) ?? agenda[0] ?? null;
 
   const handleToggleBlock = (startTime: string, block: boolean) => {
     if (!barber || !selected) return;
@@ -318,25 +412,84 @@ export default function BarberAgendaPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header>
-        <h1 className="font-display text-2xl font-semibold text-on-surface">Mi Agenda</h1>
-        {barber && (
-          <p className="text-sm text-on-surface-variant">
-            {barber.name} · Sillón {barber.chairNumber}
-          </p>
-        )}
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-on-surface">Mi Agenda</h1>
+          {barber && (
+            <p className="text-sm text-on-surface-variant">
+              {barber.name} · Sillón {barber.chairNumber}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setRangeOpen(true)}
+          className={cn(
+            'inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 font-display text-xs font-bold transition-colors',
+            customRange
+              ? 'border-primary bg-primary/15 text-primary'
+              : 'border-outline-variant/40 bg-surface-low text-on-surface hover:border-outline-variant',
+            focusRing,
+          )}
+        >
+          <Calendar aria-hidden className="h-3.5 w-3.5" />
+          {customRange ? `${customRange.from} – ${customRange.to}` : 'Buscar fechas'}
+        </button>
       </header>
 
-      {toVerify > 0 && (
-        <p
-          role="status"
-          className="flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-sm text-on-surface"
-        >
-          <Hourglass aria-hidden className="h-4 w-4 shrink-0 text-primary" />
-          {toVerify === 1
-            ? 'Tienes 1 pago por verificar.'
-            : `Tienes ${toVerify} pagos por verificar.`}
-        </p>
+      {customRange && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs text-on-surface">
+          <span>
+            Mostrando del <strong>{customRange.from}</strong> al <strong>{customRange.to}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setCustomRange(null);
+              setPicked(todayKey);
+            }}
+            className={cn(
+              'inline-flex items-center gap-1 font-display font-bold text-primary hover:underline',
+              focusRing,
+            )}
+          >
+            <RotateCcw aria-hidden className="h-3 w-3" />
+            Volver a hoy
+          </button>
+        </div>
+      )}
+
+      {toVerifyList.length > 0 && (
+        <PendingBanner
+          icon={<Hourglass aria-hidden className="h-4 w-4 shrink-0 text-primary" />}
+          message={
+            toVerifyList.length === 1
+              ? 'Tienes 1 pago por verificar.'
+              : `Tienes ${toVerifyList.length} pagos por verificar.`
+          }
+          dates={Array.from(new Set(toVerifyList.map((a) => a.date)))}
+          currentDate={selected?.date ?? todayKey}
+          onNavigate={(date) => {
+            setPicked(date);
+            setTab('todos');
+          }}
+        />
+      )}
+      {pastUnclosed.length > 0 && (
+        <PendingBanner
+          icon={<AlertCircle aria-hidden className="h-4 w-4 shrink-0 text-primary" />}
+          message={
+            pastUnclosed.length === 1
+              ? 'Tienes 1 cita de días anteriores sin finalizar.'
+              : `Tienes ${pastUnclosed.length} citas de días anteriores sin finalizar.`
+          }
+          dates={Array.from(new Set(pastUnclosed.map((a) => a.date)))}
+          currentDate={selected?.date ?? todayKey}
+          onNavigate={(date) => {
+            setPicked(date);
+            setTab('pendientes');
+          }}
+        />
       )}
       {notice && (
         <p role="status" className="rounded-xl bg-surface-high px-4 py-3 text-sm text-on-surface">
@@ -360,7 +513,12 @@ export default function BarberAgendaPage() {
 
       {selected && (
         <>
-          <AgendaDayPicker days={agenda} selected={selected.date} onSelect={setPicked} />
+          <AgendaDayPicker
+            days={agenda}
+            selected={selected.date}
+            todayKey={todayKey}
+            onSelect={setPicked}
+          />
           <SegmentedTabs
             label="Citas del día"
             value={tab}
@@ -375,6 +533,7 @@ export default function BarberAgendaPage() {
             <SegmentedTabs.Panel value="todos">
               <Timeline
                 day={selected}
+                isPastDay={selected.date < todayKey}
                 onWalkIn={setWalkIn}
                 onToggleBlock={handleToggleBlock}
                 blockingTime={blockingTime}
@@ -453,6 +612,25 @@ export default function BarberAgendaPage() {
           appointment={charging}
           onOpenChange={(open) => !open && setCharging(null)}
           onDone={onDone}
+        />
+      )}
+      {rangeOpen && (
+        <AgendaDateRangeSheet
+          open={rangeOpen}
+          todayKey={todayKey}
+          initialFrom={customRange?.from ?? addLaPazDays(todayKey, -7)}
+          initialTo={customRange?.to ?? addLaPazDays(todayKey, -1)}
+          hasCustomRange={customRange !== null}
+          onOpenChange={setRangeOpen}
+          onApply={(from, to) => {
+            setCustomRange({ from, to });
+            setPicked(to);
+            setRangeOpen(false);
+          }}
+          onReset={() => {
+            setCustomRange(null);
+            setPicked(todayKey);
+          }}
         />
       )}
     </div>

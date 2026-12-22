@@ -6,6 +6,7 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db } from '@/config/firestore';
 import { functions } from '@/config/functions';
+import { addLaPazDays, laPazDateKey } from '@/lib/boliviaTime';
 import type { Appointment, Barber, HaircutProfile } from '@/types';
 import { appointmentStart } from './appointmentService';
 import {
@@ -18,18 +19,49 @@ import {
 } from './availabilityService';
 import { toAppointment } from './bookingService';
 
-/** Citas del barbero en los días dados (igualdad + `in`: índices simples). */
+export const PAST_AGENDA_DAYS = 7;
+export const MAX_RANGE_DAYS = 31;
+
+/** Días por defecto en la agenda: 7 días anteriores, hoy y los 9 días siguientes. */
+export function agendaDefaultDays(now: Date): string[] {
+  const today = laPazDateKey(now);
+  const past = Array.from({ length: PAST_AGENDA_DAYS }, (_, i) =>
+    addLaPazDays(today, i - PAST_AGENDA_DAYS),
+  );
+  return [...past, ...bookingDays(now)];
+}
+
+/** Lista de fechas YYYY-MM-DD entre `from` y `to` (inclusive, máx. `MAX_RANGE_DAYS`). */
+export function agendaRangeDays(from: string, to: string): string[] {
+  if (!from || !to || from > to) return [];
+  const out: string[] = [];
+  let cursor = from;
+  while (cursor <= to && out.length < MAX_RANGE_DAYS) {
+    out.push(cursor);
+    cursor = addLaPazDays(cursor, 1);
+  }
+  return out;
+}
+
+/** Citas del barbero en el rango de días dado (usa el índice `barberId + date + startTime`). */
 export function watchBarberAppointments(
   barberId: string,
   days: string[],
   onChange: (list: Appointment[]) => void,
   onError: (error: Error) => void,
 ): () => void {
+  if (days.length === 0) {
+    onChange([]);
+    return () => undefined;
+  }
+  const from = days[0];
+  const to = days[days.length - 1];
   return onSnapshot(
     query(
       collection(db, 'appointments'),
       where('barberId', '==', barberId),
-      where('date', 'in', days),
+      where('date', '>=', from),
+      where('date', '<=', to),
     ),
     (snapshot) => onChange(snapshot.docs.map((d) => toAppointment(d.id, d.data()))),
     onError,

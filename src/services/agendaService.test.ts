@@ -3,7 +3,7 @@ import type { Appointment } from '@/types';
 
 vi.mock('@/config/firestore', () => ({ db: {} }));
 vi.mock('@/config/functions', () => ({ functions: {} }));
-const { agendaDay } = await import('./agendaService');
+const { agendaDay, agendaDefaultDays, agendaRangeDays } = await import('./agendaService');
 
 const now = new Date(2026, 10, 24, 15, 30); // martes 24, 15:30
 const barber = { shift: 'afternoon' as const, workDays: [1, 2, 3, 4, 5, 6] };
@@ -169,5 +169,25 @@ describe('agendaDay con citas liberadas (liberar-horario-al-salir-del-pago)', ()
     const block = day.blocks.find((b) => b.startTime === '17:00')!;
     expect(block.state).toBe('free');
     expect(block.cancelled).toEqual([]);
+  });
+});
+
+describe('agendaDefaultDays y agendaRangeDays (agenda-dias-pasados)', () => {
+  it('incluye 7 días anteriores, hoy y los próximos 9 días', () => {
+    const days = agendaDefaultDays(now);
+    expect(days).toHaveLength(17);
+    expect(days[0]).toBe('2026-11-17');
+    expect(days[7]).toBe('2026-11-24');
+    expect(days[16]).toBe('2026-12-03');
+  });
+
+  it('arma un rango personalizado válido hasta 31 días', () => {
+    expect(agendaRangeDays('2026-11-10', '2026-11-12')).toEqual([
+      '2026-11-10',
+      '2026-11-11',
+      '2026-11-12',
+    ]);
+    expect(agendaRangeDays('2026-11-15', '2026-11-10')).toEqual([]);
+    expect(agendaRangeDays('2026-10-01', '2026-11-20')).toHaveLength(31);
   });
 });
