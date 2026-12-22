@@ -35,10 +35,10 @@ beforeEach(() => {
 
 describe('Marco del panel de administración', () => {
   it('el header nombra la sección actual', () => {
-    renderAt('/admin/reservas');
-    expect(screen.getByText('Super Admin · Reservas')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Reservas' })).toBeInTheDocument();
-    expect(screen.getByText('[admin] reservas-y-cancelaciones')).toBeInTheDocument();
+    renderAt('/admin/negocio');
+    expect(screen.getByText('Super Admin · Negocio')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Negocio' })).toBeInTheDocument();
+    expect(screen.getByText('[admin] configuracion-del-negocio')).toBeInTheDocument();
   });
 
   it('desde Negocio vuelve al área de su rol base', () => {

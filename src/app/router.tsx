@@ -124,7 +124,7 @@ export const routes: RouteObject[] = [
             path: 'barberos/:barberId',
             lazy: page(() => import('@/pages/admin/AdminBarberDetailPage')),
           },
-          { path: 'reservas', lazy: page(() => import('@/pages/admin/AdminSectionPage')) },
+          { path: 'reservas', lazy: page(() => import('@/pages/admin/AdminBookingsPage')) },
           { path: 'usuarios', lazy: page(() => import('@/pages/admin/AdminClientsPage')) },
           { path: 'negocio', lazy: page(() => import('@/pages/admin/AdminBusinessPage')) },
         ],
