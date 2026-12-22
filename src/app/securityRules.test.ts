@@ -70,13 +70,17 @@ describe('storage.rules · admin', () => {
     expect(receipts.match(/allow create, update[^;]*;/)?.[0]).not.toContain('admin');
   });
 
-  it('solo el admin sube, reemplaza o borra fotos de /services/ (imágenes < 5 MB) y todos leen', () => {
+  it('admin o barbero suben fotos de /services/ (imágenes < 5 MB), solo el admin borra y todos leen', () => {
     const services = matchBlock(storage, '/services/');
     expect(readRule(services)).toBe('allow read: if true;');
-    const writeRule = services.match(/allow create, update, delete[^;]*;/)?.[0] ?? '';
+    const writeRule = services.match(/allow create, update[^;]*;/)?.[0] ?? '';
     expect(writeRule).toContain("request.auth.token.get('admin', false) == true");
+    expect(writeRule).toContain("request.auth.token.role == 'barber'");
     expect(writeRule).toContain('5 * 1024 * 1024');
     expect(writeRule).toContain("request.resource.contentType.matches('image/.*')");
+    const deleteRule = services.match(/allow delete[^;]*;/)?.[0] ?? '';
+    expect(deleteRule).toContain("request.auth.token.get('admin', false) == true");
+    expect(deleteRule).not.toContain('barber');
   });
 });
 
