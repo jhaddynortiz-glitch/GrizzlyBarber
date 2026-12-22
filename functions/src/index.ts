@@ -77,6 +77,14 @@ import {
 } from './booking/complete.js';
 import { parseRating, rateAppointment as rateInDb } from './booking/rate.js';
 import { releaseHold as releaseHoldInDb } from './booking/release.js';
+import { markRefundDone as markRefundDoneInDb } from './booking/refund.js';
+import { listAdminBookings, parseAdminBookingsInput } from './admin/bookings.js';
+import {
+  getAdminClientDetail,
+  listAdminClients,
+  parseAdminClientsInput,
+  parseClientUid,
+} from './admin/clients.js';
 import { getClientProfile as getClientProfileInDb } from './profile/clientProfile.js';
 import { ensureMemberCode as ensureMemberCodeInDb } from './profile/memberCode.js';
 import { contactChange, syncClientContact } from './profile/syncClientName.js';
@@ -603,6 +611,46 @@ export const getAdminBarbers = onCall(async (request) => {
   requireAdmin(request);
   try {
     return await listAdminBarbers(db, getAuth());
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Usuarios del panel: totales y una página de clientes filtrada en el servidor (usuarios-clientes D3). */
+export const getAdminClients = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await listAdminClients(db, getAuth(), parseAdminClientsInput(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Reservas del panel: lista, búsqueda, filtros e incidencias (reservas-y-cancelaciones D1). */
+export const getAdminBookings = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await listAdminBookings(db, parseAdminBookingsInput(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El admin registra que devolvió el adelanto (reservas-y-cancelaciones D2). */
+export const markRefundDone = onCall(async (request) => {
+  const adminId = requireAdmin(request);
+  try {
+    return await markRefundDoneInDb(db, adminId, appointmentIdOf(request.data));
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** Ficha de un cliente para el panel (usuarios-clientes D4). */
+export const getAdminClient = onCall(async (request) => {
+  requireAdmin(request);
+  try {
+    return await getAdminClientDetail(db, getAuth(), parseClientUid(request.data));
   } catch (error) {
     throw toHttps(error);
   }

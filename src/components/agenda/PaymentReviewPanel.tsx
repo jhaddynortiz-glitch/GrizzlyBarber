@@ -10,11 +10,24 @@ import type { Appointment } from '@/types';
  * Cita "Por verificar" (pago-qr-estatico-bnb D4): lo que informó el cliente, su comprobante y
  * Confirmar / Rechazar. La tarjeta se actualiza en vivo al cambiar el estado.
  */
-export function PaymentReviewPanel({ appointment }: { appointment: Appointment }) {
+export function PaymentReviewPanel({
+  appointment,
+  asAdmin = false,
+  onReviewed,
+}: {
+  appointment: Pick<Appointment, 'id' | 'depositAmount' | 'paymentReport'>;
+  /** Desde el panel de administración (Reservas): audita como admin. */
+  asAdmin?: boolean;
+  /** Tras confirmar o rechazar (la agenda no lo necesita: se actualiza en vivo). */
+  onReviewed?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [confirmReject, setConfirmReject] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const report = appointment.paymentReport;
+  // La agenda del barbero llama igual que antes; el panel admin audita como admin.
+  const review = (approve: boolean) =>
+    asAdmin ? reviewPayment(appointment.id, approve, true) : reviewPayment(appointment.id, approve);
 
   const run = (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -83,7 +96,7 @@ export function PaymentReviewPanel({ appointment }: { appointment: Appointment }
               variant="secondary"
               className="text-error"
               disabled={busy}
-              onClick={() => run(() => reviewPayment(appointment.id, false))}
+              onClick={() => run(() => review(false).then(onReviewed))}
             >
               Sí, rechazar
             </Button>
@@ -100,7 +113,7 @@ export function PaymentReviewPanel({ appointment }: { appointment: Appointment }
             <XCircle aria-hidden className="h-4 w-4" />
             Rechazar
           </Button>
-          <Button disabled={busy} onClick={() => run(() => reviewPayment(appointment.id, true))}>
+          <Button disabled={busy} onClick={() => run(() => review(true).then(onReviewed))}>
             <CheckCircle2 aria-hidden className="h-4 w-4" />
             Confirmar pago
           </Button>

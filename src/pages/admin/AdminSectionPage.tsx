@@ -6,8 +6,6 @@ import { ComingSoon } from '../ComingSoon';
 
 /** Tarjeta de Trello que reemplaza cada marcador del panel. */
 const CARD_BY_SECTION: Record<string, string> = {
-  '/admin/reservas': '[admin] reservas-y-cancelaciones',
-  '/admin/usuarios': '[admin] usuarios-clientes',
   '/admin/negocio': '[admin] configuracion-del-negocio',
 };
 

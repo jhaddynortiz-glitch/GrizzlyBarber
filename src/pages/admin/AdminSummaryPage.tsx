@@ -22,6 +22,7 @@ import { getAdminDemand, type AdminDemand } from '@/services/adminDemandService'
 import { localDateKey } from '@/services/appointmentService';
 import { dateAt } from '@/services/availabilityService';
 import { monthOf, periodRange, type CashMode } from '@/services/cashService';
+import { PendingActionsCard } from '@/components/admin/summary/PendingActionsCard';
 
 const TABS = [
   { value: 'caja', label: 'Caja' },
@@ -168,6 +169,7 @@ function CashTab({
   const { summary } = state;
   return (
     <div className="flex flex-col gap-4">
+      <PendingActionsCard />
       <GrossIncomeCard
         summary={summary}
         title={`Entrada en bruto · ${periodTitle(mode, summary.period.from)}`}

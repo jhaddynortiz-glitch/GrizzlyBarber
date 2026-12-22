@@ -166,3 +166,15 @@ Every dropdown selector in the application SHALL use the shared `Select` compone
 #### Scenario: Selector de opciones alineado al sistema de diseño
 - **WHEN** una pantalla necesita un selector desplegable de opciones (por ejemplo, horarios de apertura y cierre)
 - **THEN** MUST usar el componente `Select` de `@/components/ui` con el tema oscuro y tokens semánticos del sistema de diseño, evitando el menú nativo del sistema operativo
+
+### Requirement: Términos y privacidad
+
+The app SHALL publish its Terms and Conditions at `/terminos` and its Privacy Policy at `/privacidad`, readable by anyone without signing in, and the registration, login and profile screens MUST link to them.
+
+#### Scenario: Leer los términos al registrarse
+- **WHEN** un visitante toca "Términos de Servicio" en el registro
+- **THEN** se abren los términos en una pestaña nueva y su formulario se conserva
+
+#### Scenario: Volver sin historial
+- **WHEN** la página legal se abrió en una pestaña nueva y se toca "Volver"
+- **THEN** la app va al Inicio
