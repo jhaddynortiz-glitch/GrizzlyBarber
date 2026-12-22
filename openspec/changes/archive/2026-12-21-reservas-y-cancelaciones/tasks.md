@@ -15,4 +15,4 @@
 ## 3. Cierre
 
 - [x] 3.1 `docs/producto.md` §4.4 (Reservas implementada) y `docs/componentes.md`; `npm run check`.
-- [ ] 3.2 Desplegar en dev (`deploy:backend` y `deploy:hosting`) y probar con datos reales. Sin datos que cargar en prod.
+- [x] 3.2 Desplegar en dev (`deploy:backend` y `deploy:hosting`) y probar con datos reales. Sin datos que cargar en prod. (Desplegado y probado el 2026-12-21; solo `getAdminBookings` y `markRefundDone`, para no borrar funciones del otro colaborador en dev.)
