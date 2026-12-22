@@ -172,15 +172,15 @@ Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA 
 
 ### Admin
 
-| Componente               | Descripción                                                                                                                                      | Usado en       |
-| :----------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- | :------------- |
-| `ServiceFormSheet`       | Hoja modal "Configurar servicio": foto a Storage, nombre, categoría, descripción, precio/duración `−/+`, "¿Qué incluye?" y `TOP` (Figma 52:7623) | Admin Negocio  |
-| `AddBarberSheet`         | Hoja modal "Agregar barbero": buscador por correo, verificación de cuenta, selector de sillón y asignación de rol (Figma 37:6838)                | Admin Barberos |
-| `AdminBarberAgendaTab`   | Pestaña Agenda de un barbero en Admin: selector de día, filtros, citas, ficha de cliente y cobro en efectivo (Figma 37:7392)                     | Admin Barbero  |
-| `AdminBarberServicesTab` | Pestaña Servicios y horarios de un barbero en Admin: día inactivo, bloqueo de horas, reglas, día extra y servicios activos (Figma 37:7801)       | Admin Barbero  |
-| `BusinessSettingsTab`    | Pestaña Ajustes de Negocio: pagos QR y reservas, ventana de reservas, Tarjeta Grizzly, reparto barbero/salón y ubicación/horario (Figma 46:7646) | Admin Negocio  |
-| `AdminCouponsTab`        | Pestaña Cupones de Negocio: lista con usos, toggle activo, enlace compartible y acceso a edición (Figma 46:7211)                                 | Admin Negocio  |
-| `CouponFormSheet`        | Hoja modal "Configurar cupón": código, descuento Bs, límites, servicios, barberos, días, horarios y vigencia (Figma 54:11192)                    | Admin Negocio  |
+| Componente               | Descripción                                                                                                                                                                                         | Usado en       |
+| :----------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------- |
+| `ServiceFormSheet`       | Hoja modal "Configurar servicio": foto a Storage, nombre, categoría, descripción, precio/duración `−/+`, "¿Qué incluye?" y `TOP` (Figma 52:7623)                                                    | Admin Negocio  |
+| `AddBarberSheet`         | Hoja modal "Agregar barbero": buscador por correo, verificación de cuenta, selector de sillón y asignación de rol (Figma 37:6838)                                                                   | Admin Barberos |
+| `AdminBarberAgendaTab`   | Pestaña Agenda de un barbero en Admin: selector de día, filtros, citas, ficha de cliente y cobro en efectivo (Figma 37:7392)                                                                        | Admin Barbero  |
+| `AdminBarberServicesTab` | Pestaña Servicios y horarios de un barbero en Admin: día inactivo, bloqueo de horas, reglas, día extra y servicios activos (Figma 37:7801)                                                          | Admin Barbero  |
+| `BusinessSettingsTab`    | Pestaña Ajustes de Negocio: pagos QR y reservas (incluye el selector **Flujo de verificación QR**), ventana de reservas, Tarjeta Grizzly, reparto barbero/salón y ubicación/horario (Figma 46:7646) | Admin Negocio  |
+| `AdminCouponsTab`        | Pestaña Cupones de Negocio: lista con usos, toggle activo, enlace compartible y acceso a edición (Figma 46:7211)                                                                                    | Admin Negocio  |
+| `CouponFormSheet`        | Hoja modal "Configurar cupón": código, descuento Bs, límites, servicios, barberos, días, horarios y vigencia (Figma 54:11192)                                                                       | Admin Negocio  |
 
 ---
 

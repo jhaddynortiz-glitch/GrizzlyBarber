@@ -336,6 +336,14 @@ export type AppointmentStatus =
   | 'expired'
   | 'no_show';
 
+/**
+ * Un pago tardío deja el adelanto por devolver (flujo-qr D4), salvo que la cita ya tenga
+ * una devolución en curso o hecha.
+ */
+export function lateRefundsDeposit(depositStatus: unknown): boolean {
+  return depositStatus !== 'refund_pending' && depositStatus !== 'refunded';
+}
+
 /** Qué hacer al recibir un pago confirmado por el proveedor (idempotente). */
 export function confirmationOutcome(
   payment: { status: PaymentStatus },

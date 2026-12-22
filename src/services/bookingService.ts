@@ -143,7 +143,13 @@ function toPayment(value: unknown): AppointmentPayment | null {
   const p = value as Record<string, unknown>;
   const deadline = toDate(p.deadline);
   if (!deadline) return null;
-  return { orderId: str(p.orderId), qrPayload: str(p.qrPayload), amount: num(p.amount), deadline };
+  return {
+    orderId: str(p.orderId),
+    provider: str(p.provider),
+    qrPayload: str(p.qrPayload),
+    amount: num(p.amount),
+    deadline,
+  };
 }
 
 function toCancellation(value: unknown): Cancellation | null {
@@ -293,8 +299,6 @@ export async function receiptUrl(path: string): Promise<string> {
 }
 
 /** Solo proyecto de prueba (proveedor simulado). */
-export const PAYMENT_SIMULATION = import.meta.env.VITE_PAYMENT_PROVIDER === 'mock';
-
 export async function simulatePayment(appointmentId: string): Promise<void> {
   await httpsCallable(functions, 'simulatePayment')({ appointmentId });
 }

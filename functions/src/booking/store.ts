@@ -11,7 +11,11 @@ import {
   type Firestore,
   type Transaction,
 } from 'firebase-admin/firestore';
-import type { PaymentProvider } from '../payments/provider.js';
+import {
+  parseQrVerificationMode,
+  type PaymentProvider,
+  type QrVerificationMode,
+} from '../payments/provider.js';
 import { releaseCouponUse, resolveCoupon, type AppliedCoupon } from './coupons.js';
 import {
   blocksForDuration,
@@ -22,6 +26,7 @@ import {
   depositFor,
   holdDeadline,
   isSlotTaken,
+  lateRefundsDeposit,
   parseBookingDays,
   parseHoldMinutes,
   slotId,
@@ -104,9 +109,12 @@ export interface CreatedBooking {
   deadline: string;
 }
 
+/** Proveedor de una reserva nueva según el modo de verificación vigente (flujo-qr D2). */
+export type ProviderForMode = (mode: QrVerificationMode) => PaymentProvider;
+
 export async function createBooking(
   db: Firestore,
-  provider: PaymentProvider,
+  providerForMode: ProviderForMode,
   uid: string,
   request: BookingRequest,
   now = new Date(),
@@ -256,6 +264,7 @@ export async function createBooking(
   }
 
   try {
+    const provider = providerForMode(parseQrVerificationMode(shopSnap.get('qrVerificationMode')));
     const order = await provider.createOrder({
       appointmentId: appointmentRef.id,
       amount,
@@ -264,6 +273,7 @@ export async function createBooking(
     });
     const payment = {
       orderId: order.orderId,
+      provider: provider.name,
       qrPayload: order.qrPayload,
       amount,
       deadline: Timestamp.fromDate(deadline),
@@ -339,8 +349,8 @@ export async function confirmPayment(
     const appointmentRef = db.doc(`appointments/${String(payment.appointmentId)}`);
     const appointmentSnap = await tx.get(appointmentRef);
     const appointment = appointmentSnap.data();
-    const slotRefs = appointment ? slotRefsOf(db, appointment) : [];
-    await Promise.all(slotRefs.map((ref) => tx.get(ref)));
+    const slots = appointment ? await readSlots(tx, db, appointment) : [];
+    const slotRefs = slots.map((slot) => slot.ref);
 
     const outcome = confirmationOutcome(
       { status: (payment.status as PaymentStatus | undefined) ?? 'pending' },
@@ -374,7 +384,17 @@ export async function confirmPayment(
         }),
       );
     } else if (outcome === 'late') {
-      tx.update(paymentRef, { status: 'late', paidAt: FieldValue.serverTimestamp() });
+      // Pago tardío (flujo-qr D4): el turno no se confirma y el adelanto queda por devolver.
+      if (appointment && (appointment.status as AppointmentStatus) === 'awaiting_payment') {
+        writeExpiry(tx, db, { id: appointmentRef.id, data: appointment }, slots);
+      }
+      tx.set(paymentRef, { status: 'late', paidAt: FieldValue.serverTimestamp() }, { merge: true });
+      if (appointment && lateRefundsDeposit(appointment.depositStatus)) {
+        tx.update(appointmentRef, {
+          depositStatus: 'refund_pending',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
     }
     return outcome;
   });

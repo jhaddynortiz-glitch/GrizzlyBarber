@@ -27,7 +27,6 @@ vi.mock('qrcode', () => ({
 vi.mock('@/services/bookingService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/bookingService')>()),
   ...api,
-  PAYMENT_SIMULATION: true,
 }));
 
 const { BookingRequestError } = await import('@/services/bookingService');
@@ -56,6 +55,7 @@ const appointment = (over: Partial<Appointment> = {}): Appointment => ({
   paymentDeadline: new Date(NOW.getTime() + 10 * 60_000),
   payment: {
     orderId: 'mock_cita-1',
+    provider: 'mock',
     qrPayload: 'GRIZZLY-MOCK|mock_cita-1|10.00 BOB',
     amount: 10,
     deadline: new Date(NOW.getTime() + 10 * 60_000),
@@ -172,13 +172,33 @@ describe('Paso 4 · Pago del adelanto', () => {
     expect(screen.getByText('Bs 70')).toBeInTheDocument();
   });
 
-  it('"Ya realicé la transferencia" muestra Detectando con el monto real', async () => {
+  it('QR de la cita (modo Automático): Detectando desde el inicio, sin botones de pago', async () => {
     renderStep();
-    await userEvent.click(
-      await screen.findByRole('button', { name: /Ya realicé la transferencia/ }),
-    );
-    expect(screen.getByRole('status')).toHaveTextContent('Detectando transferencia');
+    expect(await screen.findByText('Detectando transferencia…')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Bs 10');
+    expect(screen.queryByRole('button', { name: /Ya realicé la transferencia/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Ya pagué/ })).toBeNull();
+  });
+
+  it('sin el simulador no muestra las acciones de simulación', async () => {
+    api.createBooking.mockResolvedValue({ appointmentId: 'cita-1' });
+    renderStep();
+    await act(async () => {});
+    act(() =>
+      emit(
+        appointment({
+          payment: {
+            orderId: 'bank_cita-1',
+            provider: 'baneco',
+            qrPayload: 'QR-BANCO',
+            amount: 10,
+            deadline: new Date(NOW.getTime() + 10 * 60_000),
+          },
+        }),
+      ),
+    );
+    expect(await screen.findByText('Detectando transferencia…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Simular pago recibido' })).toBeNull();
   });
 
   it('retoma la cita guardada sin crear otra (recarga)', async () => {
@@ -239,6 +259,7 @@ describe('Paso 4 · Pago del adelanto', () => {
         appointment({
           payment: {
             orderId: 'qr_cita-1',
+            provider: 'static_qr',
             qrPayload: '',
             amount: 10,
             deadline: new Date(NOW.getTime() + 10 * 60_000),

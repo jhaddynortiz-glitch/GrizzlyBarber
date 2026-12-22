@@ -61,6 +61,7 @@ export const DEFAULT_BUSINESS_CONFIG: BusinessConfigPayload = {
     depositAmount: DEFAULT_DEPOSIT,
     holdMinutes: DEFAULT_HOLD_MINUTES,
     bookingDays: DEFAULT_BOOKING_DAYS,
+    qrVerificationMode: 'manual',
     paymentAccount: {
       bank: 'BNB',
       holder: '',
@@ -92,6 +93,7 @@ export async function loadBusinessConfig(): Promise<BusinessConfigPayload> {
       depositAmount: shop.depositAmount,
       holdMinutes: shop.holdMinutes,
       bookingDays: shop.bookingDays,
+      qrVerificationMode: shop.qrVerificationMode,
       paymentAccount: shop.paymentAccount ?? DEFAULT_BUSINESS_CONFIG.shop.paymentAccount,
       location: shop.location,
       openingHours: shop.openingHours,

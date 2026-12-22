@@ -5,6 +5,7 @@
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { BookingError } from '../booking/store.js';
+import { autoProviderName } from '../payments/provider.js';
 import { logAdminAction } from './log.js';
 
 export const ALLOWED_BOOKING_DAYS = [5, 7, 10, 14, 30] as const;
@@ -96,6 +97,8 @@ export const updateBusinessConfigSchema = z.object({
         'La ventana de reservas debe ser 5, 7, 10, 14 o 30 días.',
       ),
     paymentAccount: paymentAccountSchema,
+    /** Flujo de verificación QR (P2c): sin el campo = Manual. */
+    qrVerificationMode: z.enum(['manual', 'auto']).default('manual'),
     location: z
       .object({
         lat: z.number().finite().min(-90).max(90),
@@ -136,7 +139,12 @@ export async function updateBusinessConfig(
   db: Firestore,
   adminId: string,
   input: UpdateBusinessConfigInput,
+  autoAvailable = autoProviderName() !== null,
 ): Promise<UpdateBusinessConfigInput> {
+  // El modo Automático necesita un proveedor en el servidor (flujo-qr-manual-y-automatico D3).
+  if (input.shop.qrVerificationMode === 'auto' && !autoAvailable) {
+    throw new BookingError('precondition', 'El cobro automático todavía no está disponible.');
+  }
   const activeServices = await db.collection('services').where('active', '==', true).get();
   const activePrices = activeServices.docs
     .map((doc) => Number(doc.get('basePrice')))
@@ -173,6 +181,7 @@ export async function updateBusinessConfig(
           holdMinutes: input.shop.holdMinutes,
           bookingDays: input.shop.bookingDays,
           barberSharePercent: input.shop.barberSharePercent,
+          qrVerificationMode: input.shop.qrVerificationMode,
           cutsRequired: input.loyalty.cutsRequired,
           rewardValidityDays: input.loyalty.rewardValidityDays,
         },

@@ -20,9 +20,7 @@ export function depositLabel(
   tone: DepositTone;
 } {
   const amount = formatBs(a.depositAmount);
-  if (a.status === 'expired' || a.depositStatus === 'pending') {
-    return { text: 'Sin cobro', tone: 'none' };
-  }
+  // Un pago tardío deja la cita vencida con el adelanto por devolver (flujo-qr D4).
   if (a.depositStatus === 'refund_pending') {
     return { text: `Devolución en proceso · ${amount}`, tone: 'refund' };
   }
@@ -34,6 +32,9 @@ export function depositLabel(
           : `Adelanto devuelto · ${amount}`,
       tone: 'refund',
     };
+  }
+  if (a.status === 'expired' || a.depositStatus === 'pending') {
+    return { text: 'Sin cobro', tone: 'none' };
   }
   if (a.depositStatus === 'waived') return { text: 'Sin adelanto', tone: 'none' };
   if (a.depositStatus === 'rejected') return { text: 'Pago no verificado', tone: 'lost' };

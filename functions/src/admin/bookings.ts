@@ -12,6 +12,10 @@ export type BookingFilter = 'incidents' | 'all' | 'cancelled' | 'no_show';
 
 /** Estados que se listan (sin `awaiting_payment` ni `expired`). */
 const LISTABLE = ['confirmed', 'payment_review', 'completed', 'cancelled', 'no_show'];
+/** Se leen también las vencidas: un pago tardío deja un adelanto por devolver (flujo-qr D4). */
+const QUERIED = [...LISTABLE, 'expired'];
+const hasLateRefund = (row: AdminBookingRow) =>
+  row.depositStatus === 'refund_pending' || row.depositStatus === 'refunded';
 
 export interface AdminBookingRow {
   id: string;
@@ -95,7 +99,8 @@ export function toBookingRow(id: string, d: DocumentData): AdminBookingRow {
 
 /** Se lista si el estado es listable y no es una reserva que el cliente soltó sin pagar. */
 export const isListable = (row: AdminBookingRow) =>
-  LISTABLE.includes(row.status) && !row.cancellation?.released;
+  (LISTABLE.includes(row.status) && !row.cancellation?.released) ||
+  ((row.status === 'expired' || Boolean(row.cancellation?.released)) && hasLateRefund(row));
 
 export const isIncident = (row: AdminBookingRow) =>
   row.status === 'payment_review' || row.depositStatus === 'refund_pending';
@@ -168,7 +173,7 @@ export async function listAdminBookings(
   db: Pick<Firestore, 'collection'>,
   input: AdminBookingsInput,
 ): Promise<AdminBookingsPage> {
-  const snap = await db.collection('appointments').where('status', 'in', LISTABLE).get();
+  const snap = await db.collection('appointments').where('status', 'in', QUERIED).get();
   return pageBookings(
     snap.docs.map((doc) => toBookingRow(doc.id, doc.data())),
     input,

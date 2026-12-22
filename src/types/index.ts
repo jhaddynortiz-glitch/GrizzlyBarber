@@ -237,8 +237,13 @@ export interface Cancellation {
 
 /** Cita: `appointments/{id}` (docs/producto.md §8). La lógica llega con las tarjetas de reserva. */
 /** Datos del cobro que el cliente necesita para pagar o retomar el pago (sin secretos). */
+/** Manual · Comprobante (QR estático del BNB) o Automático · API Banco (flujo-qr-manual-y-automatico). */
+export type QrVerificationMode = 'manual' | 'auto';
+
 export interface AppointmentPayment {
   orderId: string;
+  /** Proveedor con el que se cobra la cita (`static_qr`, `mock`…); '' en citas antiguas. */
+  provider: string;
   qrPayload: string;
   amount: number;
   deadline: Date;
@@ -322,6 +327,8 @@ export interface ShopInfo {
   /** Días de anticipación para reservar (5, 7, 10, 14 o 30; 10 por defecto). */
   bookingDays: 5 | 7 | 10 | 14 | 30;
   paymentAccount: PaymentAccount | null;
+  /** Flujo de verificación QR (P2c): `manual` si falta. Aplica solo a reservas nuevas. */
+  qrVerificationMode: QrVerificationMode;
   /** Coordenadas WGS84 para el mapa y "Cómo llegar" (inicio-ubicacion D1); null si faltan. */
   location: ShopLocation | null;
   /** Horario de atención; mismo formato que el de los barberos (inicio-ubicacion D1). */

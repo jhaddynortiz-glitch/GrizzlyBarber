@@ -105,7 +105,13 @@ import {
   expireOverdue,
   ownedOrderId,
 } from './booking/store.js';
-import { MockPaymentProvider, providerFor } from './payments/provider.js';
+import {
+  MockPaymentProvider,
+  autoProviderName,
+  bookingProviderName,
+  providerFor,
+  type QrVerificationMode,
+} from './payments/provider.js';
 
 // CPU fraccionado (como las Functions de 1.ª gen.) y pocas instancias: al desplegar todas a la vez
 // el proyecto superaba la cuota "total allowable CPU per project per region".
@@ -113,7 +119,20 @@ setGlobalOptions({ region: 'us-central1', maxInstances: 3, cpu: 'gcf_gen1' });
 initializeApp();
 const db = getFirestore();
 
-const provider = () => providerFor(process.env.PAYMENT_PROVIDER, db);
+/** Proveedor de una reserva nueva (flujo-qr-manual-y-automatico D2, D3). */
+function providerForMode(mode: QrVerificationMode) {
+  const autoName = autoProviderName();
+  if (mode === 'auto' && !autoName) {
+    logger.warn('Modo automático sin AUTO_PAYMENT_PROVIDER: la reserva se cobra en Manual.');
+  }
+  return providerFor(bookingProviderName(mode, autoName), db);
+}
+
+/** Proveedor con el que se creó la orden (`payments/{orderId}.provider`). */
+async function providerOfOrder(orderId: string) {
+  const name = (await db.doc(`payments/${orderId}`).get()).get('provider') as string | undefined;
+  return providerFor(name, db);
+}
 
 const HTTPS_CODES = {
   invalid: 'invalid-argument',
@@ -141,15 +160,17 @@ function appointmentIdOf(data: unknown): string {
   return id;
 }
 
-function requireMock(): MockPaymentProvider {
-  const current = provider();
+/** Solo citas cobradas con el simulador (proyecto de prueba). Devuelve el simulador y la orden. */
+async function requireMockOrder(uid: string, appointmentId: string) {
+  const orderId = await ownedOrderId(db, uid, appointmentId);
+  const current = await providerOfOrder(orderId).catch(() => null);
   if (!(current instanceof MockPaymentProvider)) {
     throw new HttpsError(
       'failed-precondition',
-      'La simulación solo existe en el proyecto de prueba.',
+      'La simulación solo existe para citas cobradas con el proveedor simulado.',
     );
   }
-  return current;
+  return { mock: current, orderId };
 }
 
 /** Crea la cita, retiene el bloque 10 min y genera el cobro del adelanto (Bs 10 por defecto). */
@@ -158,7 +179,7 @@ export const createBooking = onCall(async (request) => {
   const booking = parseRequest(request.data);
   if (!booking) throw new HttpsError('invalid-argument', 'Datos de la reserva inválidos.');
   try {
-    return await createBookingInDb(db, provider(), uid, booking);
+    return await createBookingInDb(db, providerForMode, uid, booking);
   } catch (error) {
     throw toHttps(error);
   }
@@ -185,13 +206,19 @@ export const paymentWebhook = onRequest(async (req, res) => {
     res.status(405).send('Method Not Allowed');
     return;
   }
-  const current = provider();
-  const orderId = current.parseNotification(req.body);
+  const autoName = autoProviderName();
+  const orderId = autoName ? providerFor(autoName, db).parseNotification(req.body) : null;
   if (!orderId) {
     res.status(400).send('Bad Request');
     return;
   }
-  const outcome = await confirmPayment(db, current, orderId);
+  // Se verifica con el proveedor de la orden, no con el cuerpo del aviso (D5).
+  const outcome = await confirmPayment(db, await providerOfOrder(orderId), orderId).catch(
+    (error: unknown) => {
+      logger.error('Aviso de pago no procesado', { orderId, error });
+      return 'ignored' as const;
+    },
+  );
   logger.info('Notificación de pago', { orderId, outcome });
   res.status(200).send('OK');
 });
@@ -202,12 +229,11 @@ export const expireHolds = onSchedule('every 1 minutes', async () => {
   if (count > 0) logger.info('Citas expiradas', { count });
 });
 
-/** Solo proyecto de prueba: el proveedor simulado reporta la orden pagada y se confirma. */
+/** Solo citas del simulador: el proveedor simulado reporta la orden pagada y se confirma. */
 export const simulatePayment = onCall(async (request) => {
   const uid = requireClient(request);
-  const mock = requireMock();
   try {
-    const orderId = await ownedOrderId(db, uid, appointmentIdOf(request.data));
+    const { mock, orderId } = await requireMockOrder(uid, appointmentIdOf(request.data));
     await mock.markPaid(orderId);
     return { outcome: await confirmPayment(db, mock, orderId) };
   } catch (error) {
@@ -215,13 +241,12 @@ export const simulatePayment = onCall(async (request) => {
   }
 });
 
-/** Solo proyecto de prueba: vence la cita sin esperar los 10 minutos. */
+/** Solo citas del simulador: vence la cita sin esperar los 10 minutos. */
 export const simulateExpiry = onCall(async (request) => {
   const uid = requireClient(request);
-  requireMock();
   try {
     const appointmentId = appointmentIdOf(request.data);
-    await ownedOrderId(db, uid, appointmentId);
+    await requireMockOrder(uid, appointmentId);
     return { expired: await expireAppointment(db, appointmentId) };
   } catch (error) {
     throw toHttps(error);

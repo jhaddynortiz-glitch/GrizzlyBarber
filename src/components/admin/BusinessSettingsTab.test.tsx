@@ -53,4 +53,34 @@ describe('BusinessSettingsTab', () => {
       await screen.findByText(/Configuración guardada\. Aplica a las próximas reservas/i),
     ).toBeInTheDocument();
   });
+
+  it('elige el flujo de verificación QR y lo guarda', async () => {
+    const user = userEvent.setup();
+    render(<BusinessSettingsTab />);
+
+    const manual = await screen.findByRole('button', { name: 'Manual · Comprobante' });
+    const auto = screen.getByRole('button', { name: 'Automático · API' });
+    expect(manual).toHaveAttribute('aria-pressed', 'true');
+    await user.click(auto);
+    expect(auto).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: /Guardar cambios/i }));
+
+    await waitFor(() => expect(mocks.saveBusinessConfig).toHaveBeenCalledTimes(1));
+    const [saved] = mocks.saveBusinessConfig.mock.calls[0] as [BusinessConfigPayload];
+    expect(saved.shop.qrVerificationMode).toBe('auto');
+  });
+
+  it('muestra el rechazo del servidor si el cobro automático no está disponible', async () => {
+    const user = userEvent.setup();
+    mocks.saveBusinessConfig.mockRejectedValue(
+      new Error('El cobro automático todavía no está disponible.'),
+    );
+    render(<BusinessSettingsTab />);
+
+    await user.click(await screen.findByRole('button', { name: 'Automático · API' }));
+    await user.click(screen.getByRole('button', { name: /Guardar cambios/i }));
+    expect(
+      await screen.findByText('El cobro automático todavía no está disponible.'),
+    ).toBeInTheDocument();
+  });
 });

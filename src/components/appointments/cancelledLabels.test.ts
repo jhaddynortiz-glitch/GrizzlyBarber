@@ -27,6 +27,13 @@ describe('etiquetas de canceladas', () => {
       text: 'Sin cobro',
       tone: 'none',
     });
+    // Pago tardío (flujo-qr-manual-y-automatico D4).
+    expect(
+      depositLabel({ status: 'expired', depositStatus: 'refund_pending', depositAmount: 10 }),
+    ).toEqual({ text: 'Devolución en proceso · Bs 10', tone: 'refund' });
+    expect(
+      depositLabel({ status: 'expired', depositStatus: 'refunded', depositAmount: 10 }).text,
+    ).toBe('Adelanto devuelto · Bs 10');
     expect(
       depositLabel({ status: 'no_show', depositStatus: 'paid', depositAmount: 12.5 }).text,
     ).toBe('Adelanto perdido · Bs 12.50');

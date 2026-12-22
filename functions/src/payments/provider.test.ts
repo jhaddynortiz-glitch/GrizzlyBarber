@@ -1,6 +1,12 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { describe, expect, it } from 'vitest';
-import { MockPaymentProvider, providerFor } from './provider.js';
+import {
+  MockPaymentProvider,
+  autoProviderName,
+  bookingProviderName,
+  parseQrVerificationMode,
+  providerFor,
+} from './provider.js';
 
 const db = {} as Firestore;
 
@@ -22,9 +28,33 @@ describe('PaymentProvider', () => {
     expect(provider.parseNotification('x')).toBeNull();
   });
 
-  it('elige el proveedor por configuración y falla si falta', () => {
-    expect(providerFor('mock', db).name).toBe('mock');
-    expect(() => providerFor(undefined, db)).toThrow(/PAYMENT_PROVIDER/);
+  it('elige el proveedor por nombre y falla si no lo conoce', () => {
+    expect(providerFor('mock', db, 'prueba-435d6').name).toBe('mock');
+    expect(providerFor('static_qr', db).name).toBe('static_qr');
+    expect(() => providerFor(undefined, db)).toThrow(/desconocido/);
     expect(() => providerFor('libelula', db)).toThrow(/Libélula/);
+  });
+
+  it('nunca usa el simulado en producción', () => {
+    expect(() => providerFor('mock', db, 'grizzly-barber-prod')).toThrow(/producción/);
+  });
+
+  it('lee el modo de verificación con Manual por defecto', () => {
+    expect(parseQrVerificationMode('auto')).toBe('auto');
+    expect(parseQrVerificationMode('manual')).toBe('manual');
+    expect(parseQrVerificationMode(undefined)).toBe('manual');
+    expect(parseQrVerificationMode('otro')).toBe('manual');
+  });
+
+  it('lee el proveedor automático del entorno', () => {
+    expect(autoProviderName('mock')).toBe('mock');
+    expect(autoProviderName(' ')).toBeNull();
+    expect(autoProviderName(undefined)).toBeNull();
+  });
+
+  it('elige el proveedor de una reserva nueva según el modo', () => {
+    expect(bookingProviderName('manual', 'mock')).toBe('static_qr');
+    expect(bookingProviderName('auto', 'mock')).toBe('mock');
+    expect(bookingProviderName('auto', null)).toBe('static_qr');
   });
 });

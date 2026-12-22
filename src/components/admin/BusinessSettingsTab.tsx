@@ -14,6 +14,12 @@ import type { WeeklySchedule } from '@/types';
 
 const BOOKING_DAY_OPTIONS = [5, 7, 10, 14, 30] as const;
 
+/** Flujo de verificación QR (P2c, Figma 46-7646). */
+const QR_MODE_OPTIONS = [
+  { value: 'manual', label: 'Manual · Comprobante' },
+  { value: 'auto', label: 'Automático · API' },
+] as const;
+
 const WEEKDAYS = [
   { key: '1', label: 'Lun' },
   { key: '2', label: 'Mar' },
@@ -276,6 +282,43 @@ export function BusinessSettingsTab() {
           disableDecrement={config.shop.holdMinutes <= 5}
           disableIncrement={config.shop.holdMinutes >= 60}
         />
+
+        <div className="flex flex-col gap-2.5 rounded-xl bg-surface p-3.5">
+          <div>
+            <p className="text-sm font-semibold text-on-surface">Flujo de verificación QR</p>
+            <p className="text-xs text-outline">Cómo se confirma el adelanto</p>
+          </div>
+          <div
+            className="grid grid-cols-2 gap-1.5"
+            role="group"
+            aria-label="Flujo de verificación QR"
+          >
+            {QR_MODE_OPTIONS.map((option) => {
+              const active = config.shop.qrVerificationMode === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updateShop('qrVerificationMode', option.value)}
+                  className={cn(
+                    'rounded-lg px-2 py-2 font-display text-xs font-bold transition-colors',
+                    active
+                      ? 'bg-primary text-on-primary'
+                      : 'bg-surface-high text-on-surface-variant hover:text-on-surface',
+                    focusRing,
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-outline">
+            Manual: el cliente sube su comprobante y el barbero aprueba. Automático: la API del
+            banco confirma al instante. Aplica solo a reservas nuevas.
+          </p>
+        </div>
 
         <div className="flex flex-col gap-3 rounded-xl bg-surface p-3.5">
           <div className="flex items-start justify-between gap-2">

@@ -1,6 +1,7 @@
 /**
  * Proveedor de pago intercambiable (spec `pagos`, diseño pago-qr D4).
- * `mock` mientras Libélula no tenga cuenta; `libelula` llegará con `[pagos] integracion-libelula`.
+ * Se elige por cita según el modo de verificación (flujo-qr-manual-y-automatico D2):
+ * Manual = QR estático del BNB; Automático = `AUTO_PAYMENT_PROVIDER` (solo `mock` por ahora).
  */
 import type { Firestore } from 'firebase-admin/firestore';
 
@@ -85,15 +86,42 @@ export class StaticQrProvider implements PaymentProvider {
   }
 }
 
-export function providerFor(name: string | undefined, db: Firestore): PaymentProvider {
+export type ProviderName = PaymentProvider['name'];
+export type QrVerificationMode = 'manual' | 'auto';
+
+/** Proyecto de producción: el simulador nunca se activa ahí (spec `pagos`, Proveedor simulado). */
+const PROD_PROJECT = 'grizzly-barber-prod';
+
+export function providerFor(
+  name: string | undefined,
+  db: Firestore,
+  projectId = process.env.GCLOUD_PROJECT,
+): PaymentProvider {
   if (name === 'static_qr') return new StaticQrProvider();
-  if (name === 'mock') return new MockPaymentProvider(db);
-  if (name === 'libelula') {
-    throw new Error(
-      'El proveedor Libélula aún no está implementado ([pagos] integracion-libelula).',
-    );
+  if (name === 'mock') {
+    if (projectId === PROD_PROJECT) {
+      throw new Error('El proveedor simulado no se puede usar en producción.');
+    }
+    return new MockPaymentProvider(db);
   }
-  throw new Error(
-    'Falta PAYMENT_PROVIDER en functions/.env.<proyecto> (static_qr | mock | libelula).',
-  );
+  if (name === 'libelula') {
+    throw new Error('El proveedor Libélula no está implementado (no se usa, 2026-12-14).');
+  }
+  throw new Error(`Proveedor de pago desconocido: ${name ?? '(vacío)'}.`);
+}
+
+/** Modo guardado en `business_config/shop.qrVerificationMode`; cualquier otro valor = Manual. */
+export function parseQrVerificationMode(value: unknown): QrVerificationMode {
+  return value === 'auto' ? 'auto' : 'manual';
+}
+
+/** Proveedor automático del proyecto (`AUTO_PAYMENT_PROVIDER`), o `null` si no hay. */
+export function autoProviderName(env: string | undefined = process.env.AUTO_PAYMENT_PROVIDER) {
+  const name = env?.trim();
+  return name ? name : null;
+}
+
+/** Nombre del proveedor de una reserva nueva (D2, D3): Automático sin proveedor vuelve a Manual. */
+export function bookingProviderName(mode: QrVerificationMode, autoName: string | null): string {
+  return mode === 'auto' && autoName ? autoName : 'static_qr';
 }

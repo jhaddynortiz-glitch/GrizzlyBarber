@@ -1,4 +1,4 @@
-import { ArrowRight, Clock, FlaskConical, Loader2, TimerOff } from 'lucide-react';
+import { Clock, FlaskConical, Loader2, TimerOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useBlocker, useNavigate } from 'react-router-dom';
 import { BookingSummary } from '@/components/booking/BookingSummary';
@@ -12,7 +12,6 @@ import { useNow } from '@/hooks/useNow';
 import {
   BookingRequestError,
   createBooking,
-  PAYMENT_SIMULATION,
   releaseHold,
   simulateExpiry,
   simulatePayment,
@@ -76,7 +75,6 @@ export default function PaymentStepPage() {
   const [watched, setWatched] = useState<{ id: string; data: Appointment | null } | null>(null);
   const [createError, setCreateError] = useState<BookingRequestError | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [verifying, setVerifying] = useState(false);
   const uid = useSession((s) => s.user?.uid ?? null);
   const [account, setAccount] = useState<PaymentAccount | null>(null);
   const requested = useRef<string | null>(null);
@@ -358,27 +356,23 @@ export default function PaymentStepPage() {
                   payload={appointment.payment.qrPayload}
                   fileName={`grizzly-qr-${appointment.id}.png`}
                 />
-                {verifying ? (
-                  <p
-                    role="status"
-                    className="flex flex-col items-center gap-2 rounded-xl bg-surface-low px-4 py-5 text-center"
-                  >
-                    <Loader2 aria-hidden className="h-6 w-6 animate-spin text-primary" />
-                    <span className="font-display text-base font-semibold text-on-surface">
-                      Detectando transferencia…
-                    </span>
-                    <span className="text-sm text-on-surface-variant">
-                      Esperando la confirmación de {formatBs(appointment.depositAmount)}. Esta
-                      pantalla se actualiza sola.
-                    </span>
-                  </p>
-                ) : (
-                  <Button fullWidth onClick={() => setVerifying(true)}>
-                    Ya realicé la transferencia
-                    <ArrowRight aria-hidden className="h-4 w-4" />
-                  </Button>
+                <p
+                  role="status"
+                  className="flex flex-col items-center gap-2 rounded-xl bg-surface-low px-4 py-5 text-center"
+                >
+                  <Loader2 aria-hidden className="h-6 w-6 animate-spin text-primary" />
+                  <span className="font-display text-base font-semibold text-on-surface">
+                    Detectando transferencia…
+                  </span>
+                  <span className="text-sm text-on-surface-variant">
+                    Esperando la confirmación de {formatBs(appointment.depositAmount)}. Esta
+                    pantalla se actualiza sola.
+                  </span>
+                </p>
+                {/* Modo Automático con el simulador (flujo-qr-manual-y-automatico D5). */}
+                {appointment.payment.provider === 'mock' && (
+                  <SimulationPanel appointmentId={appointment.id} />
                 )}
-                {PAYMENT_SIMULATION && <SimulationPanel appointmentId={appointment.id} />}
               </>
             )}
           </>

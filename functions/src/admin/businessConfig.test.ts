@@ -23,6 +23,7 @@ const validInput: UpdateBusinessConfigInput = {
       validUntil: 'Nov 2027',
       qrImageUrl: 'https://example.com/qr.png',
     },
+    qrVerificationMode: 'manual',
     location: { lat: -16.5, lng: -68.12 },
     openingHours: { '1': { start: 9, end: 21 }, '0': null },
   },
@@ -92,7 +93,42 @@ describe('parseUpdateBusinessConfig', () => {
   });
 });
 
+describe('qrVerificationMode', () => {
+  it('sin el campo queda en Manual', () => {
+    const shop: Partial<UpdateBusinessConfigInput['shop']> = { ...validInput.shop };
+    delete shop.qrVerificationMode;
+    const parsed = parseUpdateBusinessConfig({ ...validInput, shop });
+    expect(typeof parsed === 'string' ? parsed : parsed.shop.qrVerificationMode).toBe('manual');
+  });
+
+  it('rechaza un modo desconocido', () => {
+    const parsed = parseUpdateBusinessConfig({
+      ...validInput,
+      shop: { ...validInput.shop, qrVerificationMode: 'banco' },
+    });
+    expect(typeof parsed).toBe('string');
+  });
+});
+
 describe('updateBusinessConfig', () => {
+  const auto = { ...validInput, shop: { ...validInput.shop, qrVerificationMode: 'auto' as const } };
+
+  it('guarda el modo Automático si hay proveedor y lo registra', async () => {
+    const { db, writes, logs } = fakeDb(30);
+    await updateBusinessConfig(db, 'admin-1', auto, true);
+    expect(writes[0]?.data).toMatchObject({ qrVerificationMode: 'auto' });
+    expect((logs[0] as { details: object }).details).toMatchObject({ qrVerificationMode: 'auto' });
+  });
+
+  it('rechaza el modo Automático sin proveedor y no escribe nada', async () => {
+    const { db, writes, logs } = fakeDb(30);
+    await expect(updateBusinessConfig(db, 'admin-1', auto, false)).rejects.toThrow(
+      'El cobro automático todavía no está disponible.',
+    );
+    expect(writes).toHaveLength(0);
+    expect(logs).toHaveLength(0);
+  });
+
   it('guarda shop, loyalty y registra en adminLog', async () => {
     const { db, writes, logs } = fakeDb(30);
     await updateBusinessConfig(db, 'admin-1', validInput);

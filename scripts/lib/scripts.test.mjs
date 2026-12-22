@@ -252,7 +252,12 @@ describe('entornos dev / prod', () => {
   it('.env.prod apunta al proyecto y a la llave de producción, sin simulaciones', () => {
     const env = fs.readFileSync(new URL('../../.env.prod', import.meta.url), 'utf8');
     expect(env).toMatch(/VITE_FIREBASE_PROJECT_ID=grizzly-barber-prod/);
-    expect(env).toMatch(/VITE_PAYMENT_PROVIDER=static_qr/);
+    // Sin cobro automático ni simulador en prod hasta integrar el banco (flujo-qr-manual-y-automatico).
+    const functionsEnv = fs.readFileSync(
+      new URL('../../functions/.env.grizzly-barber-prod', import.meta.url),
+      'utf8',
+    );
+    expect(functionsEnv).not.toMatch(/^\s*AUTO_PAYMENT_PROVIDER=/m);
     expect(env).toMatch(/VITE_ALLOW_PAST_BOOKINGS=false/);
     expect(env).toMatch(/FIREBASE_SERVICE_ACCOUNT=.secrets\/service-account.prod.json/);
   });

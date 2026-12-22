@@ -101,6 +101,20 @@ describe('toBookingRow', () => {
   });
 });
 
+describe('isListable con pago tardío', () => {
+  it('lista vencidas y liberadas con un adelanto por devolver o devuelto', () => {
+    expect(isListable(row({ status: 'expired', depositStatus: 'refund_pending' }))).toBe(true);
+    expect(isListable(row({ status: 'expired', depositStatus: 'refunded' }))).toBe(true);
+    const released = { reason: 'x', by: 'client' as const, hoursBefore: 1, released: true };
+    expect(
+      isListable(
+        row({ status: 'cancelled', cancellation: released, depositStatus: 'refund_pending' }),
+      ),
+    ).toBe(true);
+    expect(isIncident(row({ status: 'expired', depositStatus: 'refund_pending' }))).toBe(true);
+  });
+});
+
 describe('isListable / isIncident', () => {
   it('excluye en espera de pago, vencidas y liberadas', () => {
     expect(isListable(row({ status: 'awaiting_payment' }))).toBe(false);
@@ -243,7 +257,7 @@ describe('listAdminBookings', () => {
         'appointments',
         'status',
         'in',
-        ['confirmed', 'payment_review', 'completed', 'cancelled', 'no_show'],
+        ['confirmed', 'payment_review', 'completed', 'cancelled', 'no_show', 'expired'],
       ],
     ]);
     expect(page.items.map((r) => r.id)).toEqual(['a1']);

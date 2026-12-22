@@ -97,6 +97,7 @@ export function getShop(): Promise<ShopInfo | null> {
             typeof days === 'number' && ALLOWED_BOOKING_DAYS.has(days)
               ? (days as ShopInfo['bookingDays'])
               : DEFAULT_BOOKING_DAYS,
+          qrVerificationMode: data.qrVerificationMode === 'auto' ? 'auto' : 'manual',
           paymentAccount:
             account && str(account.qrImageUrl)
               ? {

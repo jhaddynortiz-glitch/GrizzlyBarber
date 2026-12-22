@@ -3,6 +3,7 @@ import {
   blocksForDuration,
   bookingCode,
   confirmationOutcome,
+  lateRefundsDeposit,
   consecutiveBlocksProblem,
   consecutiveHours,
   blockStarts,
@@ -282,5 +283,16 @@ describe('servicios de varios bloques', () => {
     expect(consecutiveBlocksProblem(barber, '2026-11-24', '20:00', 2)).toMatch(
       /no está disponible/,
     );
+  });
+});
+
+describe('lateRefundsDeposit', () => {
+  it('deja por devolver el adelanto de un pago tardío', () => {
+    expect(lateRefundsDeposit('pending')).toBe(true);
+    expect(lateRefundsDeposit(undefined)).toBe(true);
+  });
+  it('no repite una devolución en curso o hecha', () => {
+    expect(lateRefundsDeposit('refund_pending')).toBe(false);
+    expect(lateRefundsDeposit('refunded')).toBe(false);
   });
 });

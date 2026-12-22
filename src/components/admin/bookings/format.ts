@@ -8,6 +8,7 @@ export const STATUS_LABEL: Record<string, string> = {
   completed: 'Finalizada',
   cancelled: 'Cancelada',
   no_show: 'No llegó',
+  expired: 'Pago tardío',
 };
 
 /** Clases del chip de estado (solo tokens). */
@@ -17,6 +18,7 @@ export const STATUS_TONE: Record<string, string> = {
   completed: 'bg-success/15 text-success',
   cancelled: 'bg-error/15 text-error',
   no_show: 'bg-error/15 text-error',
+  expired: 'bg-error/15 text-error',
 };
 
 export function depositText(
