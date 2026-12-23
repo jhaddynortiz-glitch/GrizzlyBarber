@@ -44,7 +44,7 @@ describe('buildOccupancy', () => {
     expect(o.grid[row('09:00')][monday].available).toBe(1); // solo Luis
     expect(o.grid[row('10:00')][monday].available).toBe(1); // Ana bloqueó 10:00
     expect(o.grid[row('11:00')][monday].available).toBe(1); // Luis almuerza; Ana sí
-    expect(o.grid[row('12:00')][monday]).toEqual({ available: 0, occupied: 0, percent: null });
+    expect(o.hours).toEqual(['09:00', '10:00', '11:00']);
     expect(o.available).toBe(3);
   });
 
@@ -80,8 +80,21 @@ describe('buildOccupancy', () => {
       [],
     );
     expect(o.weekdays[col(1)].available).toBe(0);
-    expect(o.grid[row('15:00')][col(2)].available).toBe(1);
-    expect(o.grid[row('09:00')][col(2)].available).toBe(0);
+    expect(o.hours).toEqual(['15:00', '16:00']);
+    expect(o.grid[o.hours.indexOf('15:00')][col(2)].available).toBe(1);
+  });
+
+  it('incluye horas fuera de 09:00–20:00 cuando un barbero atiende temprano o tarde', () => {
+    const earlyLate: DemandBarber = {
+      id: 'el',
+      active: true,
+      schedule: { '1': { start: 8, end: 22 } },
+    };
+    const o = buildOccupancy([MON], [earlyLate], [], []);
+    expect(o.hours[0]).toBe('08:00');
+    expect(o.hours[o.hours.length - 1]).toBe('21:00');
+    expect(o.grid[0][col(1)].available).toBe(1);
+    expect(o.grid[o.hours.length - 1][col(1)].available).toBe(1);
   });
 
   it('niveles y horas flojas para el cupón', () => {

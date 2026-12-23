@@ -63,10 +63,31 @@ export interface WeekdaySlots {
 }
 
 export interface Occupancy {
-  /** Filas por hora (`GRID_HOURS`), columnas por día (`GRID_WEEKDAYS`). */
+  /** Horas mostradas en la grilla (dinámicas según horarios de los barberos). */
+  hours: string[];
+  /** Filas por hora (`hours`), columnas por día (`GRID_WEEKDAYS`). */
   grid: OccupancyCell[][];
   weekdays: WeekdaySlots[];
   available: number;
+}
+
+function gridHoursFor(dates: string[], barbers: DemandBarber[]): string[] {
+  let minStart = 24;
+  let maxEnd = 0;
+  for (const date of dates) {
+    for (const barber of barbers) {
+      if (!barber.active || barber.blockedDates?.includes(date)) continue;
+      const hours = hoursOnDate(barber, date);
+      if (!hours) continue;
+      if (hours.start < minStart) minStart = hours.start;
+      if (hours.end > maxEnd) maxEnd = hours.end;
+    }
+  }
+  if (minStart >= maxEnd) return GRID_HOURS;
+  return Array.from(
+    { length: maxEnd - minStart },
+    (_, i) => `${String(minStart + i).padStart(2, '0')}:00`,
+  );
 }
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null);
@@ -84,6 +105,7 @@ export function buildOccupancy(
   appointments: DemandAppointment[],
   blocked: BlockedSlot[],
 ): Occupancy {
+  const gridHours = gridHoursFor(dates, barbers);
   const key = (barberId: string, date: string, time: string) => `${barberId}|${date}|${time}`;
   const blockedSet = new Set(blocked.map((b) => key(b.barberId, b.date, b.startTime)));
   const taken = new Set<string>();
@@ -101,7 +123,7 @@ export function buildOccupancy(
       if (!barber.active || barber.blockedDates?.includes(date)) continue;
       const hours = hoursOnDate(barber, date);
       if (!hours) continue;
-      for (const time of GRID_HOURS) {
+      for (const time of gridHours) {
         const h = Number(time.slice(0, 2));
         if (h < hours.start || h >= hours.end) continue;
         if (ruleForDate(barber.blockRules, date, time)) continue;
@@ -117,13 +139,18 @@ export function buildOccupancy(
     const oc = occupied.get(`${weekday}|${time}`) ?? 0;
     return { available: av, occupied: oc, percent: pct(oc, av) };
   };
-  const grid = GRID_HOURS.map((time) => GRID_WEEKDAYS.map((w) => cell(w, time)));
+  const grid = gridHours.map((time) => GRID_WEEKDAYS.map((w) => cell(w, time)));
   const weekdays = GRID_WEEKDAYS.map((weekday, col): WeekdaySlots => {
     const av = grid.reduce((n, row) => n + row[col].available, 0);
     const oc = grid.reduce((n, row) => n + row[col].occupied, 0);
     return { weekday, available: av, occupied: oc, free: av - oc, percent: pct(oc, av) };
   });
-  return { grid, weekdays, available: weekdays.reduce((n, w) => n + w.available, 0) };
+  return {
+    hours: gridHours,
+    grid,
+    weekdays,
+    available: weekdays.reduce((n, w) => n + w.available, 0),
+  };
 }
 
 /** Días (0 = domingo) y horas cuya ocupación es Floja, para prellenar el cupón (D4). */
@@ -131,7 +158,7 @@ export function slowSlots(occupancy: Occupancy): { weekdays: number[]; hours: st
   const weekdays = occupancy.weekdays
     .filter((w) => w.percent !== null && w.percent < SLOW_BELOW)
     .map((w) => w.weekday);
-  const hours = GRID_HOURS.filter((_, row) => {
+  const hours = occupancy.hours.filter((_, row) => {
     const cells = occupancy.grid[row];
     const av = cells.reduce((n, c) => n + c.available, 0);
     const oc = cells.reduce((n, c) => n + c.occupied, 0);

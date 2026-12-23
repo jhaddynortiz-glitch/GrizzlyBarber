@@ -24,8 +24,10 @@ const DAY_NAME: Record<number, string> = {
   6: 'sábado',
 };
 
-/** Ocupación por hora (09:00–20:00 × L–D) con leyenda (Figma 12-6103; resumen-demanda D2). */
+/** Ocupación por hora (dinámica según horarios de los barberos) con leyenda (Figma 12-6103; resumen-demanda D2). */
 export function OccupancyGrid({ data }: { data: AdminDemand }) {
+  const hours = data.occupancy.hours?.length ? data.occupancy.hours : GRID_HOURS;
+  const rangeLabel = `${hours[0]} – ${hours[hours.length - 1]}`;
   return (
     <section
       aria-labelledby="occupancy-title"
@@ -36,7 +38,7 @@ export function OccupancyGrid({ data }: { data: AdminDemand }) {
           id="occupancy-title"
           className="font-display text-xs font-bold uppercase tracking-[0.08em] text-on-surface"
         >
-          Ocupación por hora (09:00 – 20:00)
+          Ocupación por hora ({rangeLabel})
         </h2>
         <p className="mt-1 text-xs text-outline">
           Porcentaje de turnos ocupados en cada bloque de 1 hora
@@ -59,7 +61,7 @@ export function OccupancyGrid({ data }: { data: AdminDemand }) {
           </tr>
         </thead>
         <tbody>
-          {GRID_HOURS.map((time, r) => (
+          {hours.map((time, r) => (
             <tr key={time}>
               <th
                 scope="row"

@@ -40,7 +40,12 @@ export interface WeekdaySlots {
 
 export interface AdminDemand {
   period: DateRange | null;
-  occupancy: { grid: OccupancyCell[][]; weekdays: WeekdaySlots[]; available: number };
+  occupancy: {
+    hours?: string[];
+    grid: OccupancyCell[][];
+    weekdays: WeekdaySlots[];
+    available: number;
+  };
   slow: { weekdays: number[]; hours: string[] };
   retention: {
     total: number;
