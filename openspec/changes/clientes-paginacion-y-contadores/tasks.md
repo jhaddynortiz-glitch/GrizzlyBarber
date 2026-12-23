@@ -28,5 +28,5 @@
 ## 6. Calidad, pruebas y prod
 
 - [x] 6.1 `npm run check` pasa.
-- [ ] 6.2 Desplegar en pruebas (`deploy:backend`, sin `--force`), correr el script en dev (simulación y después `--apply`) y comparar la lista con la de antes (totales, filtros, búsqueda y orden). Recorrer el panel y comprobar en Cloud Monitoring que las lecturas por visita bajan.
+- [x] 6.2 Desplegar en pruebas (`deploy:backend`, sin `--force`), correr el script en dev (simulación y después `--apply`) y comparar la lista con la de antes (totales, filtros, búsqueda y orden). Recorrer el panel y comprobar en Cloud Monitoring que las lecturas por visita bajan.
 - [ ] 6.3 **Cargar el dato en prod:** después de `npm run deploy:prod` y solo a pedido explícito del responsable, correr `npm run backfill-admin-clients:prod` (simulación y luego `--apply`) y verificar la lista en prod.
