@@ -4,6 +4,7 @@
  */
 import { onAuthStateChanged, type Auth, type User } from 'firebase/auth';
 import { create } from 'zustand';
+import { clearSessionCaches } from '@/lib/sessionCache';
 
 /** Rol base; el permiso de admin va en `isAdmin` (rol-y-acceso-admin D1). */
 export type Role = 'client' | 'barber';
@@ -60,9 +61,15 @@ export async function readAccess(user: Pick<User, 'getIdTokenResult'>): Promise<
   return { role: claims.role === 'barber' ? 'barber' : 'client', isAdmin: claims.admin === true };
 }
 
-/** Escucha los cambios de sesión de Firebase y actualiza el store. Devuelve la función para dejar de escuchar. */
+/**
+ * Escucha los cambios de sesión de Firebase y actualiza el store. Devuelve la función para dejar
+ * de escuchar. Al cerrarse la sesión por cualquier vía (otra pestaña, token vencido) o al cambiar
+ * de cuenta, vacía los cachés de sesión (clientes-paginacion-y-contadores D6).
+ */
 export function initSession(auth: Auth): () => void {
   return onAuthStateChanged(auth, (user) => {
+    const previous = useSession.getState().user;
+    if (!user || (previous && previous.uid !== user.uid)) clearSessionCaches();
     if (!user) {
       useSession.getState().signOut();
       return;

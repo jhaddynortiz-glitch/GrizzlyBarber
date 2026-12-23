@@ -135,7 +135,7 @@ Aunque cada página lea unos 20 documentos, el panel repite las mismas llamadas 
 - **Invalidación:**
   - botón **Actualizar** en `AdminClientsPage`, que borra el caché y recarga la primera página;
   - `invalidateAdminClients()`, que llaman las acciones del panel que cambian clientes (asignar o quitar el rol de barbero; la devolución de un adelanto no cambia nada de la lista);
-  - cerrar sesión.
+  - cerrar sesión, por cualquier vía: `signOutUser`, y `initSession` cuando la sesión pasa a null (otra pestaña, token vencido) o cambia de cuenta.
 - **Pedidos repetidos:** si ya hay una llamada en curso con la misma clave, se reutiliza su promesa en lugar de lanzar otra.
 
 La ficha del cliente (`getAdminClient`) no se guarda en caché: es una sola lectura y conviene verla al día.

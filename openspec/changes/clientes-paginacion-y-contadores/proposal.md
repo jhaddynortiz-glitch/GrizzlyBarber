@@ -75,7 +75,7 @@ _Ninguna._
 - **Scripts:**
   - `backfill-admin-clients.mjs` (dev y prod) y sus `npm run`.
   - `set-barber.mjs` y `reset-data.mjs` mantienen la fila.
-- **Frontend:** `adminClientsService` y `AdminClientsPage` usan cursor de texto y el texto de ayuda de la búsqueda; `adminClientsService` guarda las respuestas en un caché de sesión con vigencia de 2 minutos, y la pantalla suma el botón **Actualizar**.
+- **Frontend:** `adminClientsService` y `AdminClientsPage` usan cursor de texto; `adminClientsService` guarda las respuestas en un caché de sesión con vigencia de 2 minutos, y la pantalla suma el botón **Actualizar**.
 - **Docs:**
   - `docs/producto.md`: §8 modelo de datos (`adminClients`) y registro de decisiones.
   - `tasks.md`: incluye "cargar el dato en prod".

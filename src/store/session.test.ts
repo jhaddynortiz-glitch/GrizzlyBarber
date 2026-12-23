@@ -9,6 +9,9 @@ vi.mock('firebase/auth', () => ({
   },
 }));
 
+const clearSessionCaches = vi.fn();
+vi.mock('@/lib/sessionCache', () => ({ clearSessionCaches }));
+
 const { initSession, readAccess, useSession } = await import('./session');
 
 const fakeUser = (claims: Record<string, unknown>) =>
@@ -21,6 +24,7 @@ const fakeUser = (claims: Record<string, unknown>) =>
 
 beforeEach(() => {
   listeners.length = 0;
+  clearSessionCaches.mockReset();
   useSession.setState({ status: 'loading', user: null, role: null, isAdmin: false });
 });
 
@@ -46,6 +50,17 @@ describe('readAccess', () => {
 });
 
 describe('initSession', () => {
+  it('vacía los cachés al cerrarse la sesión por cualquier vía o al cambiar de cuenta', () => {
+    initSession({} as Auth);
+    useSession.setState({ user: { uid: 'u1', displayName: null, email: null } });
+    listeners[0](fakeUser({}));
+    expect(clearSessionCaches).not.toHaveBeenCalled();
+    listeners[0]({ ...fakeUser({}), uid: 'u2' });
+    expect(clearSessionCaches).toHaveBeenCalledTimes(1);
+    listeners[0](null);
+    expect(clearSessionCaches).toHaveBeenCalledTimes(2);
+  });
+
   it('empieza cargando y pasa a sin sesión', () => {
     initSession({} as Auth);
     expect(useSession.getState().status).toBe('loading');
