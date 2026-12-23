@@ -15,4 +15,4 @@
 ## 3. Cierre
 
 - [x] 3.1 `docs/producto.md` (§4.4 Usuarios con las definiciones y registro de decisiones del 2026-12-21) y `docs/componentes.md`; `npm run check`.
-- [ ] 3.2 Desplegar en dev (`deploy:backend` y `deploy:hosting`) y revisar la lista y la ficha con datos reales. No hay datos que cargar en prod.
+- [x] 3.2 Desplegar en dev (`deploy:backend` y `deploy:hosting`) y revisar la lista y la ficha con datos reales. No hay datos que cargar en prod. _Probado en local por el responsable; el despliegue en pruebas queda para después (2026-12-22)._
