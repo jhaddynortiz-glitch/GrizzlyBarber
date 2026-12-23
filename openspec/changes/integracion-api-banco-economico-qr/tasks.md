@@ -18,7 +18,7 @@
 
 ## 3. Despliegue y banco
 
-- [ ] 3.1 El responsable carga `BANECO_CONFIG` en dev (`firebase functions:secrets:set BANECO_CONFIG --project dev`) y se pone `AUTO_PAYMENT_PROVIDER=baneco`.
-- [ ] 3.2 Desplegar en dev las funciones afectadas y el hosting; registrar con el ejecutivo la URL del aviso y el token.
-- [ ] 3.3 Probar en certificación: reserva en modo Automático, pago por el banco (imagen por correo), confirmación automática, vencimiento con `cancelQR` y pago tardío.
+- [x] 3.1 El responsable carga `BANECO_CONFIG` en dev (`firebase functions:secrets:set BANECO_CONFIG --project dev`) y se pone `AUTO_PAYMENT_PROVIDER=baneco`. (2026-12-22: credenciales de certificación del correo del banco + token aleatorio; autenticación verificada.)
+- [ ] 3.2 Desplegar en dev las funciones afectadas y el hosting; registrar con el ejecutivo la URL del aviso y el token. (Desplegado el 2026-12-22; falta que el banco registre `https://prueba-435d6.web.app/api/qrsimple/notifyPaymentQR` y el token.)
+- [ ] 3.3 Probar en certificación: reserva en modo Automático, pago por el banco (imagen por correo), confirmación automática, vencimiento con `cancelQR` y pago tardío. (2026-12-22: QR generado y mostrado en el paso 4; QR `26122201016364000578` anulado al vencer, `statusQrCode` 9; aviso sin token → 401. Falta el pago de prueba.)
 - [ ] 3.4 Antes del próximo `deploy:prod`: crear `BANECO_CONFIG` en prod (con pedido explícito del responsable).
