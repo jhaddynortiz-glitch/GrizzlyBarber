@@ -147,6 +147,10 @@ function toPayment(value: unknown): AppointmentPayment | null {
     orderId: str(p.orderId),
     provider: str(p.provider),
     qrPayload: str(p.qrPayload),
+    qrImage:
+      typeof p.qrImage === 'string' && p.qrImage.startsWith('data:image/png;base64,')
+        ? p.qrImage
+        : null,
     amount: num(p.amount),
     deadline,
   };

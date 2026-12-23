@@ -245,6 +245,8 @@ export interface AppointmentPayment {
   /** Proveedor con el que se cobra la cita (`static_qr`, `mock`…); '' en citas antiguas. */
   provider: string;
   qrPayload: string;
+  /** Imagen del QR que entrega el banco (data URL PNG); null si el QR se dibuja de `qrPayload`. */
+  qrImage: string | null;
   amount: number;
   deadline: Date;
 }

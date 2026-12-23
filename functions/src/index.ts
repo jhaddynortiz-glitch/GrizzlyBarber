@@ -6,6 +6,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
+import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
@@ -112,12 +113,32 @@ import {
   providerFor,
   type QrVerificationMode,
 } from './payments/provider.js';
+import { banecoConfigFromEnv, isAuthorizedNotification } from './payments/baneco.js';
+import { cancelProviderOrders } from './payments/cancel.js';
+import { reconcileBankPayments as reconcileBankPaymentsInDb } from './payments/reconcile.js';
 
 // CPU fraccionado (como las Functions de 1.ª gen.) y pocas instancias: al desplegar todas a la vez
 // el proyecto superaba la cuota "total allowable CPU per project per region".
 setGlobalOptions({ region: 'us-central1', maxInstances: 3, cpu: 'gcf_gen1' });
 initializeApp();
 const db = getFirestore();
+
+/**
+ * Credenciales del Banco Económico (integracion-api-banco-economico-qr D6). Las funciones que
+ * hablan con el banco lo declaran; el secreto debe existir en cada proyecto antes de desplegar.
+ */
+const banecoSecret = defineSecret('BANECO_CONFIG');
+const bankSecrets = { secrets: [banecoSecret] };
+
+/** Anula en el banco las órdenes de citas vencidas o liberadas (D4); errores solo al log. */
+function cancelOrdersOf(appointmentIds: readonly string[]) {
+  return cancelProviderOrders(
+    db,
+    appointmentIds,
+    (name) => providerFor(name, db),
+    (message, data) => logger.warn(message, data),
+  );
+}
 
 /** Proveedor de una reserva nueva (flujo-qr-manual-y-automatico D2, D3). */
 function providerForMode(mode: QrVerificationMode) {
@@ -174,7 +195,7 @@ async function requireMockOrder(uid: string, appointmentId: string) {
 }
 
 /** Crea la cita, retiene el bloque 10 min y genera el cobro del adelanto (Bs 10 por defecto). */
-export const createBooking = onCall(async (request) => {
+export const createBooking = onCall(bankSecrets, async (request) => {
   const uid = requireClient(request);
   const booking = parseRequest(request.data);
   if (!booking) throw new HttpsError('invalid-argument', 'Datos de la reserva inválidos.');
@@ -207,7 +228,11 @@ export const paymentWebhook = onRequest(async (req, res) => {
     return;
   }
   const autoName = autoProviderName();
-  const orderId = autoName ? providerFor(autoName, db).parseNotification(req.body) : null;
+  // El banco avisa por `banecoWebhook`, con su formato y su token.
+  const orderId =
+    autoName && autoName !== 'baneco'
+      ? providerFor(autoName, db).parseNotification(req.body)
+      : null;
   if (!orderId) {
     res.status(400).send('Bad Request');
     return;
@@ -224,10 +249,61 @@ export const paymentWebhook = onRequest(async (req, res) => {
 });
 
 /** Expira cada minuto las citas no pagadas a tiempo y libera su bloque. */
-export const expireHolds = onSchedule('every 1 minutes', async () => {
-  const count = await expireOverdue(db);
-  if (count > 0) logger.info('Citas expiradas', { count });
+export const expireHolds = onSchedule({ schedule: 'every 1 minutes', ...bankSecrets }, async () => {
+  const expired = await expireOverdue(db);
+  if (expired.length > 0) {
+    logger.info('Citas expiradas', { count: expired.length });
+    await cancelOrdersOf(expired);
+  }
 });
+
+/** Aviso de pago del Banco Económico (D3): Bearer propio, verificación con statusQR. */
+export const banecoWebhook = onRequest(bankSecrets, async (req, res) => {
+  const reply = (status: number, responseCode: number, message: string) =>
+    res.status(status).json({ responseCode, message });
+  if (req.method !== 'POST') return void reply(405, 1, 'Método no permitido');
+  let webhookToken: string;
+  try {
+    webhookToken = banecoConfigFromEnv().webhookToken;
+  } catch (error) {
+    logger.error('Aviso del banco sin configuración', { error: String(error) });
+    return void reply(503, 1, 'Servicio no disponible');
+  }
+  if (!isAuthorizedNotification(req.get('authorization'), webhookToken)) {
+    logger.warn('Aviso del banco sin token válido');
+    return void reply(401, 1, 'No autorizado');
+  }
+  const provider = providerFor('baneco', db);
+  const orderId = provider.parseNotification(req.body);
+  if (!orderId) return void reply(400, 1, 'Aviso inválido');
+  try {
+    const outcome = await confirmPayment(db, provider, orderId);
+    logger.info('Aviso de pago del banco', { orderId, outcome });
+    reply(200, 0, '');
+  } catch (error) {
+    // 500: el banco reintenta; la conciliación también lo recoge (D5).
+    logger.error('Aviso del banco no procesado', { orderId, error: String(error) });
+    reply(500, 1, 'Error temporal');
+  }
+});
+
+/** Contingencia: cada 5 min consulta al banco los cobros recientes sin resolver (D5). */
+export const reconcileBankPayments = onSchedule(
+  { schedule: 'every 5 minutes', ...bankSecrets },
+  async () => {
+    if (autoProviderName() !== 'baneco') return;
+    const provider = providerFor('baneco', db);
+    const counts = await reconcileBankPaymentsInDb(
+      db,
+      provider,
+      (orderId) => confirmPayment(db, provider, orderId),
+      (message, data) => logger.warn(message, data),
+    );
+    if (counts.confirm + counts.late + counts.error > 0) {
+      logger.info('Conciliación con el banco', counts);
+    }
+  },
+);
 
 /** Solo citas del simulador: el proveedor simulado reporta la orden pagada y se confirma. */
 export const simulatePayment = onCall(async (request) => {
@@ -254,10 +330,14 @@ export const simulateExpiry = onCall(async (request) => {
 });
 
 /** El cliente sale del paso 4 y libera el horario retenido (liberar-horario-al-salir-del-pago D1). */
-export const releaseHold = onCall(async (request) => {
+export const releaseHold = onCall(bankSecrets, async (request) => {
   const uid = requireClient(request);
   try {
-    return await releaseHoldInDb(db, uid, appointmentIdOf(request.data));
+    const appointmentId = appointmentIdOf(request.data);
+    const result = await releaseHoldInDb(db, uid, appointmentId);
+    // Anula el QR del banco para que no se pague un horario ya liberado (D4).
+    if (result.released) await cancelOrdersOf([appointmentId]);
+    return result;
   } catch (error) {
     throw toHttps(error);
   }

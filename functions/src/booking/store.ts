@@ -275,6 +275,8 @@ export async function createBooking(
       orderId: order.orderId,
       provider: provider.name,
       qrPayload: order.qrPayload,
+      // Imagen del QR que entrega el banco (integracion-api-banco-economico-qr D2).
+      ...(order.qrImage ? { qrImage: order.qrImage } : {}),
       amount,
       deadline: Timestamp.fromDate(deadline),
     };
@@ -317,8 +319,8 @@ export async function expireAppointment(db: Firestore, appointmentId: string): P
   });
 }
 
-/** Expira las citas pendientes cuyo plazo venció. Devuelve cuántas expiró. */
-export async function expireOverdue(db: Firestore, now = new Date()): Promise<number> {
+/** Expira las citas pendientes cuyo plazo venció. Devuelve los ids de las que expiró. */
+export async function expireOverdue(db: Firestore, now = new Date()): Promise<string[]> {
   const overdue = await db
     .collection('appointments')
     .where('status', '==', 'awaiting_payment')
@@ -326,7 +328,7 @@ export async function expireOverdue(db: Firestore, now = new Date()): Promise<nu
     .limit(200)
     .get();
   const results = await Promise.all(overdue.docs.map((d) => expireAppointment(db, d.id)));
-  return results.filter(Boolean).length;
+  return overdue.docs.filter((_, i) => results[i]).map((d) => d.id);
 }
 
 /**

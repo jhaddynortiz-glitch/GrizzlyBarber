@@ -354,6 +354,7 @@ export default function PaymentStepPage() {
               <>
                 <QrPanel
                   payload={appointment.payment.qrPayload}
+                  imageUrl={appointment.payment.qrImage}
                   fileName={`grizzly-qr-${appointment.id}.png`}
                 />
                 <p

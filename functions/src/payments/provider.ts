@@ -4,6 +4,7 @@
  * Manual = QR estático del BNB; Automático = `AUTO_PAYMENT_PROVIDER` (solo `mock` por ahora).
  */
 import type { Firestore } from 'firebase-admin/firestore';
+import { BanecoClient, BanecoPaymentProvider, banecoConfigFromEnv } from './baneco.js';
 
 export type ProviderOrderStatus = 'pending' | 'paid' | 'expired';
 
@@ -15,10 +16,15 @@ export interface CreateOrderInput {
 }
 
 export interface PaymentProvider {
-  readonly name: 'mock' | 'libelula' | 'static_qr';
-  createOrder(input: CreateOrderInput): Promise<{ orderId: string; qrPayload: string }>;
+  readonly name: 'mock' | 'libelula' | 'static_qr' | 'baneco';
+  /** `qrImage`: imagen del QR (data URL) cuando la genera el proveedor. */
+  createOrder(
+    input: CreateOrderInput,
+  ): Promise<{ orderId: string; qrPayload: string; qrImage?: string }>;
   getStatus(orderId: string): Promise<ProviderOrderStatus>;
   refund(orderId: string): Promise<void>;
+  /** Anula la orden en el proveedor al vencer o liberar la cita (banco, D4). */
+  cancelOrder?(orderId: string): Promise<void>;
   /** orderId de una notificación entrante, o `null` si el cuerpo no es válido. */
   parseNotification(body: unknown): string | null;
 }
@@ -103,6 +109,9 @@ export function providerFor(
       throw new Error('El proveedor simulado no se puede usar en producción.');
     }
     return new MockPaymentProvider(db);
+  }
+  if (name === 'baneco') {
+    return new BanecoPaymentProvider(db, new BanecoClient(banecoConfigFromEnv()));
   }
   if (name === 'libelula') {
     throw new Error('El proveedor Libélula no está implementado (no se usa, 2026-12-14).');

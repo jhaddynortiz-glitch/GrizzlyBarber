@@ -57,6 +57,7 @@ const appointment = (over: Partial<Appointment> = {}): Appointment => ({
     orderId: 'mock_cita-1',
     provider: 'mock',
     qrPayload: 'GRIZZLY-MOCK|mock_cita-1|10.00 BOB',
+    qrImage: null,
     amount: 10,
     deadline: new Date(NOW.getTime() + 10 * 60_000),
   },
@@ -180,7 +181,7 @@ describe('Paso 4 · Pago del adelanto', () => {
     expect(screen.queryByRole('button', { name: /Ya pagué/ })).toBeNull();
   });
 
-  it('sin el simulador no muestra las acciones de simulación', async () => {
+  it('QR del banco: muestra su imagen y no las acciones de simulación', async () => {
     api.createBooking.mockResolvedValue({ appointmentId: 'cita-1' });
     renderStep();
     await act(async () => {});
@@ -191,6 +192,7 @@ describe('Paso 4 · Pago del adelanto', () => {
             orderId: 'bank_cita-1',
             provider: 'baneco',
             qrPayload: 'QR-BANCO',
+            qrImage: 'data:image/png;base64,iVBORbanco',
             amount: 10,
             deadline: new Date(NOW.getTime() + 10 * 60_000),
           },
@@ -198,6 +200,11 @@ describe('Paso 4 · Pago del adelanto', () => {
       ),
     );
     expect(await screen.findByText('Detectando transferencia…')).toBeInTheDocument();
+    // QR del banco (integracion-api-banco-economico-qr): se muestra la imagen que entrega.
+    expect(screen.getByAltText('Código QR para pagar el adelanto')).toHaveAttribute(
+      'src',
+      'data:image/png;base64,iVBORbanco',
+    );
     expect(screen.queryByRole('button', { name: 'Simular pago recibido' })).toBeNull();
   });
 
@@ -261,6 +268,7 @@ describe('Paso 4 · Pago del adelanto', () => {
             orderId: 'qr_cita-1',
             provider: 'static_qr',
             qrPayload: '',
+            qrImage: null,
             amount: 10,
             deadline: new Date(NOW.getTime() + 10 * 60_000),
           },
