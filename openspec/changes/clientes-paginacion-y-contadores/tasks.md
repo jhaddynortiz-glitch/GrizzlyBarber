@@ -18,6 +18,7 @@
 ## 4. Frontend
 
 - [ ] 4.1 `adminClientsService` y `AdminClientsPage`: cursor de texto. Ajustar los tests.
+- [ ] 4.2 Caché de sesión en `adminClientsService` (D6): clave filtro + consulta + cursor, vigencia de 2 minutos, reutilizar la llamada en curso, `invalidateAdminClients()` y limpieza al cerrar sesión. Botón **Actualizar** en `AdminClientsPage`; las acciones que cambian clientes invalidan. Tests: la segunda visita con los mismos filtros no llama a la Function, vence a los 2 minutos, Actualizar y una acción invalidan, y dos pedidos simultáneos hacen una sola llamada.
 
 ## 5. Scripts
 
@@ -27,5 +28,5 @@
 ## 6. Calidad, pruebas y prod
 
 - [ ] 6.1 `npm run check` pasa.
-- [ ] 6.2 Desplegar en pruebas (`deploy:backend`, sin `--force`), correr el script en dev (simulación y después `--apply`) y comparar la lista con la de antes (totales, filtros, búsqueda y orden).
+- [ ] 6.2 Desplegar en pruebas (`deploy:backend`, sin `--force`), correr el script en dev (simulación y después `--apply`) y comparar la lista con la de antes (totales, filtros, búsqueda y orden). Recorrer el panel y comprobar en Cloud Monitoring que las lecturas por visita bajan.
 - [ ] 6.3 **Cargar el dato en prod:** después de `npm run deploy:prod` y solo a pedido explícito del responsable, correr `npm run backfill-admin-clients:prod` (simulación y luego `--apply`) y verificar la lista en prod.

@@ -125,9 +125,29 @@ Son unas 150 claves por cliente. Es almacenamiento de índice, no lecturas.
 
 Se agrega `reset-data.mjs` para borrar también `adminClients` en dev, porque si no quedarían filas huérfanas.
 
+### D6. Caché de la lista en el panel
+
+Aunque cada página lea unos 20 documentos, el panel repite las mismas llamadas al navegar: el 2026-12-23, recorrer el panel recién publicado generó unas 12.000 lecturas en una hora (100 llamadas a Reservas, 71 a Resumen, 40 a Clientes). Por eso `adminClientsService` guarda las respuestas:
+
+- **Clave:** filtro + consulta normalizada + cursor. La primera página y las siguientes se guardan por separado.
+- **Dónde:** en memoria del módulo (`Map`), solo durante la sesión de la pestaña. No se guarda en `localStorage`, porque son datos personales.
+- **Vigencia:** 2 minutos (`CLIENTS_CACHE_MS`). Pasado ese tiempo, la siguiente visita vuelve a pedir.
+- **Invalidación:**
+  - botón **Actualizar** en `AdminClientsPage`, que borra el caché y recarga la primera página;
+  - `invalidateAdminClients()`, que llaman las acciones del panel que cambian clientes (asignar o quitar barbero, marcar devolución);
+  - cerrar sesión.
+- **Pedidos repetidos:** si ya hay una llamada en curso con la misma clave, se reutiliza su promesa en lugar de lanzar otra.
+
+La ficha del cliente (`getAdminClient`) no se guarda en caché: es una sola lectura y conviene verla al día.
+
+_Alternativa descartada:_ el caché persistente de Firestore. No aplica, porque la lista llega por una Cloud Function y no por consultas del SDK.
+
+El mismo patrón se usará en Reservas (`[admin] reservas-paginacion-con-cursor`); si conviene, se extrae a un helper compartido (`src/lib/sessionCache.ts`) en ese cambio.
+
 ## Risks / Trade-offs
 
 - **Desfase breve:** los disparadores tardan unos segundos, así que un corte recién completado puede tardar un momento en verse en la lista. La ficha sí lee en vivo.
 - **Disparadores fallidos:** si un disparador falla, la fila queda vieja hasta el siguiente evento de ese cliente. Se mitiga con el script de reparación, que es el mismo de la carga.
 - **Dato personal duplicado:** `adminClients` copia nombre, correo y celular. Las reglas la cierran por completo y solo la lee `getAdminClients`, que exige acceso admin.
+- **Datos de hasta 2 minutos:** con el caché, un cambio hecho por otro admin o por un disparador puede tardar hasta 2 minutos en verse en la lista. El botón **Actualizar** lo resuelve al instante.
 - **Orden de despliegue:** primero el deploy (disparadores e índices), después el script. Así, lo que pase entre ambos queda cubierto por los disparadores, y el script completa el resto.

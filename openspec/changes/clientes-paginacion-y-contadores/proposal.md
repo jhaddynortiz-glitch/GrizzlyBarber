@@ -41,6 +41,10 @@ Abrir Usuarios, cambiar de filtro, buscar o pulsar "Ver más" vuelve a leer toda
   - Crea las filas de los clientes que ya existen, en dev y en prod.
   - Es solo aditivo: lee Auth, `users`, citas y premios, y escribe únicamente en `adminClients`.
   - Primero muestra un resumen en modo simulación. Es idempotente y se puede repetir.
+- **Caché de la lista en el panel** (pico del 2026-12-23: unas 12.000 lecturas en una hora al recorrer el panel recién publicado):
+  - El frontend guarda en memoria, durante la sesión, cada página ya pedida, según filtro, búsqueda y cursor.
+  - Volver a Usuarios, repetir un filtro o una búsqueda no vuelve a llamar a `getAdminClients` mientras la respuesta tenga menos de 2 minutos.
+  - Se invalida con el botón **Actualizar** y con las acciones del panel que cambian clientes (asignar o quitar barbero, marcar devolución).
 - **Sin cambios visibles:** la UI muestra la misma información, filtros y orden. La ficha del cliente (`getAdminClient`) no cambia.
 
 ## Datos existentes y producción
@@ -71,7 +75,7 @@ _Ninguna._
 - **Scripts:**
   - `backfill-admin-clients.mjs` (dev y prod) y sus `npm run`.
   - `set-barber.mjs` y `reset-data.mjs` mantienen la fila.
-- **Frontend:** `adminClientsService` y `AdminClientsPage` usan cursor de texto y el texto de ayuda de la búsqueda.
+- **Frontend:** `adminClientsService` y `AdminClientsPage` usan cursor de texto y el texto de ayuda de la búsqueda; `adminClientsService` guarda las respuestas en un caché de sesión con vigencia de 2 minutos, y la pantalla suma el botón **Actualizar**.
 - **Docs:**
   - `docs/producto.md`: §8 modelo de datos (`adminClients`) y registro de decisiones.
   - `tasks.md`: incluye "cargar el dato en prod".

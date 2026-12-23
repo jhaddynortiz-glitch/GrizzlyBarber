@@ -40,6 +40,12 @@ El panel SHALL mostrar en `/admin/usuarios` a los clientes con los totales, la b
 - **AND** la pantalla MUST mostrar "Ver más" hasta llegar al final
 - **AND** cada página, filtro o búsqueda MUST leer en Firestore solo la página pedida (con un cursor) y los totales con consultas de conteo, sin leer todas las cuentas, perfiles, citas ni premios
 
+#### Scenario: Caché de la lista
+- **WHEN** el admin vuelve a Usuarios o repite un filtro, una búsqueda o una página que ya pidió en la misma sesión hace menos de 2 minutos
+- **THEN** la pantalla MUST mostrar la respuesta guardada sin volver a llamar a `getAdminClients`
+- **AND** el botón **Actualizar** y las acciones del panel que cambian clientes MUST invalidar el caché, de modo que la siguiente vista vuelva a pedir al servidor
+- **AND** el caché NO SHALL guardarse fuera de la memoria de la pestaña ni sobrevivir al cierre de sesión
+
 #### Scenario: Carga, vacío, error y acceso
 - **WHEN** la lista está cargando, la búsqueda o el filtro no tienen resultados, o la función falla
 - **THEN** MUST mostrar un esqueleto, "No hay clientes que coincidan" o un error con "Reintentar"
