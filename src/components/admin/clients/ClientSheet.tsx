@@ -97,7 +97,7 @@ function ClientBody({ client }: { client: AdminClientDetail }) {
         )}
         <div className="flex justify-between gap-3">
           <dt className="text-on-surface-variant">Correo</dt>
-          <dd className="truncate text-on-surface">{client.email || '—'}</dd>
+          <dd className="min-w-0 truncate text-on-surface">{client.email || '—'}</dd>
         </div>
       </dl>
 
@@ -200,7 +200,7 @@ export function ClientSheet({ uid, onClose }: { uid: string | null; onClose: () 
       onOpenChange={(open) => !open && onClose()}
       title="Ficha del cliente"
     >
-      <div className="-mx-4 flex-1 overflow-y-auto px-4 pb-2">
+      <div className="min-w-0 flex-1 overflow-y-auto pb-2">
         {state.status === 'loading' && (
           <div aria-busy="true" aria-label="Cargando ficha" className="flex flex-col gap-3">
             <Skeleton className="h-14" />
