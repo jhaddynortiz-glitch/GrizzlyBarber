@@ -8,6 +8,8 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, PasswordField, TextField } from '@/components/ui';
 import { PhoneField } from '@/components/ui/PhoneField';
 import { focusRing } from '@/components/ui/focus';
+import { LoginToBookNotice } from '@/components/booking/LoginToBookNotice';
+import { isBookingPaymentRedirect } from '@/app/redirect';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
 import { cn } from '@/lib/cn';
 import {
@@ -276,6 +278,9 @@ export default function RegisterPage() {
             ? 'Únete a nuestro club exclusivo y gestiona tus reservas, beneficios y estilo en segundos.'
             : 'Solo falta tu celular para avisarte sobre tus turnos.'}
         </p>
+        {mode === 'form' && isBookingPaymentRedirect(redirect) && (
+          <LoginToBookNotice action="register" />
+        )}
       </header>
 
       {mode === 'form' ? (

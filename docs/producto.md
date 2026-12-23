@@ -38,12 +38,12 @@ La **carga inicial** (servicios base, barberos, roles) se hace con **scripts de 
 
 ## 3. Roles
 
-| Rol              | Descripción                                                                                                                                              | Navegación inferior                                                       |
-| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ |
-| **Cliente** ✅   | Usuario registrado que reserva y gestiona sus citas.                                                                                                     | Inicio · Reservar · Mis Citas · Perfil                                    |
-| **Barbero** ✅   | Profesional que atiende turnos, cobra y administra **sus propios** servicios, precios y horarios.                                                        | Agenda · Perfil ✏️ (quitar Mi Sillón y Caja mientras no estén aprobadas)  |
-| **Admin** ✅     | Dueño o encargado de la barbería (Super Admin). Ve y gestiona todo el negocio (§4.4, §6.7). Es un **acceso que se suma** al rol de cliente o de barbero. | Resumen · Barberos · Reservas · Usuarios · Negocio                        |
-| **Visitante** ✅ | Sin sesión: puede ver el Inicio; para reservar, ver sus citas o su perfil debe iniciar sesión.                                                           | Inicio · Reservar · Mis Citas · Perfil (las tres últimas llevan al login) |
+| Rol              | Descripción                                                                                                                                              | Navegación inferior                                                         |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
+| **Cliente** ✅   | Usuario registrado que reserva y gestiona sus citas.                                                                                                     | Inicio · Reservar · Mis Citas · Perfil                                      |
+| **Barbero** ✅   | Profesional que atiende turnos, cobra y administra **sus propios** servicios, precios y horarios.                                                        | Agenda · Perfil ✏️ (quitar Mi Sillón y Caja mientras no estén aprobadas)    |
+| **Admin** ✅     | Dueño o encargado de la barbería (Super Admin). Ve y gestiona todo el negocio (§4.4, §6.7). Es un **acceso que se suma** al rol de cliente o de barbero. | Resumen · Barberos · Reservas · Usuarios · Negocio                          |
+| **Visitante** ✅ | Sin sesión: puede ver el Inicio y recorrer los pasos 1–3 de Reservar; para pagar (paso 4), ver sus citas o su perfil debe iniciar sesión.                | Inicio · Reservar · Mis Citas · Perfil (Mis Citas y Perfil llevan al login) |
 
 - Todos los roles usan el mismo login. Después de autenticarse se redirige según el rol (con acceso admin → `/admin`).
 - **Admin no es un rol aparte:** un cliente o un barbero puede tener además acceso admin y conserva todo lo de su rol (el barbero sigue con su agenda; el cliente sigue reservando). Cambia entre el panel y su área desde Perfil y Negocio.
@@ -130,6 +130,7 @@ Sección **SUPER ADMIN** del Figma nuevo (rediseñada; decisiones del 2026-12-15
 ### 5.2 Reserva (cliente): 4 pasos ✅
 
 1. Servicio → 2. Barbero (con su precio y duración) → 3. Día y hora → 4. Pago del adelanto.
+   Los pasos 1–3 no piden sesión. Al pasar al paso 4, el visitante inicia sesión o se registra (y completa su perfil si falta) y vuelve al pago con su selección.
 2. Al entrar al paso 4 se crea la cita en `awaiting_payment` y se **retiene el horario 10 minutos**.
 3. Se registra el cobro del adelanto (fijo, Bs 10) y se muestra el **QR estático del BNB** con los datos de la cuenta.
 4. El cliente paga desde la app de su banco y toca **"Ya pagué"** (con su número de operación o comprobante): la cita queda **"Por verificar"**. El barbero confirma el pago y la cita pasa a `confirmed` con su pase; si lo rechaza, se cancela como "Pago no verificado".
@@ -365,6 +366,7 @@ El barbero define su turno, los días laborables, pausas y días bloqueados, y e
 | 2026-12-21 | **Usuarios del admin:** _Frecuente_ = 3 o más cortes; _Vuelven_ = de los clientes con al menos 1 corte, el % con 2 o más; _Gastado_ = precio de sus citas completadas (sin adelantos perdidos); _Canceladas_ = solo las que canceló el propio cliente (no no-show, liberadas, expiradas ni del barbero).                                              |
 | 2026-12-21 | **Dos modos de verificación del pago QR** (P2c): Manual (comprobante + aprobación del barbero, por defecto) y Automático (QR dinámico + webhook del banco verificado en el servidor). El modo se elige en Negocio › Ajustes y aplica solo a reservas nuevas. El banco del modo automático se integra en `[pagos] integracion-api-banco-economico-qr`. |
 | 2026-12-22 | **Bancos del adelanto:** el admin elige el modo en Negocio › Ajustes. **Manual** (por defecto) usa el **QR estático del BNB**; el **Banco Económico** (API Pago Simple QR) se usa **solo si el admin elige Automático**. Credenciales en el secreto `BANECO_CONFIG`; el aviso de pago exige un Bearer Token propio.                                   |
+| 2026-12-22 | **Login antes de pagar:** los pasos 1–3 de Reservar se recorren sin sesión; el login y el perfil completo se piden al pasar al paso 4, conservando la selección. Reemplaza la decisión del 2026-11-22 sobre Reservar (Mis Citas y Perfil siguen requiriendo sesión).                                                                                  |
 
 ---
 

@@ -9,6 +9,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, PasswordField, TextField } from '@/components/ui';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
 import { focusRing } from '@/components/ui/focus';
+import { LoginToBookNotice } from '@/components/booking/LoginToBookNotice';
+import { isBookingPaymentRedirect } from '@/app/redirect';
 import { cn } from '@/lib/cn';
 import { authErrorMessage, signInWithEmail, signInWithGoogle } from '@/services/authService';
 
@@ -87,6 +89,9 @@ export default function LoginPage() {
         <p className="max-w-[300px] text-sm text-on-surface-variant">
           Accede a tu perfil para gestionar turnos exclusivos, historial y preferencias de corte.
         </p>
+        {isBookingPaymentRedirect(searchParams.get('redirect')) && (
+          <LoginToBookNotice action="login" />
+        )}
       </header>
 
       <form noValidate onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">

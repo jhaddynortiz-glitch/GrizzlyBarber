@@ -114,3 +114,21 @@ describe('LoginPage', () => {
     );
   });
 });
+
+describe('login antes de pagar (D4)', () => {
+  it('avisa que debe iniciar sesión para confirmar la reserva si viene del pago', () => {
+    renderLogin('/login?redirect=%2Freservar%2Fpago');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Inicia sesión para confirmar tu reserva. Guardamos tu horario elegido.',
+    );
+    expect(screen.getByRole('link', { name: 'Regístrate aquí' })).toHaveAttribute(
+      'href',
+      '/registro?redirect=%2Freservar%2Fpago',
+    );
+  });
+
+  it('no muestra el aviso con otro destino', () => {
+    renderLogin('/login?redirect=%2Fcitas');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

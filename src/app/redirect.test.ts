@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { postLoginTarget, resolveRedirect } from './redirect';
+import { areaOfPath, isBookingPaymentRedirect, postLoginTarget, resolveRedirect } from './redirect';
 
 describe('resolveRedirect', () => {
   it('espera mientras se resuelve la sesión', () => {
@@ -142,5 +142,54 @@ describe('holdRedirect', () => {
       type: 'redirect',
       to: '/login?redirect=%2Fcitas',
     });
+  });
+});
+
+describe('login antes de pagar (login-antes-de-pagar D2)', () => {
+  it('los pasos 1–3 son del área visitante; el pago y las secciones del cliente no', () => {
+    for (const path of [
+      '/reservar',
+      '/reservar?servicio=corte',
+      '/reservar/servicio?cupon=GRIZZLY',
+      '/reservar/barbero',
+      '/reservar/horario',
+      '/reservar/horario/',
+    ]) {
+      expect(areaOfPath(path)).toBe('guest');
+    }
+    for (const path of [
+      '/reservar/pago',
+      '/reservar/confirmado?cita=a1',
+      '/citas',
+      '/perfil',
+      '/completar-perfil',
+    ]) {
+      expect(areaOfPath(path)).toBe('client');
+    }
+  });
+
+  it('sin sesión, el pago lleva al login y vuelve a él al iniciar sesión', () => {
+    expect(resolveRedirect('signed-out', null, 'client', '/reservar/pago')).toEqual({
+      type: 'redirect',
+      to: '/login?redirect=%2Freservar%2Fpago',
+    });
+    expect(
+      resolveRedirect('signed-in', 'client', 'public', '/login?redirect=%2Freservar%2Fpago'),
+    ).toEqual({ type: 'redirect', to: '/reservar/pago' });
+  });
+
+  it('el cliente vuelve a un paso público; el barbero va a su inicio', () => {
+    expect(postLoginTarget('client', '/reservar/horario')).toBe('/reservar/horario');
+    expect(postLoginTarget('barber', '/reservar/servicio')).toBe('/barbero/agenda');
+  });
+});
+
+describe('isBookingPaymentRedirect', () => {
+  it('solo reconoce el paso de pago', () => {
+    expect(isBookingPaymentRedirect('/reservar/pago')).toBe(true);
+    expect(isBookingPaymentRedirect('/reservar/pago?x=1')).toBe(true);
+    expect(isBookingPaymentRedirect('/reservar/pagos')).toBe(false);
+    expect(isBookingPaymentRedirect('/citas')).toBe(false);
+    expect(isBookingPaymentRedirect(null)).toBe(false);
   });
 });

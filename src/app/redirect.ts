@@ -31,10 +31,32 @@ function canEnter(area: RouteArea, role: Role, isAdmin: boolean): boolean {
   return area === role;
 }
 
+/**
+ * Pasos 1–3 de la reserva: se recorren sin sesión; el login se pide al pasar al pago
+ * (login-antes-de-pagar D1–D2).
+ */
+export const PUBLIC_BOOKING_PATHS = [
+  '/reservar',
+  '/reservar/servicio',
+  '/reservar/barbero',
+  '/reservar/horario',
+] as const;
+
+function isPublicBookingPath(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0].replace(/\/$/, '') || '/';
+  return (PUBLIC_BOOKING_PATHS as readonly string[]).includes(pathname);
+}
+
+/** ¿El acceso viene del paso de pago de la reserva? Muestra el aviso del login (D4). */
+export function isBookingPaymentRedirect(redirect: string | null): boolean {
+  return redirect !== null && /^\/reservar\/pago(\?|#|$)/.test(redirect);
+}
+
 /** Área de una ruta de la app (para validar el destino `?redirect=`). */
 export function areaOfPath(path: string): RouteArea {
   if (path === '/barbero' || path.startsWith('/barbero/')) return 'barber';
   if (/^\/admin(\/|\?|$)/.test(path)) return 'admin';
+  if (isPublicBookingPath(path)) return 'guest';
   if (/^\/(reservar|citas|perfil|completar-perfil)(\/|\?|$)/.test(path)) return 'client';
   if (path === '/' || path.startsWith('/?')) return 'guest';
   return 'public';

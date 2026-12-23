@@ -49,11 +49,11 @@ export const routes: RouteObject[] = [
         children: [{ path: '/', lazy: page(() => import('@/pages/HomePage')) }],
       },
       {
+        // Pasos 1–3 de la reserva: sin sesión ni perfil completo; el pago sí los pide
+        // (login-antes-de-pagar D1).
         element: (
-          <RouteGuard area="client">
-            <ProfileGate>
-              <ClientLayout />
-            </ProfileGate>
+          <RouteGuard area="guest">
+            <ClientLayout />
           </RouteGuard>
         ),
         children: [
@@ -70,6 +70,17 @@ export const routes: RouteObject[] = [
             path: '/reservar/horario',
             lazy: page(() => import('@/pages/booking/ScheduleStepPage')),
           },
+        ],
+      },
+      {
+        element: (
+          <RouteGuard area="client">
+            <ProfileGate>
+              <ClientLayout />
+            </ProfileGate>
+          </RouteGuard>
+        ),
+        children: [
           {
             path: '/reservar/pago',
             lazy: page(() => import('@/pages/booking/PaymentStepPage')),

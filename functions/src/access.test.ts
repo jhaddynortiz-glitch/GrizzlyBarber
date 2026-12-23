@@ -4,6 +4,7 @@ import {
   requireAdmin,
   requireBarber,
   requireBarberOrAdmin,
+  optionalClient,
   requireClient,
   resolveActorForAppointment,
   type CallerRequest,
@@ -46,6 +47,14 @@ describe('requireClient', () => {
     expect(codeOf(() => requireClient(as('barber')))).toBe('permission-denied');
     expect(codeOf(() => requireClient(as('barber', adminFlag)))).toBe('permission-denied');
     expect(codeOf(() => requireClient(anonymous))).toBe('unauthenticated');
+  });
+});
+
+describe('optionalClient', () => {
+  it('el visitante pasa sin uid, el cliente con su uid y el barbero no (login-antes-de-pagar D5)', () => {
+    expect(optionalClient(anonymous)).toBeNull();
+    expect(optionalClient(as())).toBe('u1');
+    expect(codeOf(() => optionalClient(as('barber')))).toBe('permission-denied');
   });
 });
 

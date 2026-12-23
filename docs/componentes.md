@@ -131,6 +131,7 @@ Utilidades: `cn()` en `src/lib/cn.ts`, `focusRing` en `focus.ts`, variantes CVA 
 | `BookingPass`        | Pase con código, barbero, fecha, ubicación y desglose                                                                                               | Confirmado             |
 | `PaymentBreakdown`   | Total, adelanto, saldo en caja                                                                                                                      | Pase, Próximas, Cobro  |
 | `RewardToggle`       | "Usar mi servicio gratis"                                                                                                                           | Paso 4 ✏️ (sin diseño) |
+| `LoginToBookNotice`  | Aviso "Inicia sesión / Crea tu cuenta para confirmar tu reserva" cuando el destino es el pago (login-antes-de-pagar D4)                             | Login, Registro        |
 
 ### Citas del cliente
 

@@ -30,6 +30,14 @@ export function requireClient(request: CallerRequest): string {
   return uid;
 }
 
+/**
+ * Cliente o visitante (login-antes-de-pagar D5): sin sesión devuelve `null`; un barbero no entra.
+ */
+export function optionalClient(request: CallerRequest): string | null {
+  if (!request.auth?.uid) return null;
+  return requireClient(request);
+}
+
 /** Barbero con claim `barberId` (agenda-barbero D1). Devuelve su `barberId`. */
 export function requireBarber(request: CallerRequest): string {
   if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Inicia sesión.');

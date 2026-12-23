@@ -1,5 +1,6 @@
+import type { Firestore } from 'firebase-admin/firestore';
 import { describe, expect, it } from 'vitest';
-import { validateCoupon } from './coupons.js';
+import { checkCouponForClient, validateCoupon } from './coupons.js';
 import { nextHour, normalizeCouponCode, pairProblem, parseRequest, slotTimes } from './rules.js';
 
 const pair = {
@@ -178,5 +179,43 @@ describe('reserva con cupón (D4)', () => {
     expect(pairProblem(barber, '2026-12-02', '10:00')).toBeNull();
     expect(pairProblem(barber, '2026-12-02', '19:00')).toMatch(/hora siguiente/);
     expect(pairProblem(barber, '2026-12-02', '12:00')).toMatch(/hora siguiente/);
+  });
+});
+
+/** Firestore mínimo: el cupón `discount` y una cita confirmada de `u1` que ya lo usó. */
+function couponDb() {
+  const appointmentQueries: unknown[] = [];
+  const where = (field: string, _op: string, value: unknown) => {
+    appointmentQueries.push([field, value]);
+    return query;
+  };
+  const query = {
+    where,
+    get: () =>
+      Promise.resolve({ docs: [{ get: (f: string) => (f === 'status' ? 'confirmed' : null) }] }),
+  };
+  const db = {
+    doc: () => ({ get: () => Promise.resolve({ data: () => discount }) }),
+    collection: () => query,
+  } as unknown as Firestore;
+  return { db, appointmentQueries };
+}
+
+describe('checkCouponForClient (login-antes-de-pagar D5)', () => {
+  const tuesday = new Date('2026-12-08T15:00:00Z');
+
+  it('un visitante valida el cupón sin contar usos por cliente', async () => {
+    const { db, appointmentQueries } = couponDb();
+    await expect(
+      checkCouponForClient(db, null, 'grizzly10', 'gold-experience', tuesday),
+    ).resolves.toMatchObject({ code: 'GRIZZLY10', type: 'discount' });
+    expect(appointmentQueries).toEqual([]);
+  });
+
+  it('un cliente que ya lo usó recibe el límite por cliente', async () => {
+    const { db } = couponDb();
+    await expect(
+      checkCouponForClient(db, 'u1', 'GRIZZLY10', 'gold-experience', tuesday),
+    ).rejects.toThrow('Ya usaste este cupón.');
   });
 });

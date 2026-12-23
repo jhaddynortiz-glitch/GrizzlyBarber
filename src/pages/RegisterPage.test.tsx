@@ -233,3 +233,17 @@ describe('RegisterPage', () => {
     expect(screen.queryByRole('heading', { name: 'Completa tu perfil' })).not.toBeInTheDocument();
   });
 });
+
+describe('login antes de pagar (D4)', () => {
+  it('avisa que debe crear su cuenta para confirmar la reserva si viene del pago', () => {
+    renderPage('/registro?redirect=%2Freservar%2Fpago');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Crea tu cuenta para confirmar tu reserva. Guardamos tu horario elegido.',
+    );
+  });
+
+  it('no muestra el aviso sin destino de pago', () => {
+    renderPage();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

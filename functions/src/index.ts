@@ -15,6 +15,7 @@ import {
   requireAdmin,
   requireBarber,
   requireBarberOrAdmin,
+  optionalClient,
   requireClient,
   resolveActorForAppointment,
 } from './access.js';
@@ -206,9 +207,12 @@ export const createBooking = onCall(bankSecrets, async (request) => {
   }
 });
 
-/** Valida un cupón en el paso 1 (o con servicio), sin reservar nada. */
+/**
+ * Valida un cupón en el paso 1 (o con servicio), sin reservar nada. Los visitantes también pueden:
+ * el límite por cliente se aplica al crear la cita (login-antes-de-pagar D5).
+ */
 export const checkCoupon = onCall(async (request) => {
-  const uid = requireClient(request);
+  const uid = optionalClient(request);
   const { code, serviceId } = (request.data ?? {}) as Record<string, unknown>;
   if (typeof code !== 'string' || !code.trim()) {
     throw new HttpsError('invalid-argument', 'Escribe el código del cupón.');

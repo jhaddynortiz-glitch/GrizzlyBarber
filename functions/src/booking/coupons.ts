@@ -185,10 +185,13 @@ export async function couponUsesBy(db: Firestore, uid: string, code: string): Pr
   return snap.docs.filter((d) => COUPON_USING_STATUSES.includes(String(d.get('status')))).length;
 }
 
-/** Verifica un cupón en Paso 1 (puede omitir `serviceId` para flujo guiado). */
+/**
+ * Verifica un cupón en Paso 1 (puede omitir `serviceId` para flujo guiado). Sin `uid` (visitante)
+ * no cuenta los usos del cliente: `resolveCoupon` los cuenta al crear la cita (login-antes-de-pagar D5).
+ */
 export async function checkCouponForClient(
   db: Firestore,
-  uid: string,
+  uid: string | null,
   rawCode: string,
   serviceId?: string,
   now = new Date(),
@@ -197,7 +200,7 @@ export async function checkCouponForClient(
   if (!code) throw new BookingError('invalid', 'Ese cupón no existe.');
   const [snap, usedByClient] = await Promise.all([
     db.doc(`coupons/${code}`).get(),
-    couponUsesBy(db, uid, code),
+    uid ? couponUsesBy(db, uid, code) : Promise.resolve(0),
   ]);
   const result = validateCoupon(code, (snap.data() as Partial<CouponData>) ?? null, {
     today: laPazDateKey(now),
