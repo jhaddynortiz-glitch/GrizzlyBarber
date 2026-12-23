@@ -1289,5 +1289,124 @@
   "blocker": null,
   "deps": [],
   "adapt": null
+ },
+ {
+  "epic": "Admin",
+  "name": "[admin] clientes-paginacion-y-contadores",
+  "story": "Como responsable quiero que la lista de clientes del panel admin cargue solo la página que veo, para que su costo en Firebase no crezca con cada cliente y cita nueva.",
+  "acceptance": [
+   "Hoy `listAdminClients` (`functions/src/admin/clients.ts:315`) lee en cada llamada todas las cuentas de Auth, todos los `users`, todas las citas completadas/canceladas y todos los premios, y pagina en memoria.",
+   "Cada `users/{uid}` guarda contadores mantenidos por el servidor (cortes completados, cancelaciones, último corte, premios disponibles), actualizados en las Functions que completan, cancelan o crean premios. El cliente no los escribe (reglas).",
+   "Script de migración que calcula los contadores para los clientes existentes (dev y prod; tarea \"cargar el dato en prod\").",
+   "La lista pagina en Firestore: `orderBy` + `limit(20)` + `startAfter(cursor)`; filtros y búsqueda como condiciones de la consulta (campo normalizado para buscar por nombre/teléfono).",
+   "Los totales de la cabecera salen de `count()` o de un documento de resumen, no de leer todo.",
+   "Lecturas por página ≈ 20 documentos, independiente del tamaño de la base (test que lo verifique con el mock de Firestore).",
+   "Misma información y filtros que hoy en la UI. `npm run check` pasa."
+  ],
+  "labels": [
+   "Firestore",
+   "Frontend",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Admin",
+  "name": "[admin] reservas-paginacion-con-cursor",
+  "story": "Como responsable quiero que la lista de reservas del admin lea solo la página que veo, para no leer todas las citas en cada filtro o página.",
+  "acceptance": [
+   "Hoy `listAdminBookings` (`functions/src/admin/bookings.ts:176`) lee todas las citas con los estados listables y corta 20 en memoria; cada página, filtro o búsqueda vuelve a leer todo.",
+   "Paginación en Firestore con `orderBy(date desc, startTime desc)`, `limit(20)` y cursor `startAfter` (el cursor deja de ser un número de posición).",
+   "Los filtros (incidencias, todas, canceladas, no asistió) se resuelven en la consulta; se agregan los índices compuestos necesarios a `firestore.indexes.json`.",
+   "La búsqueda por texto usa un campo normalizado (p. ej. `searchKeys`) mantenido por el servidor, o exige un rango de fechas; se documenta la elección en `design.md`.",
+   "Migración del campo de búsqueda para citas existentes si se agrega (dev y prod).",
+   "Tests: primera página, siguiente con cursor, filtros, búsqueda y fin de la lista. `npm run check` pasa."
+  ],
+  "labels": [
+   "Firestore",
+   "Frontend",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Admin",
+  "name": "[admin] demanda-sin-leer-historial",
+  "story": "Como responsable quiero que la pantalla de demanda lea solo el período elegido, para que su costo no crezca con el historial.",
+  "acceptance": [
+   "Hoy `getAdminDemand` (`functions/src/admin/demand.ts:228`) lee además todas las citas completadas de la historia en cada consulta.",
+   "Ese dato se obtiene del período consultado o de un contador acumulado mantenido por el servidor (documento de resumen o `metrics_daily`), sin leer el historial.",
+   "Si se crea un contador, script para inicializarlo con los datos actuales (dev y prod).",
+   "Los números mostrados no cambian respecto a hoy para el mismo período (test de comparación).",
+   "`npm run check` pasa."
+  ],
+  "labels": [
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Admin",
+  "name": "[admin] metricas-con-agregados-diarios",
+  "story": "Como responsable quiero que Resumen, Conversión y Barberos del admin usen agregados diarios, para no releer todas las citas del período en cada visita.",
+  "acceptance": [
+   "Hoy `getAdminSummary` (`summary.ts:276`), `getAdminConversion` (`conversion.ts:176`) y la lista de barberos (`barbers.ts:59`) leen todas las citas del período en cada llamada.",
+   "Los días ya cerrados se leen de agregados en `metrics_daily/{fecha}` (citas por estado, por barbero, por servicio, por hora, ingresos), escritos por el servidor; solo el día de hoy se calcula en vivo.",
+   "Función programada o disparador que cierra el agregado de cada día, y script para generar los agregados históricos (dev y prod).",
+   "Desactivar o reasignar un barbero (`barbers.ts:265` y `:291`) deja de leer todos los horarios futuros de todos los barberos: solo el afectado y los candidatos a reemplazo.",
+   "Las cifras coinciden con las de hoy para los mismos períodos (tests de comparación).",
+   "`npm run check` pasa."
+  ],
+  "labels": [
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "admin",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
+ },
+ {
+  "epic": "Cliente",
+  "name": "[cliente] mis-citas-paginado-y-cache",
+  "story": "Como cliente quiero ver todo mi historial de citas sin que la app cargue todo de una vez, y que la app no vuelva a descargar datos que ya tiene.",
+  "acceptance": [
+   "Hoy \"Mis citas\" (`appointmentService.ts:101`) escucha en tiempo real hasta 50 citas, sin \"Ver más\": las más antiguas no se ven y se releen en cada apertura.",
+   "En tiempo real solo las citas próximas o activas; el historial se lee con `getDocs` paginado de a 10 con botón **Ver más**.",
+   "Activar el caché persistente de Firestore (`persistentLocalCache` en `src/config/firestore.ts`), comprobando que no rompe el flujo de reserva ni el modo offline.",
+   "Catálogo de servicios y barberos (`catalogService.ts`) guardado en memoria durante la sesión en lugar de leerse en cada pantalla.",
+   "Sincronizar el nombre del cliente (`functions/src/profile/syncClientName.ts:35`) actualiza solo sus citas futuras, no todo el historial.",
+   "Uso de cupón por cliente (`functions/src/booking/coupons.ts:181`) filtra por estado en la consulta o usa `count()`.",
+   "Tests de la paginación (primera página, Ver más, fin) y del caché del catálogo. `npm run check` pasa."
+  ],
+  "labels": [
+   "Frontend",
+   "Firestore",
+   "OpenSpec"
+  ],
+  "spec": "citas-cliente",
+  "figma": [],
+  "ready": true,
+  "blocker": null,
+  "deps": [],
+  "adapt": null
  }
 ]
