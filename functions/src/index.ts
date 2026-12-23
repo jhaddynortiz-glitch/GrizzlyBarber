@@ -70,6 +70,10 @@ import {
 } from './barber/blockRules.js';
 import { parseExtraDay, setExtraDay as setExtraDayInDb } from './barber/extraDays.js';
 import {
+  parseWeeklySchedule,
+  setWeeklySchedule as setWeeklyScheduleInDb,
+} from './barber/weeklySchedule.js';
+import {
   parseUpdateBarberProfile,
   updateBarberProfile as updateBarberProfileInDb,
 } from './barber/profile.js';
@@ -572,6 +576,27 @@ export const setExtraDay = onCall(async (request) => {
     await auditIfAdmin(actor.adminId, 'set-barber-extra-day', `barbers/${actor.barberId}`, {
       date: input.date,
       hours: input.hours,
+    });
+    return res;
+  } catch (error) {
+    throw toHttps(error);
+  }
+});
+
+/** El barbero o admin actualiza el horario semanal base (`schedule` Lun–Dom). */
+export const setWeeklySchedule = onCall(async (request) => {
+  const actor = requireBarberOrAdmin(request, request.data);
+  const schedule = parseWeeklySchedule(request.data);
+  if (!schedule) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Revisa el horario semanal: horas en punto entre 6 y 23.',
+    );
+  }
+  try {
+    const res = await setWeeklyScheduleInDb(db, actor.barberId, schedule);
+    await auditIfAdmin(actor.adminId, 'set-barber-weekly-schedule', `barbers/${actor.barberId}`, {
+      schedule,
     });
     return res;
   } catch (error) {

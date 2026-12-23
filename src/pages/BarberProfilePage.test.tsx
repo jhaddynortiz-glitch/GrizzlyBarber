@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   unblockHour: vi.fn(() => Promise.resolve()),
   setDayInactive: vi.fn(() => Promise.resolve()),
   setExtraDay: vi.fn(() => Promise.resolve()),
+  saveWeeklySchedule: vi.fn(() => Promise.resolve()),
   saveOffering: vi.fn(() => Promise.resolve()),
   createService: vi.fn(() => Promise.resolve({ serviceId: 'corte-mascarilla' })),
   uploadServiceImage: vi.fn(() => Promise.resolve('https://example.com/service.jpg')),
@@ -47,6 +48,7 @@ vi.mock('@/services/barberProfileService', async (importOriginal) => ({
   unblockHour: api.unblockHour,
   setDayInactive: api.setDayInactive,
   setExtraDay: api.setExtraDay,
+  saveWeeklySchedule: api.saveWeeklySchedule,
   saveOffering: api.saveOffering,
   createService: api.createService,
   uploadBarberImage: api.uploadBarberImage,
@@ -314,6 +316,24 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     expect(api.setExtraDay).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Guardar igual' }));
     expect(api.setExtraDay).toHaveBeenCalledWith('2026-11-24', { start: 14, end: 16 });
+  });
+
+  it('Mi horario semanal: marca día en descanso, avisa si hay cita futura y guarda', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Mi horario semanal' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Mi horario semanal' });
+    // Martes tiene cita a las 17:00 · Juan Pepe; lo pasamos a Descansa
+    const tuesdaySwitch = within(sheet).getByRole('switch', { name: 'Martes' });
+    await userEvent.click(tuesdaySwitch);
+    expect(tuesdaySwitch).not.toBeChecked();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar horario semanal' }));
+    expect(within(sheet).getByRole('alert')).toHaveTextContent(/reserva activa futura/);
+    expect(api.saveWeeklySchedule).not.toHaveBeenCalled();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar igual' }));
+    expect(api.saveWeeklySchedule).toHaveBeenCalledWith(
+      expect.objectContaining({ '2': null }),
+      undefined,
+    );
   });
 
   it('motivo propio y horas ocupadas por otro motivo', async () => {

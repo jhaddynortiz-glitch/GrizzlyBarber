@@ -9,7 +9,8 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db } from '@/config/firestore';
 import { functions } from '@/config/functions';
 import { storage } from '@/config/storage';
-import type { Appointment, Barber, Slot, WorkHours } from '@/types';
+import { laPazDateKey } from '@/lib/boliviaTime';
+import type { Appointment, Barber, Slot, WeeklySchedule, WorkHours } from '@/types';
 import {
   blockStartsOn,
   dateAt,
@@ -150,6 +151,71 @@ export async function setExtraDay(
     }
     throw new Error('No pudimos guardar el día. Intenta de nuevo.');
   }
+}
+
+/** Guarda el horario semanal base del barbero vía Cloud Function `setWeeklySchedule`. */
+export async function saveWeeklySchedule(
+  schedule: WeeklySchedule,
+  barberId?: string,
+): Promise<void> {
+  try {
+    await httpsCallable(
+      functions,
+      'setWeeklySchedule',
+    )({ schedule, ...(barberId ? { barberId } : {}) });
+  } catch (error) {
+    if (
+      error instanceof FirebaseError &&
+      ['functions/invalid-argument', 'functions/permission-denied', 'functions/not-found'].includes(
+        error.code,
+      )
+    ) {
+      throw new Error(error.message);
+    }
+    throw new Error('No pudimos guardar el horario semanal. Intenta de nuevo.');
+  }
+}
+
+/** Construye el mapa `'0'..'6'` inicial a partir del horario efectivo actual del barbero. */
+export function initialWeeklySchedule(barber: ScheduleSource): WeeklySchedule {
+  const out = {} as WeeklySchedule;
+  for (const key of ['0', '1', '2', '3', '4', '5', '6'] as const) {
+    out[key] = hoursOn(barber, Number(key));
+  }
+  return out;
+}
+
+/** Citas activas y retenciones vigentes (desde hoy) que quedan fuera de `nextSchedule`. */
+export function weeklyScheduleConflicts(
+  appointments: Appointment[],
+  slots: Pick<Slot, 'date' | 'startTime' | 'status' | 'heldUntil'>[],
+  nextSchedule: WeeklySchedule,
+  now: Date,
+): { appointments: Appointment[]; holdsCount: number; total: number } {
+  const today = laPazDateKey(now);
+  const outside = (date: string, time: string) => {
+    const h = nextSchedule[String(dateAt(date).getDay())] ?? null;
+    return h === null || hourOf(time) < h.start || hourOf(time) >= h.end;
+  };
+  const affectedAppts = appointments.filter(
+    (a) =>
+      a.date >= today &&
+      ACTIVE_APPT_STATUSES.has(a.status) &&
+      (outside(a.date, a.startTime) || (a.extraSlots ?? []).some((t) => outside(a.date, t))),
+  );
+  const holdsCount = slots.filter(
+    (s) =>
+      s.date >= today &&
+      s.status === 'held' &&
+      s.heldUntil !== null &&
+      s.heldUntil.getTime() > now.getTime() &&
+      outside(s.date, s.startTime),
+  ).length;
+  return {
+    appointments: affectedAppts,
+    holdsCount,
+    total: affectedAppts.length + holdsCount,
+  };
 }
 
 /** Crea o edita la oferta de un servicio (Function `setOffering`, valida en el servidor). */

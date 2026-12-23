@@ -4,6 +4,7 @@ import { BlockRulesSheet, type BlockRuleSaved } from '@/components/barber-profil
 import { ExtraDayPanel } from '@/components/barber-profile/ExtraDayPanel';
 import { HourBlockActions } from '@/components/barber-profile/HourBlockActions';
 import { OfferingSheet } from '@/components/barber-profile/OfferingSheet';
+import { WeeklyScheduleSheet } from '@/components/barber-profile/WeeklyScheduleSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { Button } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
@@ -66,6 +67,7 @@ export function AdminBarberServicesTab({ barberId }: { barberId: string }) {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [selectedHour, setSelectedHour] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [editing, setEditing] = useState<{
     service?: ServiceItem;
     current?: { price: number; durationMinutes: number; active: boolean };
@@ -334,6 +336,7 @@ export function AdminBarberServicesTab({ barberId }: { barberId: string }) {
           }
           onClearSelection={() => setSelectedHour(null)}
           onOpenRecurring={() => setRulesOpen(true)}
+          onOpenWeekly={() => setWeeklyOpen(true)}
         />
       </section>
 
@@ -435,6 +438,21 @@ export function AdminBarberServicesTab({ barberId }: { barberId: string }) {
                       : ''
                   }`,
             });
+          }}
+        />
+      )}
+
+      {weeklyOpen && (
+        <WeeklyScheduleSheet
+          barber={barber}
+          barberId={barberId}
+          appointments={appointments}
+          slots={slots}
+          now={now}
+          onOpenChange={setWeeklyOpen}
+          onSaved={() => {
+            setWeeklyOpen(false);
+            setNotice({ text: 'Horario semanal actualizado.' });
           }}
         />
       )}

@@ -28,6 +28,7 @@ const profileApi = vi.hoisted(() => ({
   blockHour: vi.fn(),
   unblockHour: vi.fn(),
   setExtraDay: vi.fn(),
+  saveWeeklySchedule: vi.fn(() => Promise.resolve()),
   saveOffering: vi.fn(),
   createService: vi.fn(),
 }));
@@ -290,5 +291,15 @@ describe('AdminBarberDetailPage · Agenda y Servicios', () => {
       active: false,
       barberId: 'luis',
     });
+
+    // Abrir Mi horario semanal como admin
+    await userEvent.click(screen.getByRole('button', { name: 'Mi horario semanal' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Mi horario semanal' });
+    await userEvent.click(within(sheet).getByRole('switch', { name: 'Lunes' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Guardar horario semanal' }));
+    expect(profileApi.saveWeeklySchedule).toHaveBeenCalledWith(
+      expect.objectContaining({ '1': { start: 10, end: 20 } }),
+      'luis',
+    );
   });
 });

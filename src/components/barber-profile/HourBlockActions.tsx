@@ -1,4 +1,4 @@
-import { Lock, Unlock } from 'lucide-react';
+import { CalendarClock, Lock, Unlock } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { ProfileHour } from '@/services/barberProfileService';
 
@@ -13,12 +13,14 @@ export function HourBlockActions({
   onToggleHour,
   onClearSelection,
   onOpenRecurring,
+  onOpenWeekly,
 }: {
   hour: ProfileHour | null;
   busy: boolean;
   onToggleHour: (hour: ProfileHour) => void;
   onClearSelection: () => void;
   onOpenRecurring: () => void;
+  onOpenWeekly?: () => void;
 }) {
   const canToggle =
     hour !== null && !hour.past && (hour.state === 'free' || hour.state === 'blocked');
@@ -67,6 +69,12 @@ export function HourBlockActions({
         <Lock aria-hidden className="h-4 w-4" />
         Bloqueos recurrentes
       </Button>
+      {onOpenWeekly && (
+        <Button type="button" variant="secondary" fullWidth disabled={busy} onClick={onOpenWeekly}>
+          <CalendarClock aria-hidden className="h-4 w-4" />
+          Mi horario semanal
+        </Button>
+      )}
     </div>
   );
 }

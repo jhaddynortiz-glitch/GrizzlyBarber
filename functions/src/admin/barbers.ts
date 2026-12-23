@@ -7,6 +7,7 @@ import type { Auth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { ruleForDate } from '../barber/blockRules.js';
+import { activeWorkDaysFromSchedule, type WeeklyScheduleMap } from '../barber/weeklySchedule.js';
 import { hoursOnDate, slotId, slotTimes, type ScheduleSource } from '../booking/rules.js';
 import { BookingError } from '../booking/store.js';
 import { laPazDateKey, laPazInstant } from '../booking/time.js';
@@ -15,6 +16,16 @@ import { logAdminAction } from './log.js';
 import { monthRange } from './summary.js';
 
 export type BarberStatus = 'active' | 'paused' | 'inactive';
+
+const DEFAULT_INITIAL_SCHEDULE: WeeklyScheduleMap = {
+  '0': null,
+  '1': { start: 9, end: 21 },
+  '2': { start: 9, end: 21 },
+  '3': { start: 9, end: 21 },
+  '4': { start: 9, end: 21 },
+  '5': { start: 9, end: 21 },
+  '6': { start: 9, end: 21 },
+};
 
 const toDate = (value: unknown): Date | null =>
   value instanceof Timestamp ? value.toDate() : value instanceof Date ? value : null;
@@ -525,7 +536,16 @@ export async function assignBarber(
 
   let barberId = '';
   await db.runTransaction(async (tx) => {
-    const barbersSnap = await tx.get(db.collection('barbers'));
+    const [barbersSnap, shopSnap] = await Promise.all([
+      tx.get(db.collection('barbers')),
+      tx.get(db.doc('business_config/shop')),
+    ]);
+    const rawShopSchedule: unknown = shopSnap.exists ? shopSnap.get('schedule') : null;
+    const initialSchedule: WeeklyScheduleMap =
+      rawShopSchedule && typeof rawShopSchedule === 'object'
+        ? (rawShopSchedule as WeeklyScheduleMap)
+        : DEFAULT_INITIAL_SCHEDULE;
+    const initialWorkDays = activeWorkDaysFromSchedule(initialSchedule);
     const existingIds = new Set<string>();
 
     for (const doc of barbersSnap.docs) {
@@ -560,8 +580,8 @@ export async function assignBarber(
       specialties: [],
       shift: 'afternoon',
       hours: null,
-      workDays: [],
-      schedule: null,
+      workDays: initialWorkDays,
+      schedule: initialSchedule,
       chairNumber: input.chairNumber,
       rating: 0,
       ratingCount: 0,

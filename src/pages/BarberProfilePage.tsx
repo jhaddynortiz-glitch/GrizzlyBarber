@@ -5,6 +5,7 @@ import { EditBarberProfileSheet } from '@/components/barber-profile/EditBarberPr
 import { ExtraDayPanel } from '@/components/barber-profile/ExtraDayPanel';
 import { HourBlockActions } from '@/components/barber-profile/HourBlockActions';
 import { OfferingSheet } from '@/components/barber-profile/OfferingSheet';
+import { WeeklyScheduleSheet } from '@/components/barber-profile/WeeklyScheduleSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { AreaSwitchLink } from '@/components/layout/AreaSwitchLink';
 import { SignOutButton } from '@/components/layout/SignOutButton';
@@ -78,6 +79,7 @@ export default function BarberProfilePage() {
   const [busy, setBusy] = useState(false);
   const [togglingServiceId, setTogglingServiceId] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
@@ -368,6 +370,7 @@ export default function BarberProfilePage() {
           }
           onClearSelection={() => setSelectedHour(null)}
           onOpenRecurring={() => setRulesOpen(true)}
+          onOpenWeekly={() => setWeeklyOpen(true)}
         />
       </section>
 
@@ -488,6 +491,19 @@ export default function BarberProfilePage() {
                       : ''
                   }`,
             });
+          }}
+        />
+      )}
+      {weeklyOpen && (
+        <WeeklyScheduleSheet
+          barber={barber}
+          appointments={appointments}
+          slots={slots}
+          now={now}
+          onOpenChange={setWeeklyOpen}
+          onSaved={() => {
+            setWeeklyOpen(false);
+            setNotice({ text: 'Horario semanal actualizado.' });
           }}
         />
       )}

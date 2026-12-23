@@ -431,8 +431,16 @@ describe('lookupUserByEmail y assignBarber', () => {
       name: 'Marcos Alarcón',
       chairNumber: 4,
       active: true,
-      workDays: [],
-      schedule: null,
+      workDays: [1, 2, 3, 4, 5, 6],
+      schedule: {
+        '0': null,
+        '1': { start: 9, end: 21 },
+        '2': { start: 9, end: 21 },
+        '3': { start: 9, end: 21 },
+        '4': { start: 9, end: 21 },
+        '5': { start: 9, end: 21 },
+        '6': { start: 9, end: 21 },
+      },
       hours: null,
       offerings: {},
     });
