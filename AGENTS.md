@@ -61,6 +61,12 @@ Cada tarjeta de Trello debe contar con:
 - **Criterios de Aceptación:** Lista con viñetas de lo que debe cumplir.
 - **Etiquetas (Labels):** `Frontend`, `Firestore`, `Auth`, `UI/UX`, `OpenSpec`.
 
+### Fuente de verdad del backlog
+
+- **Trello es la única fuente de verdad** de las tarjetas: su estado, contenido y asignación se consultan y editan en el tablero (`node scripts/trello_cli.mjs show "<tarjeta>"`).
+- `docs/backlog.json` es solo una herramienta para **crear tarjetas nuevas en lote** (`node scripts/create_backlog.mjs --apply`). No se mantiene sincronizado con Trello ni refleja el backlog completo; las tarjetas creadas directamente en el tablero no se agregan ahí.
+- Antes de cargarlo, comprobar con la simulación (sin `--apply`) que solo se crearán las tarjetas nuevas.
+
 ---
 
 ## 2.1 Fuentes de Verdad
