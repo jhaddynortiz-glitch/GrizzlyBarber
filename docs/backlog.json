@@ -1269,15 +1269,23 @@
  },
  {
   "epic": "Fundación",
-  "name": "[infra] verificacion-y-carga-de-config-prod",
-  "story": "Como responsable quiero saber, antes de cada puesta a producción, qué configuración de Firestore falta en prod y cargarla sin riesgo, para que prod no quede a medias como pasó con la ubicación y el horario de la barbería (2026-12-14).",
+  "name": "[infra] checklist-y-preflight-de-prod",
+  "story": "Como responsable quiero que, antes de cada puesta a producción, una revisión automática me diga qué falta en prod (código, Functions, reglas, índices, secretos y configuración) y que la carga de datos no pise lo que se edita desde el panel, para que prod nunca quede a medias aunque sigamos haciendo cambios.",
   "acceptance": [
-   "`npm run prod:diff` compara además `business_config/shop` de `scripts/seed-data.json` con el documento de prod y lista los campos que faltan o difieren (solo lectura).",
-   "Nuevo modo `npm run seed:prod -- --only shop` (o equivalente) que escribe **solo** `business_config/shop` con merge, sin tocar servicios, barberos ni cupones y sin borrar nada.",
-   "Ambos piden la confirmación de prod (`confirm-prod`) antes de escribir y muestran qué van a cambiar.",
-   "La clave de prod se lee de `.secrets/service-account.prod.json`; si falta, el error explica cómo obtenerla.",
-   "AGENTS.md §8 actualizado para usar estos comandos en el checklist.",
-   "Tests de la comparación (campo faltante, distinto, igual) y del modo `--only shop`. `npm run check` pasa."
+   "**Contexto (2026-12-23):** prod no se despliega desde el 2026-12-15 (46 commits); faltan 27 Functions (panel admin, `toggleHourBlock`, `trackFunnelEvent`, Banco Económico); las reglas de Storage son del 2026-12-01; `business_config/shop` no tiene `bookingDays`, `holdMinutes` ni `qrVerificationMode`, y falta `business_config/loyalty`.",
+   "**Preflight derivado del código, no de listas a mano** (sigue sirviendo con los cambios futuros): `npm run prod:diff` (solo lectura) compara con prod y lista lo que falta o difiere:",
+   "  – Functions: las exportadas en `functions/src/index.ts` frente a las desplegadas (nuevas, que se borrarían, sin cambios).",
+   "  – Secretos: los declarados con `defineSecret` existen en Secret Manager de prod (p. ej. `BANECO_CONFIG`); si falta uno, **bloquea** el deploy.",
+   "  – Variables: `functions/.env.grizzly-barber-prod` sin `ALLOW_PAST_BOOKINGS=true` ni proveedor `mock`; si aparecen, **bloquea**.",
+   "  – Configuración: los documentos `business_config/*` de prod frente a un **esquema único** (Zod) compartido con las Functions que los leen: campos obligatorios que faltan, tipos inválidos y valores por defecto que se usarían.",
+   "  – Reglas de Firestore y Storage, e índices: diferencias con lo desplegado.",
+   "**Carga de configuración por campo, sin pisar el panel:** `npm run config:prod -- --set shop.holdMinutes=10` (o equivalente) escribe solo los campos indicados con merge y registro en `adminLog`; nunca reemplaza documentos completos. La configuración del día a día se edita desde el panel admin.",
+   "**`seed:prod` seguro:** en prod no borra servicios (hoy borra los que no están en `seed-data.json`, incluidos los creados desde el panel) ni pisa `business_config`; para el catálogo y la configuración en prod se usa el panel. `seed` completo queda solo para dev.",
+   "Comprobar el claim `admin` de la cuenta responsable en prod (`set-admin.mjs`) como paso del preflight (aviso si no hay ningún admin).",
+   "Todo lo que escribe en prod pide `confirm-prod` y muestra antes qué cambia. La clave de prod se lee de `.secrets/service-account.prod.json`; si falta, el error explica cómo obtenerla.",
+   "`deploy:prod` corre el preflight y se detiene ante un bloqueo. Tras desplegar índices nuevos, avisa que se están construyendo.",
+   "**Regla de trabajo para cambios futuros:** la plantilla de `tasks.md` (`openspec/config.yaml`) incluye siempre la sección \"Producción\" con: datos o configuración que cargar, secretos o variables nuevos y Functions que se borran; `/opsx-verify` la exige. `AGENTS.md` §8 se actualiza con estos comandos.",
+   "Tests de cada comparación (falta, distinto, igual), del bloqueo por secreto o variable, del modo por campo y de que `seed:prod` no borra servicios. `npm run check` pasa."
   ],
   "labels": [
    "Firestore",
