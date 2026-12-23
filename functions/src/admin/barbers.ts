@@ -596,46 +596,58 @@ export const setBarberDaySchema = z.object({
   barberId: z
     .string()
     .trim()
-    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Barbero inválido.'),
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Barbero inválido.')
+    .optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida.'),
   inactive: z.boolean(),
 });
 
 export function parseSetBarberDay(data: unknown): {
-  barberId: string;
+  barberId?: string;
   date: string;
   inactive: boolean;
 } {
   return parseWithSchema(setBarberDaySchema, data);
 }
 
-/** Marca o desmarca un día inactivo en `barbers/{id}.blockedDates` como admin (AD2, AD4, AD9). */
+/**
+ * Marca o desmarca un día inactivo en `barbers/{id}.blockedDates` (barbero dueño o admin).
+ * Depura fechas pasadas, limpia `extraDays[date]` al marcar inactivo y registra en `adminLog` si actúa un admin.
+ */
 export async function setBarberDayInactive(
   db: Firestore,
-  adminId: string,
+  adminId: string | undefined,
   input: { barberId: string; date: string; inactive: boolean },
+  now = new Date(),
 ): Promise<{ barberId: string; date: string; inactive: boolean }> {
+  const today = laPazDateKey(now);
   await db.runTransaction(async (tx) => {
     const ref = db.doc(`barbers/${input.barberId}`);
     const snap = await tx.get(ref);
     if (!snap.exists) {
       throw new BookingError('not-found', 'No encontramos a este barbero.');
     }
-    tx.update(ref, {
-      blockedDates: input.inactive
-        ? FieldValue.arrayUnion(input.date)
-        : FieldValue.arrayRemove(input.date),
-    });
-    await logAdminAction(
-      db,
-      {
-        adminId,
-        action: 'toggle-barber-day',
-        target: `barbers/${input.barberId}`,
-        details: { date: input.date, inactive: input.inactive },
-      },
-      tx,
+    const data = snap.data() as { blockedDates?: string[]; extraDays?: Record<string, unknown> };
+    const keptBlocked = (data.blockedDates ?? []).filter((d) => d >= today && d !== input.date);
+    const blockedDates = input.inactive ? [...keptBlocked, input.date].sort() : keptBlocked;
+    const keptExtra = Object.fromEntries(
+      Object.entries(data.extraDays ?? {}).filter(
+        ([d]) => d >= today && (!input.inactive || d !== input.date),
+      ),
     );
+    tx.update(ref, { blockedDates, extraDays: keptExtra });
+    if (adminId) {
+      await logAdminAction(
+        db,
+        {
+          adminId,
+          action: 'toggle-barber-day',
+          target: `barbers/${input.barberId}`,
+          details: { date: input.date, inactive: input.inactive },
+        },
+        tx,
+      );
+    }
   });
   return input;
 }

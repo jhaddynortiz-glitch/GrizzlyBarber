@@ -807,12 +807,16 @@ export const assignBarber = onCall(async (request) => {
   }
 });
 
-/** Marca o desmarca un día inactivo para un barbero como admin y registra en adminLog (AD9). */
+/** Marca o desmarca un día inactivo para un barbero (barbero dueño o admin con adminLog). */
 export const setBarberDayInactive = onCall(async (request) => {
-  const adminId = requireAdmin(request);
+  const actor = requireBarberOrAdmin(request, request.data);
   try {
     const input = parseSetBarberDay(request.data);
-    return await setBarberDayInactiveInDb(db, adminId, input);
+    return await setBarberDayInactiveInDb(db, actor.adminId ?? undefined, {
+      barberId: actor.barberId,
+      date: input.date,
+      inactive: input.inactive,
+    });
   } catch (error) {
     throw toHttps(error);
   }

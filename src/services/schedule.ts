@@ -2,6 +2,7 @@
  * Horario de los barberos (puro, sin Firebase): horario por día de la semana (horario-por-dia D1),
  * con compatibilidad con `hours` (horario-por-barbero) y con los turnos.
  */
+import { laPazDateKey } from '@/lib/boliviaTime';
 import type { Barber, Shift, WorkHours } from '@/types';
 
 /** Campos del barbero que definen su horario. */
@@ -39,9 +40,6 @@ const weekdayOf = (date: string) => {
   return new Date(y, m - 1, d).getDay();
 };
 
-const dateKey = (now: Date) =>
-  `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
 /** Horario de una fecha: el día extra si lo habilitó, si no el de su día de la semana (dia-extra-barbero D1). */
 export function hoursOnDate(barber: ScheduleSource, date: string): WorkHours | null {
   return barber.extraDays?.[date] ?? hoursOn(barber, weekdayOf(date));
@@ -70,8 +68,8 @@ export function blockStarts(source: Shift | ScheduleSource, weekday?: number): s
   return hours ? startsOf(hours) : [];
 }
 
-/** "Hoy 10:00 – 14:00" o "Hoy descansa", según el horario de hoy (horario-por-dia D3). */
+/** "Hoy 10:00 – 14:00" o "Hoy descansa", según el horario de hoy en Bolivia (horario-por-dia D3). */
 export function scheduleLabel(barber: ScheduleSource, now = new Date()): string {
-  const hours = hoursOnDate(barber, dateKey(now));
+  const hours = hoursOnDate(barber, laPazDateKey(now));
   return hours ? `Hoy ${pad(hours.start)}:00 – ${pad(hours.end)}:00` : 'Hoy descansa';
 }

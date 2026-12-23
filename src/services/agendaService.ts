@@ -22,13 +22,13 @@ import { toAppointment } from './bookingService';
 export const PAST_AGENDA_DAYS = 7;
 export const MAX_RANGE_DAYS = 31;
 
-/** Días por defecto en la agenda: 7 días anteriores, hoy y los 9 días siguientes. */
-export function agendaDefaultDays(now: Date): string[] {
+/** Días por defecto en la agenda: 7 días anteriores, hoy y los `bookingDaysCount - 1` siguientes. */
+export function agendaDefaultDays(now: Date, bookingDaysCount?: number): string[] {
   const today = laPazDateKey(now);
   const past = Array.from({ length: PAST_AGENDA_DAYS }, (_, i) =>
     addLaPazDays(today, i - PAST_AGENDA_DAYS),
   );
-  return [...past, ...bookingDays(now)];
+  return [...past, ...bookingDays(now, bookingDaysCount)];
 }
 
 /** Lista de fechas YYYY-MM-DD entre `from` y `to` (inclusive, máx. `MAX_RANGE_DAYS`). */

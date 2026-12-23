@@ -164,7 +164,7 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     renderPage();
     const hours = await screen.findByRole('list', { name: 'Horas' });
     await userEvent.click(within(hours).getByRole('button', { name: /16:00/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Bloquear solo este día' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bloquear 16:00 solo este día' }));
     expect(api.blockHour).toHaveBeenCalledWith('mateo-silva', '2026-11-24', '16:00');
     act(() =>
       emitSlots([
@@ -179,7 +179,7 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
       ]),
     );
     expect(within(hours).getByRole('button', { name: /16:00/ })).toHaveTextContent('Inactivo');
-    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear hora' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear 16:00' }));
     expect(api.unblockHour).toHaveBeenCalledWith('mateo-silva', '2026-11-24', '16:00');
   });
 
@@ -190,11 +190,11 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/cita activa/);
   });
 
-  it('sin hora elegida, "Bloquear hora" abre la hoja y guarda un bloqueo recurrente', async () => {
+  it('"Bloqueos recurrentes" abre la hoja y guarda un bloqueo recurrente', async () => {
     api.saveBlockRule.mockResolvedValue({ conflicts: 1 });
     renderPage();
     await screen.findByRole('list', { name: 'Horas' });
-    await userEvent.click(screen.getByRole('button', { name: 'Bloquear hora' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bloqueos recurrentes' }));
     const sheet = await screen.findByRole('dialog', { name: 'Bloquear hora' });
     expect(within(sheet).getByRole('radio', { name: 'Almuerzo' })).toBeChecked();
     expect(within(sheet).getByRole('radio', { name: 'Médico' })).not.toBeChecked();
@@ -235,7 +235,7 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     });
     api.saveBlockRule.mockResolvedValue({ conflicts: 0 });
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Bloquear hora' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Bloqueos recurrentes' }));
     const sheet = await screen.findByRole('dialog', { name: 'Bloquear hora' });
     expect(within(sheet).getByRole('button', { name: 'Domingo' })).toBeEnabled();
     expect(within(sheet).getByRole('button', { name: 'Miércoles' })).toBeDisabled();
@@ -280,27 +280,40 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Miércoles 25/ }));
     const work = screen.getByRole('switch', { name: 'Trabajar este día' });
     expect(work).not.toBeChecked();
-    expect(screen.queryByRole('switch', { name: 'Inactivo todo el día' })).toBeNull();
+    expect(screen.getByText('Descansas este día.')).toBeInTheDocument();
     expect(screen.getByText('No trabajas este día.')).toBeInTheDocument();
 
     await userEvent.click(work);
-    const form = screen.getByRole('form', { name: 'Horario del día extra' });
+    const form = screen.getByRole('form', { name: 'Horario del día' });
     await userEvent.selectOptions(within(form).getByLabelText('Desde'), '10');
     await userEvent.selectOptions(within(form).getByLabelText('Hasta'), '18');
-    await userEvent.click(within(form).getByRole('button', { name: 'Habilitar día' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Guardar horario' }));
     expect(api.setExtraDay).toHaveBeenCalledWith('2026-11-25', { start: 10, end: 18 });
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Habilitaste este día de 10:00 a 18:00.',
-    );
+    expect(await screen.findByRole('status')).toHaveTextContent('Horario guardado: 10:00 a 18:00.');
 
     act(() => emitBarber({ ...weekly, extraDays: { '2026-11-25': { start: 10, end: 18 } } }));
-    expect(screen.getByText('Atiendes de 10:00 a 18:00 solo este día.')).toBeInTheDocument();
+    expect(screen.getByText('Horario especial solo este día: 10:00 a 18:00.')).toBeInTheDocument();
     const hours = screen.getByRole('list', { name: 'Horas' });
     expect(within(hours).getAllByRole('button')).toHaveLength(8);
     expect(screen.getByRole('button', { name: /^Miércoles 25, 8 cupos/ })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Trabajar este día' }));
     expect(api.setExtraDay).toHaveBeenLastCalledWith('2026-11-25', null);
+  });
+
+  it('día laboral: permite ampliar, recortar con aviso de cita y volver al horario habitual', async () => {
+    renderPage();
+    await screen.findByRole('list', { name: 'Horas' });
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar horario' }));
+    const form = screen.getByRole('form', { name: 'Horario del día' });
+    // Recorta a 14:00–16:00 dejando fuera la cita de 17:00 · Juan Pepe
+    await userEvent.selectOptions(within(form).getByLabelText('Desde'), '14');
+    await userEvent.selectOptions(within(form).getByLabelText('Hasta'), '16');
+    await userEvent.click(within(form).getByRole('button', { name: 'Guardar horario' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('17:00 · Juan Pepe');
+    expect(api.setExtraDay).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar igual' }));
+    expect(api.setExtraDay).toHaveBeenCalledWith('2026-11-24', { start: 14, end: 16 });
   });
 
   it('motivo propio y horas ocupadas por otro motivo', async () => {
@@ -319,10 +332,10 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
     // Martes 24: la hora bloqueada muestra su motivo y no se desbloquea desde la grilla.
     await userEvent.click(within(hours).getByRole('button', { name: /16:00/ }));
     expect(within(hours).getByRole('button', { name: /16:00/ })).toHaveTextContent('Almuerzo');
-    expect(screen.getByRole('button', { name: 'Bloquear solo este día' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Bloquear 16:00 solo este día' })).toBeDisabled();
     expect(screen.getByText(/Bloqueada por Almuerzo/)).toBeInTheDocument();
-    await userEvent.click(within(hours).getByRole('button', { name: /16:00/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Bloquear hora' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Soltar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bloqueos recurrentes' }));
     const sheet = await screen.findByRole('dialog', { name: 'Bloquear hora' });
     await userEvent.click(within(sheet).getByRole('button', { name: /Añadir/ }));
     await userEvent.type(within(sheet).getByLabelText(/Nuevo motivo/), 'Gimnasio');
@@ -388,10 +401,10 @@ describe('Perfil del barbero (Figma 41:16709)', () => {
 
   it('día con cita: avisa antes de marcarlo inactivo', async () => {
     renderPage();
-    await userEvent.click(await screen.findByRole('switch', { name: /Inactivo todo el día/ }));
+    await userEvent.click(await screen.findByRole('switch', { name: 'Trabajar este día' }));
     expect(screen.getByRole('alert')).toHaveTextContent('17:00 · Juan Pepe');
     expect(api.setDayInactive).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Marcar inactivo igual' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Desactivar igual' }));
     expect(api.setDayInactive).toHaveBeenCalledWith('mateo-silva', '2026-11-24', true);
   });
 

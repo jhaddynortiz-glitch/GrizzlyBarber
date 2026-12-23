@@ -3,15 +3,10 @@
  * Reloj de 1 minuto: los bloques de hoy desaparecen al empezar y las retenciones vencen.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useBookingDays } from './useBookingDays';
 import { useNow } from './useNow';
-import {
-  BOOKING_DAYS,
-  bookingDays,
-  watchTakenSlots,
-  weekAvailability,
-} from '@/services/availabilityService';
+import { bookingDays, watchTakenSlots, weekAvailability } from '@/services/availabilityService';
 import type { DayAvailability } from '@/services/availabilityService';
-import { getShop } from '@/services/shopService';
 import type { Barber, Slot } from '@/types';
 import type { Section } from './useSection';
 
@@ -24,18 +19,7 @@ export function useAvailability(
   ownAppointmentId: string | null = null,
 ): Section<DayAvailability[]> {
   const now = useNow(60_000);
-  const [daysCount, setDaysCount] = useState(BOOKING_DAYS);
-  useEffect(() => {
-    let active = true;
-    getShop()
-      .then((shop) => {
-        if (active && shop?.bookingDays) setDaysCount(shop.bookingDays);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const daysCount = useBookingDays();
   const days = bookingDays(now, daysCount);
   const daysKey = days.join(',');
   const [attempt, setAttempt] = useState(0);

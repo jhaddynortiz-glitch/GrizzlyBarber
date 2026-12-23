@@ -1,8 +1,8 @@
 /**
- * Día extra: el barbero habilita un día de descanso para una eventualidad (por ejemplo, un
- * reemplazo), con su horario, solo esa fecha. Diseño: openspec/changes/dia-extra-barbero D1–D2.
+ * Día / horario especial: el barbero o admin habilita un día de descanso o ajusta el horario
+ * puntual de cualquier día dentro de la ventana de reservas.
  */
-import type { Firestore } from 'firebase-admin/firestore';
+import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import {
   BOOKING_DAYS,
   hoursOn,
@@ -38,28 +38,86 @@ export function parseExtraDay(data: unknown): ExtraDayInput | null {
   return { date, hours: parsed };
 }
 
-/** Días extra resultantes (sin fechas pasadas), o un mensaje de error. */
+/** Días extra y `blockedDates` resultantes (sin fechas pasadas), o un mensaje de error. */
 export function applyExtraDay(
-  barber: Pick<BarberData, 'shift' | 'hours' | 'workDays' | 'schedule' | 'extraDays'>,
+  barber: Pick<
+    BarberData,
+    'shift' | 'hours' | 'workDays' | 'schedule' | 'extraDays' | 'blockedDates'
+  >,
   input: ExtraDayInput,
   today: string,
   bookingDays = BOOKING_DAYS,
-): { extraDays: Record<string, WorkHours> } | { error: string } {
+): { extraDays: Record<string, WorkHours>; blockedDates: string[] } | { error: string } {
   const windowDays = parseBookingDays(bookingDays);
   const kept = Object.fromEntries(
     Object.entries(barber.extraDays ?? {}).filter(([d]) => d >= today && d !== input.date),
   );
-  if (input.hours === null) return { extraDays: kept };
+  const keptBlocked = (barber.blockedDates ?? []).filter((d) => d >= today);
+  if (input.hours === null) {
+    return { extraDays: kept, blockedDates: keptBlocked };
+  }
   if (input.date < today || input.date > addDays(today, windowDays - 1)) {
     return { error: `Solo puedes habilitar hoy o los ${windowDays - 1} días siguientes.` };
   }
-  if (hoursOn(barber, weekdayOf(input.date)) !== null) {
-    return { error: 'Ese día ya trabajas según tu horario.' };
-  }
-  return { extraDays: { ...kept, [input.date]: input.hours } };
+  return {
+    extraDays: { ...kept, [input.date]: input.hours },
+    blockedDates: keptBlocked.filter((d) => d !== input.date),
+  };
 }
 
-/** Guarda el día extra. Al desactivarlo devuelve las citas confirmadas que quedan ese día. */
+const ACTIVE_APPT_STATUSES = ['confirmed', 'awaiting_payment', 'payment_review'] as const;
+
+const hourOfTime = (time: string) => Number(time.split(':')[0]);
+
+const isOutsideHours = (time: string, hours: WorkHours | null) =>
+  hours === null || hourOfTime(time) < hours.start || hourOfTime(time) >= hours.end;
+
+async function countConflictsOutsideHours(
+  db: Firestore,
+  barberId: string,
+  date: string,
+  resultingHours: WorkHours | null,
+  now: Date,
+): Promise<number> {
+  const [apptsSnap, slotsSnap] = await Promise.all([
+    db
+      .collection('appointments')
+      .where('barberId', '==', barberId)
+      .where('date', '==', date)
+      .where('status', 'in', [...ACTIVE_APPT_STATUSES])
+      .get(),
+    db.collection('slots').where('barberId', '==', barberId).where('date', '==', date).get(),
+  ]);
+
+  let count = 0;
+  for (const doc of apptsSnap.docs) {
+    const data = doc.data() as { startTime?: string; extraSlots?: string[] };
+    const times = [data.startTime, ...(data.extraSlots ?? [])].filter(
+      (t): t is string => typeof t === 'string',
+    );
+    if (times.some((t) => isOutsideHours(t, resultingHours))) count += 1;
+  }
+
+  for (const doc of slotsSnap.docs) {
+    const data = doc.data() as {
+      status?: string;
+      heldUntil?: Timestamp | null;
+      startTime?: string;
+    };
+    if (
+      data.status === 'held' &&
+      data.heldUntil instanceof Timestamp &&
+      data.heldUntil.toMillis() > now.getTime() &&
+      typeof data.startTime === 'string' &&
+      isOutsideHours(data.startTime, resultingHours)
+    ) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/** Guarda o limpia el horario especial. Devuelve las citas/retenciones activas fuera del nuevo rango. */
 export async function setExtraDay(
   db: Firestore,
   barberId: string,
@@ -67,23 +125,28 @@ export async function setExtraDay(
   now = new Date(),
 ): Promise<{ appointments: number }> {
   const ref = db.doc(`barbers/${barberId}`);
+  let resultingHours: WorkHours | null = input.hours;
   await db.runTransaction(async (tx) => {
     const [snap, shopSnap] = await Promise.all([
       tx.get(ref),
       tx.get(db.doc('business_config/shop')),
     ]);
     if (!snap.exists) throw new BookingError('not-found', 'Tu perfil de barbero no existe.');
+    const barberData = snap.data() as BarberData;
     const bookingDays = parseBookingDays(shopSnap.get('bookingDays'));
-    const result = applyExtraDay(snap.data() as BarberData, input, laPazDateKey(now), bookingDays);
+    const result = applyExtraDay(barberData, input, laPazDateKey(now), bookingDays);
     if ('error' in result) throw new BookingError('invalid', result.error);
-    tx.update(ref, { extraDays: result.extraDays });
+    if (input.hours === null) {
+      resultingHours = hoursOn(barberData, weekdayOf(input.date));
+    }
+    tx.update(ref, { extraDays: result.extraDays, blockedDates: result.blockedDates });
   });
-  if (input.hours !== null) return { appointments: 0 };
-  const confirmed = await db
-    .collection('appointments')
-    .where('barberId', '==', barberId)
-    .where('date', '==', input.date)
-    .where('status', '==', 'confirmed')
-    .get();
-  return { appointments: confirmed.size };
+  const appointments = await countConflictsOutsideHours(
+    db,
+    barberId,
+    input.date,
+    resultingHours,
+    now,
+  );
+  return { appointments };
 }

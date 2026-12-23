@@ -1,25 +1,17 @@
-import {
-  AlertTriangle,
-  Check,
-  Loader2,
-  Lock,
-  Pencil,
-  Scissors,
-  Star,
-  Unlock,
-  User,
-} from 'lucide-react';
+import { Check, Loader2, Pencil, Scissors, Star, User } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { BlockRulesSheet, type BlockRuleSaved } from '@/components/barber-profile/BlockRulesSheet';
 import { EditBarberProfileSheet } from '@/components/barber-profile/EditBarberProfileSheet';
 import { ExtraDayPanel } from '@/components/barber-profile/ExtraDayPanel';
+import { HourBlockActions } from '@/components/barber-profile/HourBlockActions';
 import { OfferingSheet } from '@/components/barber-profile/OfferingSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { AreaSwitchLink } from '@/components/layout/AreaSwitchLink';
 import { SignOutButton } from '@/components/layout/SignOutButton';
 import { LegalLinks } from '@/components/legal/LegalLinks';
-import { Button, Toggle } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
+import { useBookingDays } from '@/hooks/useBookingDays';
 import { useCatalog } from '@/hooks/useCatalog';
 import { useNow } from '@/hooks/useNow';
 import { cn } from '@/lib/cn';
@@ -63,7 +55,8 @@ export default function BarberProfilePage() {
   const [catalogVersion, setCatalogVersion] = useState(0);
   const catalog = useCatalog(catalogVersion);
   const now = useNow(30_000);
-  const days = bookingDays(now);
+  const bookingDaysCount = useBookingDays();
+  const days = bookingDays(now, bookingDaysCount);
   const daysKey = days.join(',');
   const barberId =
     catalog.status === 'ready'
@@ -77,7 +70,6 @@ export default function BarberProfilePage() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [selectedHour, setSelectedHour] = useState<string | null>(null);
-  const [confirmInactive, setConfirmInactive] = useState(false);
   const [editing, setEditing] = useState<{
     service?: ServiceItem;
     current?: Barber['offerings'][string];
@@ -166,17 +158,7 @@ export default function BarberProfilePage() {
     );
   };
 
-  const toggleInactive = (on: boolean) => {
-    if (on && day.confirmed.length > 0 && !confirmInactive) {
-      setConfirmInactive(true);
-      return;
-    }
-    setConfirmInactive(false);
-    run(() => setDayInactive(barberId, day.date, on));
-  };
-
   const services = catalog.data.services;
-  const canToggleHour = hour && !hour.past && (hour.state === 'free' || hour.state === 'blocked');
 
   return (
     <div className="flex flex-col gap-6">
@@ -230,56 +212,27 @@ export default function BarberProfilePage() {
 
       <section aria-labelledby="days-title" className="flex flex-col gap-4">
         <SectionTitle id="days-title">Disponibilidad de días</SectionTitle>
-        {day.restDay ? (
-          <ExtraDayPanel
-            key={day.date}
-            day={day}
-            busy={busy}
-            onSave={(hours) =>
-              run(
-                () => setExtraDay(day.date, hours),
-                hours
-                  ? `Habilitaste este día de ${pad(hours.start)}:00 a ${pad(hours.end)}:00.`
-                  : 'Desactivaste el día extra.',
-              )
-            }
-          />
-        ) : (
-          <Toggle
-            label="Inactivo todo el día"
-            description="Los clientes no podrán reservar este día."
-            checked={day.inactive}
-            disabled={busy}
-            onCheckedChange={toggleInactive}
-          />
-        )}
-        {confirmInactive && (
-          <div role="alert" className="flex flex-col gap-2 rounded-xl bg-error/10 p-4 text-sm">
-            <p className="flex items-center gap-2 font-semibold text-on-surface">
-              <AlertTriangle aria-hidden className="h-4 w-4 text-error" />
-              Este día tiene{' '}
-              {day.confirmed.length === 1
-                ? '1 cita confirmada'
-                : `${day.confirmed.length} citas confirmadas`}
-            </p>
-            <ul className="list-inside list-disc text-on-surface-variant">
-              {day.confirmed.map((a) => (
-                <li key={a.id}>
-                  {a.startTime} · {a.clientName || 'Cliente'}
-                </li>
-              ))}
-            </ul>
-            <p className="text-on-surface-variant">No se cancelan: debes atenderlas igual.</p>
-            <div className="grid grid-cols-2 gap-2">
-              <Button disabled={busy} onClick={() => toggleInactive(true)}>
-                Marcar inactivo igual
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => setConfirmInactive(false)}>
-                Volver
-              </Button>
-            </div>
-          </div>
-        )}
+        <ExtraDayPanel
+          key={day.date}
+          day={day}
+          busy={busy}
+          onToggleInactive={(inactive) =>
+            run(
+              () => setDayInactive(barberId, day.date, inactive),
+              inactive ? 'Día marcado como inactivo.' : 'Día habilitado nuevamente.',
+            )
+          }
+          onSaveExtra={(hours) =>
+            run(
+              () => setExtraDay(day.date, hours),
+              hours
+                ? `Horario guardado: ${pad(hours.start)}:00 a ${pad(hours.end)}:00.`
+                : day.restDay
+                  ? 'Desactivaste el día extra.'
+                  : 'Volviste a tu horario habitual.',
+            )
+          }
+        />
         <ul
           aria-label="Día"
           className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"
@@ -297,7 +250,6 @@ export default function BarberProfilePage() {
                   onClick={() => {
                     setSelectedDay(d.date);
                     setSelectedHour(null);
-                    setConfirmInactive(false);
                   }}
                   className={cn(
                     'flex h-[125px] w-[105px] flex-col items-center justify-center gap-1 rounded-xl border border-surface-high font-display',
@@ -400,51 +352,23 @@ export default function BarberProfilePage() {
             })}
           </ul>
         )}
-        <Button
-          variant="secondary"
-          fullWidth
-          disabled={busy || (hour !== null && (!canToggleHour || Boolean(hour.reason)))}
-          aria-describedby={hour?.reason ? 'rule-hint' : undefined}
-          onClick={() => {
-            if (!hour) {
-              setRulesOpen(true);
-              return;
-            }
+        <HourBlockActions
+          hour={hour}
+          busy={busy}
+          onToggleHour={(target) =>
             run(
               () =>
-                hour.state === 'blocked'
-                  ? unblockHour(barberId, day.date, hour.startTime)
-                  : blockHour(barberId, day.date, hour.startTime),
-              hour.state === 'blocked'
-                ? `Las ${hour.startTime} vuelven a estar disponibles.`
-                : `Bloqueaste las ${hour.startTime} de este día.`,
-            );
-          }}
-        >
-          {hour?.state === 'blocked' && !hour.reason ? (
-            <Unlock aria-hidden className="h-4 w-4" />
-          ) : (
-            <Lock aria-hidden className="h-4 w-4" />
-          )}
-          {!hour
-            ? 'Bloquear hora'
-            : hour.state === 'blocked' && !hour.reason
-              ? 'Desbloquear hora'
-              : 'Bloquear solo este día'}
-        </Button>
-        {hour?.reason && (
-          <p id="rule-hint" className="-mt-2 text-center text-xs text-on-surface-variant">
-            Bloqueada por {hour.reason}. Se edita en Bloquear hora (toca de nuevo la hora para
-            soltarla).
-          </p>
-        )}
-        {hour && (hour.state === 'booked' || hour.state === 'holding') && (
-          <p role="alert" className="-mt-2 text-center text-xs text-error">
-            {hour.state === 'booked'
-              ? 'Ese horario ya tiene una cita activa; no se puede bloquear.'
-              : 'Ese horario está retenido por un cliente en pago; no se puede bloquear.'}
-          </p>
-        )}
+                target.state === 'blocked'
+                  ? unblockHour(barberId, day.date, target.startTime)
+                  : blockHour(barberId, day.date, target.startTime),
+              target.state === 'blocked'
+                ? `Las ${target.startTime} vuelven a estar disponibles.`
+                : `Bloqueaste las ${target.startTime} de este día.`,
+            )
+          }
+          onClearSelection={() => setSelectedHour(null)}
+          onOpenRecurring={() => setRulesOpen(true)}
+        />
       </section>
 
       <section aria-labelledby="services-title" className="flex flex-col gap-4">

@@ -3,7 +3,7 @@
  * y oferta. Diseño: openspec/changes/perfil-barbero-pantalla/design.md D1–D4.
  */
 import { FirebaseError } from 'firebase/app';
-import { arrayRemove, arrayUnion, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db } from '@/config/firestore';
@@ -91,20 +91,18 @@ export async function unblockHour(
   }
 }
 
-export async function setDayInactive(barberId: string, date: string, inactive: boolean) {
-  await updateDoc(doc(db, 'barbers', barberId), {
-    blockedDates: inactive ? arrayUnion(date) : arrayRemove(date),
-  });
-}
-
-/** Marca o desmarca un día inactivo desde el panel admin vía Cloud Function + adminLog. */
-export async function setAdminDayInactive(
+/** Marca o desmarca un día inactivo vía Cloud Function `setBarberDayInactive`. */
+export async function setDayInactive(
   barberId: string,
   date: string,
   inactive: boolean,
+  asAdmin = false,
 ): Promise<void> {
   try {
-    await httpsCallable(functions, 'setBarberDayInactive')({ barberId, date, inactive });
+    await httpsCallable(
+      functions,
+      'setBarberDayInactive',
+    )({ date, inactive, ...(asAdmin ? { barberId } : {}) });
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -116,6 +114,15 @@ export async function setAdminDayInactive(
     }
     throw new Error('No pudimos actualizar la disponibilidad del día. Intenta de nuevo.');
   }
+}
+
+/** Marca o desmarca un día inactivo desde el panel admin vía Cloud Function + adminLog. */
+export async function setAdminDayInactive(
+  barberId: string,
+  date: string,
+  inactive: boolean,
+): Promise<void> {
+  return setDayInactive(barberId, date, inactive, true);
 }
 
 /**
@@ -249,13 +256,43 @@ export interface ProfileDay {
   inactive: boolean;
   /** Según su horario semanal descansa ese día (se puede habilitar como día extra). */
   restDay: boolean;
-  /** Horario del día extra habilitado, o `null`. */
+  /** Horario base semanal de ese día de la semana, o `null` si es descanso. */
+  baseHours: WorkHours | null;
+  /** Horario del día especial habilitado (`extraDays[date]`), o `null`. */
   extra: WorkHours | null;
+  /** Horario efectivo del día (especial o base), o `null` si no trabaja. */
+  activeHours: WorkHours | null;
   hours: ProfileHour[];
   /** Bloques libres que aún no empezaron. */
   free: number;
-  /** Citas confirmadas del día (para el aviso al marcarlo inactivo). */
+  /** Citas confirmadas del día. */
   confirmed: Appointment[];
+  /** Todas las citas activas del día (`confirmed`, `awaiting_payment`, `payment_review`). */
+  activeAppointments: Appointment[];
+  /** Retenciones activas en `slots` del día. */
+  activeHolds: { startTime: string }[];
+}
+
+const ACTIVE_APPT_STATUSES = new Set<Appointment['status']>([
+  'confirmed',
+  'awaiting_payment',
+  'payment_review',
+]);
+
+const hourOf = (time: string) => Number(time.split(':')[0]);
+
+/** Citas activas y retenciones vigentes que quedan fuera de `nextHours` (`null` = día apagado). */
+export function conflictsOutsideHours(
+  day: Pick<ProfileDay, 'activeAppointments' | 'activeHolds'>,
+  nextHours: WorkHours | null,
+): { appointments: Appointment[]; holdsCount: number; total: number } {
+  const outside = (time: string) =>
+    nextHours === null || hourOf(time) < nextHours.start || hourOf(time) >= nextHours.end;
+  const appointments = day.activeAppointments.filter(
+    (a) => outside(a.startTime) || (a.extraSlots ?? []).some(outside),
+  );
+  const holdsCount = day.activeHolds.filter((h) => outside(h.startTime)).length;
+  return { appointments, holdsCount, total: appointments.length + holdsCount };
 }
 
 /** Arma el día del perfil (pura): bloques del turno con cita, retención, bloqueo o libre. */
@@ -267,13 +304,21 @@ export function profileDay(
   now: Date,
 ): ProfileDay {
   const weekday = dateAt(date).getDay();
-  const restDay = hoursOn(barber, weekday) === null;
-  const extra = restDay ? (barber.extraDays?.[date] ?? null) : null;
-  const workable = hoursOnDate(barber, date) !== null;
+  const baseHours = hoursOn(barber, weekday);
+  const restDay = baseHours === null;
+  const extra = barber.extraDays?.[date] ?? null;
+  const activeHours = hoursOnDate(barber, date);
+  const workable = activeHours !== null;
   const inactive = (barber.blockedDates ?? []).includes(date);
   const dayAppts = appointments.filter((a) => a.date === date);
   const confirmed = dayAppts.filter((a) => a.status === 'confirmed');
+  const activeAppointments = dayAppts.filter((a) => ACTIVE_APPT_STATUSES.has(a.status));
   const daySlots = slots.filter((s) => s.date === date);
+  const activeHolds = daySlots
+    .filter(
+      (s) => s.status === 'held' && s.heldUntil !== null && s.heldUntil.getTime() > now.getTime(),
+    )
+    .map((s) => ({ startTime: s.startTime }));
 
   const hours = (workable ? blockStartsOn(barber, date) : []).map((startTime): ProfileHour => {
     const start = dateAt(date, startTime).getTime();
@@ -318,5 +363,18 @@ export function profileDay(
   const free = inactive
     ? 0
     : hours.filter((h) => h.state === 'free' && dateAt(date, h.startTime) > now).length;
-  return { date, workable, inactive, restDay, extra, hours, free, confirmed };
+  return {
+    date,
+    workable,
+    inactive,
+    restDay,
+    baseHours,
+    extra,
+    activeHours,
+    hours,
+    free,
+    confirmed,
+    activeAppointments,
+    activeHolds,
+  };
 }

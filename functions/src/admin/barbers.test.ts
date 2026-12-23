@@ -485,16 +485,40 @@ describe('setBarberDayInactive', () => {
 
   it('marca y desmarca el día en blockedDates y registra en adminLog', async () => {
     const mem = memoryDb({
-      'barbers/luis': { name: 'Luis', active: true, blockedDates: [] },
+      'barbers/luis': {
+        name: 'Luis',
+        active: true,
+        blockedDates: ['2026-11-01'],
+        extraDays: { '2026-12-18': { start: 10, end: 18 } },
+      },
     });
-    const res = await setBarberDayInactive(mem.db, 'admin-1', {
-      barberId: 'luis',
-      date: '2026-12-18',
-      inactive: true,
-    });
+    const res = await setBarberDayInactive(
+      mem.db,
+      'admin-1',
+      {
+        barberId: 'luis',
+        date: '2026-12-18',
+        inactive: true,
+      },
+      new Date('2026-12-10T14:00:00Z'),
+    );
     expect(res).toEqual({ barberId: 'luis', date: '2026-12-18', inactive: true });
     expect(mem.writes).toContain('update barbers/luis');
     expect(mem.writes).toContain('create adminLog');
+  });
+
+  it('como barbero (sin adminId) no escribe adminLog y depura fechas pasadas', async () => {
+    const mem = memoryDb({
+      'barbers/luis': { name: 'Luis', active: true, blockedDates: ['2026-11-01'] },
+    });
+    await setBarberDayInactive(
+      mem.db,
+      undefined,
+      { barberId: 'luis', date: '2026-12-18', inactive: true },
+      new Date('2026-12-10T14:00:00Z'),
+    );
+    expect(mem.writes).toContain('update barbers/luis');
+    expect(mem.writes).not.toContain('create adminLog');
   });
 
   it('lanza not-found si el barbero no existe', async () => {

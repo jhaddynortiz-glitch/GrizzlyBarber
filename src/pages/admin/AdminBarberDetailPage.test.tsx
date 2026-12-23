@@ -262,17 +262,17 @@ describe('AdminBarberDetailPage · Agenda y Servicios', () => {
     expect(await screen.findByText('Corte clásico')).toBeInTheDocument();
 
     // Marcar día inactivo con confirmación
-    await userEvent.click(screen.getByRole('switch', { name: 'Inactivo todo el día' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Marcar inactivo igual' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Trabajar este día' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Desactivar igual' }));
     expect(profileApi.setAdminDayInactive).toHaveBeenCalledWith('luis', TODAY, true);
 
     // Bloquear una hora libre (17:00) y desbloquear una bloqueada (16:00)
     await userEvent.click(screen.getByRole('button', { name: /17:00/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Bloquear solo este día' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bloquear 17:00 solo este día' }));
     expect(profileApi.blockHour).toHaveBeenCalledWith('luis', TODAY, '17:00', true);
 
     await userEvent.click(screen.getByRole('button', { name: /16:00/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear hora' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear 16:00' }));
     expect(profileApi.unblockHour).toHaveBeenCalledWith('luis', TODAY, '16:00', true);
 
     // Al seleccionar hora con cita (15:00) muestra aviso y no permite bloquear

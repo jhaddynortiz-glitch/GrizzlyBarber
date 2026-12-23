@@ -20,6 +20,7 @@ import { WalkInSheet, type WalkInService } from '@/components/agenda/WalkInSheet
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { Button, SegmentedTabs } from '@/components/ui';
 import { focusRing } from '@/components/ui/focus';
+import { useBookingDays } from '@/hooks/useBookingDays';
 import { useCatalog } from '@/hooks/useCatalog';
 import { useNow } from '@/hooks/useNow';
 import { addLaPazDays, laPazDateKey } from '@/lib/boliviaTime';
@@ -268,12 +269,15 @@ export default function BarberAgendaPage() {
   const catalog = useCatalog();
   const now = useNow(60_000);
   const todayKey = laPazDateKey(now);
+  const bookingDaysCount = useBookingDays();
   const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [rangeOpen, setRangeOpen] = useState(false);
   const days = useMemo(
     () =>
-      customRange ? agendaRangeDays(customRange.from, customRange.to) : agendaDefaultDays(now),
-    [customRange, now],
+      customRange
+        ? agendaRangeDays(customRange.from, customRange.to)
+        : agendaDefaultDays(now, bookingDaysCount),
+    [customRange, now, bookingDaysCount],
   );
   const [picked, setPicked] = useState<string | null>(null);
   const [tab, setTab] = useState('todos');
