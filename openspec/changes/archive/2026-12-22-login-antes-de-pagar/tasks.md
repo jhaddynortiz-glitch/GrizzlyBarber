@@ -22,4 +22,4 @@
 ## 5. Calidad y pruebas
 
 - [x] 5.1 `npm run check` pasa.
-- [ ] 5.2 Desplegar en pruebas (`deploy:hosting` y la función `checkCoupon`) y probar: visitante reserva pasos 1–3 (con y sin cupón), inicia sesión con email, con Google y registrándose, y vuelve al paso 4 con su selección.
+- [x] 5.2 Desplegar en pruebas (`deploy:hosting` y la función `checkCoupon`) y probar: visitante reserva pasos 1–3 (con y sin cupón), inicia sesión con email, con Google y registrándose, y vuelve al paso 4 con su selección. _Probado en local por el responsable (2026-12-22); el despliegue en pruebas queda para después._
