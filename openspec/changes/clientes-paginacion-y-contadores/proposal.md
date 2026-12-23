@@ -44,7 +44,7 @@ Abrir Usuarios, cambiar de filtro, buscar o pulsar "Ver más" vuelve a leer toda
 - **Caché de la lista en el panel** (pico del 2026-12-23: unas 12.000 lecturas en una hora al recorrer el panel recién publicado):
   - El frontend guarda en memoria, durante la sesión, cada página ya pedida, según filtro, búsqueda y cursor.
   - Volver a Usuarios, repetir un filtro o una búsqueda no vuelve a llamar a `getAdminClients` mientras la respuesta tenga menos de 2 minutos.
-  - Se invalida con el botón **Actualizar** y con las acciones del panel que cambian clientes (asignar o quitar barbero, marcar devolución).
+  - Se invalida con el botón **Actualizar** y con las acciones del panel que cambian clientes (asignar o quitar el rol de barbero).
 - **Sin cambios visibles:** la UI muestra la misma información, filtros y orden. La ficha del cliente (`getAdminClient`) no cambia.
 
 ## Datos existentes y producción

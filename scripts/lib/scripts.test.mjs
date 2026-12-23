@@ -1,5 +1,6 @@
 // @vitest-environment node
 import fs from 'node:fs';
+import { groupBy, parseBackfillArgs, planBackfill, syncClientRole } from './admin-clients.mjs';
 import { barbersToDelete, chunks, parseResetArgs } from './reset-plan.mjs';
 import { abbreviateName, reviewFromAppointment } from './reviews.mjs';
 import { describe, expect, it } from 'vitest';
@@ -389,5 +390,52 @@ describe('adminClaims', () => {
     });
     expect(adminClaims({ admin: true, beta: true }, false)).toEqual({ claims: { beta: true } });
     expect(adminClaims({ role: 'barber', barberId: 'b1' }, false).error).toMatch(/no es admin/);
+  });
+});
+
+describe('backfill-admin-clients (clientes-paginacion-y-contadores D5)', () => {
+  it('simulación por defecto; --apply escribe', () => {
+    expect(parseBackfillArgs([])).toEqual({ apply: false });
+    expect(parseBackfillArgs(['--prod', '--apply'])).toEqual({ apply: true });
+  });
+
+  it('clasifica en crear, actualizar, sin cambios y borrar (sin cuenta)', () => {
+    const existing = new Map([
+      ['igual', { name: 'A', cuts: 1, updatedAt: 'ayer' }],
+      ['cambia', { name: 'B', cuts: 1 }],
+      ['sin-cuenta', { name: 'C' }],
+    ]);
+    const built = new Map([
+      ['igual', { cuts: 1, name: 'A' }],
+      ['cambia', { name: 'B', cuts: 2 }],
+      ['nueva', { name: 'D' }],
+    ]);
+    expect(planBackfill(existing, built)).toEqual({
+      create: ['nueva'],
+      update: ['cambia'],
+      same: ['igual'],
+      remove: ['sin-cuenta'],
+    });
+  });
+
+  it('agrupa por dueño e ignora los documentos sin él', () => {
+    const g = groupBy([{ clientId: 'a' }, { clientId: 'a' }, { clientId: '' }, {}], 'clientId');
+    expect([...g.keys()]).toEqual(['a']);
+    expect(g.get('a')).toHaveLength(2);
+  });
+
+  it('syncClientRole cambia el rol solo si la fila existe', async () => {
+    const docs = new Map([['adminClients/u1', { role: 'client', name: 'Ana' }]]);
+    const db = {
+      doc: (path) => ({
+        get: async () => ({ exists: docs.has(path) }),
+        set: async (data, opts) =>
+          docs.set(path, opts?.merge ? { ...docs.get(path), ...data } : data),
+      }),
+    };
+    await syncClientRole(db, 'u1', 'barber');
+    await syncClientRole(db, 'u2', 'barber');
+    expect(docs.get('adminClients/u1')).toEqual({ role: 'barber', name: 'Ana' });
+    expect(docs.has('adminClients/u2')).toBe(false);
   });
 });

@@ -6,12 +6,14 @@
 import type { Auth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 import { z } from 'zod';
+import { logger } from 'firebase-functions/v2';
 import { ruleForDate } from '../barber/blockRules.js';
 import { activeWorkDaysFromSchedule, type WeeklyScheduleMap } from '../barber/weeklySchedule.js';
 import { hoursOnDate, slotId, slotTimes, type ScheduleSource } from '../booking/rules.js';
 import { BookingError } from '../booking/store.js';
 import { laPazDateKey, laPazInstant } from '../booking/time.js';
 import { slugOf } from '../catalog/service.js';
+import { setClientRole, type ClientRole } from './clientIndex.js';
 import { logAdminAction } from './log.js';
 import { monthRange } from './summary.js';
 
@@ -377,6 +379,18 @@ export function clientClaims(
   return claims;
 }
 
+/**
+ * Saca o devuelve a la cuenta de la lista de clientes del panel (clientes-paginacion-y-contadores
+ * D2). Un fallo no deshace el cambio de rol: se registra y la fila se repara con el script.
+ */
+async function syncClientRole(db: Firestore, uid: string, role: ClientRole) {
+  try {
+    await setClientRole(db, uid, role);
+  } catch (error) {
+    logger.warn('No se actualizó el rol en adminClients', { uid, role, error: String(error) });
+  }
+}
+
 /** Lo justo de Firebase Auth para cambiar claims (el `Auth` del Admin SDK lo cumple). */
 export interface ClaimsAuth {
   getUser(uid: string): Promise<{ customClaims?: Record<string, unknown> }>;
@@ -397,6 +411,7 @@ export async function removeBarber(
     const user = await auth.getUser(result.userId);
     if (user.customClaims?.barberId === barberId || user.customClaims?.role === 'barber') {
       await auth.setCustomUserClaims(result.userId, clientClaims(user.customClaims));
+      await syncClientRole(db, result.userId, 'client');
     }
   }
   return { removed: true, moved: result.moved };
@@ -608,6 +623,7 @@ export async function assignBarber(
     role: 'barber',
     barberId,
   });
+  await syncClientRole(db, input.uid, 'barber');
 
   return { barberId, name, chairNumber: input.chairNumber };
 }

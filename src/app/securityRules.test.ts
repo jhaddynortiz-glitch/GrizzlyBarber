@@ -49,6 +49,10 @@ describe('firestore.rules · admin', () => {
     expect(matchBlock(firestore, '/metrics_daily/')).toContain('allow read, write: if false;');
   });
 
+  it('adminClients (índice de clientes) es solo del servidor', () => {
+    expect(matchBlock(firestore, '/adminClients/')).toContain('allow read, write: if false;');
+  });
+
   it('adminLog no se lee desde la app', () => {
     expect(matchBlock(firestore, '/adminLog/')).toContain('allow read, write: if false;');
   });

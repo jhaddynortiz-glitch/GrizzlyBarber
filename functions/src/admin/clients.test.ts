@@ -4,15 +4,13 @@ import { BookingError } from '../booking/store.js';
 import {
   clientBadge,
   clientStats,
-  clientTotals,
   getAdminClientDetail,
-  listAdminClients,
-  matchesClient,
-  pageClients,
   parseAdminClientsInput,
   parseClientUid,
   recentAppointments,
+  returningPct,
   rewardAvailable,
+  toDate,
   type ClientAppointment,
   type ClientRecord,
 } from './clients.js';
@@ -75,104 +73,40 @@ describe('clientStats', () => {
 });
 
 describe('clientBadge', () => {
-  it('sigue la prioridad incompleto → premio → canceladas → nuevo → sellos', () => {
-    const stats = { cuts: 1, spent: 50, cancelled: 1, lastVisit: null };
-    expect(clientBadge(client({ incomplete: true, rewards: 1 }), MONTH)).toBe('incomplete');
-    expect(clientBadge(client({ rewards: 1, stats }), MONTH)).toBe('rewards');
-    expect(clientBadge(client({ stats, createdAt: '2026-12-05' }), MONTH)).toBe('cancelled');
-    expect(clientBadge(client({ createdAt: '2026-12-05' }), MONTH)).toBe('new');
-    expect(clientBadge(client(), MONTH)).toBe('stamps');
-  });
-});
-
-describe('matchesClient', () => {
-  const c = client();
-  it('nombre y correo sin tildes ni mayúsculas', () => {
-    expect(matchesClient(c, 'mendez')).toBe(true);
-    expect(matchesClient(c, 'CARLOS@')).toBe(true);
-    expect(matchesClient(c, 'diego')).toBe(false);
-  });
-  it('dígitos del celular, con o sin +591', () => {
-    expect(matchesClient(c, '7123')).toBe(true);
-    expect(matchesClient(c, '+591 7123')).toBe(true);
-    expect(matchesClient(c, '6999')).toBe(false);
-  });
-  it('código con o sin #GZ-', () => {
-    expect(matchesClient(c, '#GZ-0412')).toBe(true);
-    expect(matchesClient(c, 'gz-0412')).toBe(true);
-    expect(matchesClient(c, '0412')).toBe(true);
-    expect(matchesClient(c, '#GZ-0413')).toBe(false);
-  });
-  it('vacío coincide con todos', () => {
-    expect(matchesClient(c, '  ')).toBe(true);
-  });
-});
-
-describe('clientTotals', () => {
-  it('total, nuevos del mes y % que vuelven', () => {
-    const cuts = (n: number) => ({ cuts: n, spent: 0, cancelled: 0, lastVisit: null });
-    const t = clientTotals(
-      [
-        client({ uid: 'a', stats: cuts(1), createdAt: '2026-12-02' }),
-        client({ uid: 'b', stats: cuts(2) }),
-        client({ uid: 'c', stats: cuts(5) }),
-        client({ uid: 'd', stats: cuts(0), createdAt: '2026-12-20' }),
-      ],
+  const badge = (c: ClientRecord) =>
+    clientBadge(
+      {
+        incomplete: c.incomplete,
+        rewards: c.rewards,
+        cancelled: c.stats.cancelled,
+        createdAt: c.createdAt,
+      },
       MONTH,
     );
-    expect(t).toEqual({ total: 4, newThisMonth: 2, returningPct: 67 });
-  });
-  it('sin cortes, Vuelven es null', () => {
-    expect(clientTotals([client()], MONTH).returningPct).toBeNull();
+  it('sigue la prioridad incompleto → premio → canceladas → nuevo → sellos', () => {
+    const stats = { cuts: 1, spent: 50, cancelled: 1, lastVisit: null };
+    expect(badge(client({ incomplete: true, rewards: 1 }))).toBe('incomplete');
+    expect(badge(client({ rewards: 1, stats }))).toBe('rewards');
+    expect(badge(client({ stats, createdAt: '2026-12-05' }))).toBe('cancelled');
+    expect(badge(client({ createdAt: '2026-12-05' }))).toBe('new');
+    expect(badge(client())).toBe('stamps');
   });
 });
 
-describe('pageClients', () => {
-  const visit = (cuts: number, lastVisit: string | null) => ({
-    cuts,
-    spent: cuts * 50,
-    cancelled: 0,
-    lastVisit,
-  });
-  const list = [
-    client({ uid: 'a', name: 'Ana', stats: visit(3, '2026-12-01') }),
-    client({ uid: 'b', name: 'Beto', stats: visit(1, '2026-12-20'), rewards: 1 }),
-    client({ uid: 'c', name: 'Ciro', stats: visit(0, null), createdAt: '2026-12-10' }),
-    client({ uid: 'd', name: 'Dani', stats: visit(0, null), createdAt: '2026-11-01' }),
-  ];
-
-  it('ordena por última visita y luego por alta', () => {
-    const r = pageClients(list, { query: '', filter: 'all', cursor: 0 }, MONTH);
-    expect(r.clients.map((c) => c.uid)).toEqual(['b', 'a', 'c', 'd']);
-    expect(r.nextCursor).toBeNull();
-  });
-
-  it('filtros Frecuentes y Con premio, combinados con la búsqueda', () => {
-    const ids = (filter: 'frequent' | 'reward', query = '') =>
-      pageClients(list, { query, filter, cursor: 0 }, MONTH).clients.map((c) => c.uid);
-    expect(ids('frequent')).toEqual(['a']);
-    expect(ids('reward')).toEqual(['b']);
-    expect(ids('reward', 'ana')).toEqual([]);
-  });
-
-  it('páginas de 20 con cursor', () => {
-    const many = Array.from({ length: 45 }, (_, i) =>
-      client({ uid: `u${i}`, name: `C${String(i).padStart(2, '0')}`, createdAt: null }),
-    );
-    const p1 = pageClients(many, { query: '', filter: 'all', cursor: 0 }, MONTH);
-    const p3 = pageClients(many, { query: '', filter: 'all', cursor: 40 }, MONTH);
-    expect(p1.clients).toHaveLength(20);
-    expect(p1.nextCursor).toBe(20);
-    expect(p3.clients).toHaveLength(5);
-    expect(p3.nextCursor).toBeNull();
+describe('returningPct', () => {
+  it('% de los que tienen 1+ cortes con 2+, redondeado; null sin cortes', () => {
+    expect(returningPct(3, 2)).toBe(67);
+    expect(returningPct(0, 0)).toBeNull();
   });
 });
 
 describe('entradas y premios', () => {
   it('valida la búsqueda y el uid', () => {
-    expect(parseAdminClientsInput(undefined)).toEqual({ query: '', filter: 'all', cursor: 0 });
+    expect(parseAdminClientsInput(undefined)).toEqual({ query: '', filter: 'all', cursor: '' });
+    expect(parseAdminClientsInput({ cursor: 'abc_1' }).cursor).toBe('abc_1');
     expect(() => parseAdminClientsInput({ filter: 'otro' })).toThrow(BookingError);
-    expect(() => parseAdminClientsInput({ cursor: -1 })).toThrow(BookingError);
+    expect(() => parseAdminClientsInput({ cursor: 0 })).toThrow(BookingError);
+    expect(() => parseAdminClientsInput({ cursor: '../x' })).toThrow(BookingError);
     expect(parseClientUid({ uid: 'abc_123' })).toBe('abc_123');
     expect(() => parseClientUid({ uid: '../x' })).toThrow(BookingError);
   });
@@ -183,6 +117,13 @@ describe('entradas y premios', () => {
     expect(rewardAvailable({ status: 'available', expiresAt: at(60_000) }, now)).toBe(true);
     expect(rewardAvailable({ status: 'available', expiresAt: at(-60_000) }, now)).toBe(false);
     expect(rewardAvailable({ status: 'used', expiresAt: null }, now)).toBe(false);
+  });
+
+  it('toDate acepta Timestamp de cualquier copia de firebase-admin', () => {
+    const d = new Date('2026-12-01T12:00:00Z');
+    expect(toDate({ toDate: () => d })).toBe(d);
+    expect(toDate(d)).toBe(d);
+    expect(toDate('2026-12-01')).toBeNull();
   });
 
   it('últimas citas: sin liberadas, más recientes primero, máximo 10', () => {
@@ -303,51 +244,11 @@ const users = [
   authUser('luis', { customClaims: { role: 'barber', barberId: 'luis' } }),
 ];
 const auth = {
-  listUsers: (_max: number, token?: string) =>
-    Promise.resolve(
-      token
-        ? { users: users.slice(2), pageToken: undefined }
-        : { users: users.slice(0, 2), pageToken: 'p2' },
-    ),
   getUser: (uid: string) => {
     const u = users.find((x) => x.uid === uid);
     return u ? Promise.resolve(u) : Promise.reject(new Error('auth/user-not-found'));
   },
 };
-
-describe('listAdminClients', () => {
-  it('cruza Auth y users, excluye barberos y marca perfiles incompletos', async () => {
-    const r = await listAdminClients(
-      fakeDb(seed),
-      auth as never,
-      { query: '', filter: 'all', cursor: 0 },
-      now,
-    );
-    expect(r.totals).toEqual({ total: 2, newThisMonth: 2, returningPct: 100 });
-    expect(r.cutsRequired).toBe(5);
-    expect(r.clients).toEqual([
-      {
-        uid: 'carlos',
-        name: 'Carlos',
-        memberCode: '#GZ-0412',
-        phone: '+59171234567',
-        cuts: 2,
-        spent: 120,
-        cancelled: 0,
-        stamps: 2,
-        rewards: 1,
-        badge: 'rewards',
-        incomplete: false,
-      },
-      expect.objectContaining({
-        uid: 'nuevo',
-        name: 'Nuevo Google',
-        badge: 'incomplete',
-        incomplete: true,
-      }),
-    ]);
-  });
-});
 
 describe('getAdminClientDetail', () => {
   it('devuelve la ficha con métricas, tarjeta, ficha técnica y citas', async () => {

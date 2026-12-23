@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { RefreshCw, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { BarberInitials } from '@/components/admin/barbers/BarberStatusBadge';
 import { ClientSheet } from '@/components/admin/clients/ClientSheet';
@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { formatPhone } from '@/lib/phone';
 import {
   fetchAdminClients,
+  invalidateAdminClients,
   type AdminClientRow,
   type ClientFilter,
   type ClientTotals,
@@ -28,7 +29,7 @@ type Loaded =
       totals: ClientTotals;
       cutsRequired: number;
       clients: AdminClientRow[];
-      nextCursor: number | null;
+      nextCursor: string | null;
       loadingMore: boolean;
     };
 
@@ -114,7 +115,7 @@ export default function AdminClientsPage() {
   const latest = useRef(key);
   useEffect(() => {
     latest.current = key;
-    fetchAdminClients({ query, filter, cursor: 0 }).then(
+    fetchAdminClients({ query, filter, cursor: '' }).then(
       (page) =>
         latest.current === key && setLoaded({ key, status: 'ready', ...page, loadingMore: false }),
       (error: unknown) =>
@@ -130,6 +131,11 @@ export default function AdminClientsPage() {
   const state: Loaded | { status: 'loading' } =
     loaded?.key === key ? loaded : { status: 'loading' };
   const reload = () => setAttempt((n) => n + 1);
+  /** Actualizar: descarta lo guardado y vuelve a pedir la primera página. */
+  const refresh = () => {
+    invalidateAdminClients();
+    reload();
+  };
 
   const loadMore = () => {
     if (state.status !== 'ready' || state.nextCursor === null) return;
@@ -157,7 +163,21 @@ export default function AdminClientsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="font-display text-2xl font-bold uppercase text-on-surface">Usuarios</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-display text-2xl font-bold uppercase text-on-surface">Usuarios</h1>
+        <button
+          type="button"
+          onClick={refresh}
+          disabled={state.status === 'loading'}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-display text-sm font-semibold text-primary disabled:opacity-50',
+            focusRing,
+          )}
+        >
+          <RefreshCw aria-hidden className="h-4 w-4" />
+          Actualizar
+        </button>
+      </div>
 
       <div className="grid grid-cols-3 gap-2" aria-label="Totales de clientes">
         <Total label="Total" value={totals ? String(totals.total) : '—'} />

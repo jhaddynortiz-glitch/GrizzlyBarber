@@ -55,16 +55,16 @@ Siempre se escriben `lastVisit` y `createdAt`, aunque sea con `""`, porque Fires
 
 ### D2. Recalcular, no incrementar
 
-Los disparadores de Firestore pueden entregarse más de una vez, y un `increment` duplicado descuadraría los contadores para siempre. Por eso cada evento **recalcula** la parte afectada de la fila desde su fuente y la escribe con `set(..., { merge: true })`, de forma idempotente:
+Los disparadores de Firestore pueden entregarse más de una vez, y un `increment` duplicado descuadraría los contadores para siempre. Por eso cada evento **recalcula la fila completa** del cliente desde su fuente (`rebuildClientRow`: su cuenta de Auth, su `users`, sus citas `where clientId ==` y sus premios `where userId ==`, unas decenas de lecturas) y la reemplaza, de forma idempotente. Recalcular toda la fila, y no solo la parte afectada, es igual de barato a esta escala, evita filas a medias y repara cualquier desfase anterior. Lo que cambia entre disparadores es **cuándo** se recalcula:
 
-- **Citas:** `onDocumentWritten('appointments/{id}')`. Solo actúa si cambia algo que cuenta para `clientStats`: el estado entra o sale de `completed` o de cancelada por el cliente, o cambian el precio, la fecha o el `clientId`. En ese caso lee las citas del cliente (`where clientId ==`), que son decenas, y recalcula los contadores. Las citas sin `clientId`, como los walk-ins, se ignoran.
-- **Premios:** `onDocumentWritten('rewards/{id}')`. Lee los premios del usuario y recalcula `rewardExpiries`, `rewardsNextExpiry` y `hasReward`.
-- **Perfil:** `onDocumentWritten('users/{uid}')`. Copia nombre, correo, celular, código, proveedor, alta y sellos, pone `incomplete: false` y recalcula `searchKeys`. Si el `users` se borra, `incomplete: true`.
-- **Cuenta:** `auth.user().onCreate` / `onDelete` (API v1 de `firebase-functions`, porque v2 solo ofrece disparadores bloqueantes que exigen Identity Platform). Al crear la cuenta, crea la fila si no existe, con los datos de Auth y `incomplete: true`; al borrarla, borra la fila.
-- **Rol:** `assignBarber` pone `role: 'barber'` y `removeBarber` pone `'client'`. `set-barber.mjs` hace lo mismo desde el script.
-- **Vencimiento de premios:** `onSchedule('every day 00:10', America/La_Paz)` busca las filas con `rewardsNextExpiry <= ahora` y las recalcula.
+- **Citas:** `onDocumentWritten('appointments/{id}')`. Solo actúa si cambia algo que cuenta para `clientStats`: el estado entra o sale de `completed` o de cancelada por el cliente, o cambian el precio, la fecha o el `clientId`. Las citas sin `clientId`, como los walk-ins, se ignoran.
+- **Premios:** `onDocumentWritten('rewards/{id}')`. Recalcula al dueño del premio (antes y después de la escritura).
+- **Perfil:** `onDocumentWritten('users/{uid}')`. Solo si cambia un dato que se copia a la fila: nombre, correo, celular, código, proveedor, alta o sellos, o si el perfil se crea o se borra (`incomplete`).
+- **Cuenta:** `auth.user().onCreate` / `onDelete` (API v1 de `firebase-functions`, porque v2 solo ofrece disparadores bloqueantes que exigen Identity Platform). Al crear la cuenta, crea su fila (con `incomplete: true` si todavía no tiene perfil); al borrarla, borra la fila. Si una reconstrucción no encuentra la cuenta en Auth, también borra la fila.
+- **Rol:** `assignBarber` pone `role: 'barber'` y `removeBarber` pone `'client'`, solo si la fila ya existe (`setClientRole`); un fallo ahí no deshace el cambio de rol, queda en el log. `set-barber.mjs` y `reset-data.mjs` hacen lo mismo desde los scripts.
+- **Vencimiento de premios:** `onSchedule('10 0 * * *', America/La_Paz)` busca las filas con `rewardsNextExpiry <= ahora` y las recalcula.
 
-Toda la construcción vive en un único módulo puro, `admin/clientIndex.ts` (`buildClientRow`, `searchKeysFor`, `rewardFields`), que comparten los disparadores y el script de carga.
+Todo vive en `admin/clientIndex.ts`: la construcción pura (`buildClientRow`, `searchKeysFor`, `normalizeClientQuery`, `rewardFields`), los filtros de qué escrituras cuentan (`appointmentChangeUids`, `profileChanged`, `rewardChangeUids`), la escritura (`rebuildClientRow`, `setClientRole`, `refreshExpiredRewards`) y la lista paginada (`listAdminClients`). El script de carga usa la misma construcción, compilada en `functions/lib`. Las Functions nuevas son `indexClientOnAppointment`, `indexClientOnReward`, `indexClientOnProfile`, `indexClientOnSignup`, `unindexClientOnDelete` y `refreshClientRewards`.
 
 _Alternativa descartada:_ actualizar los contadores dentro de cada Function que completa, cancela o crea premios. Son muchos puntos (completar, cancelar, cancelar por el barbero, inasistencia, liberar, expirar, revisar pago…) y es fácil olvidar uno. Los disparadores cubren cualquier escritura, incluso las de scripts.
 
@@ -123,7 +123,7 @@ Son unas 150 claves por cliente. Es almacenamiento de índice, no lecturas.
 - **Idempotente:** sobreescribe la fila completa, de modo que también sirve para reparar.
 - **No toca otras colecciones.**
 
-Se agrega `reset-data.mjs` para borrar también `adminClients` en dev, porque si no quedarían filas huérfanas.
+`reset-data.mjs` (solo dev) conserva las cuentas y los perfiles, así que también conserva sus filas: al borrar las citas, los disparadores recalculan los contadores. A los barberos que pierden el rol les pone `role: 'client'`, y al final recuerda correr la carga si algo no cuadra.
 
 ### D6. Caché de la lista en el panel
 
@@ -134,7 +134,7 @@ Aunque cada página lea unos 20 documentos, el panel repite las mismas llamadas 
 - **Vigencia:** 2 minutos (`CLIENTS_CACHE_MS`). Pasado ese tiempo, la siguiente visita vuelve a pedir.
 - **Invalidación:**
   - botón **Actualizar** en `AdminClientsPage`, que borra el caché y recarga la primera página;
-  - `invalidateAdminClients()`, que llaman las acciones del panel que cambian clientes (asignar o quitar barbero, marcar devolución);
+  - `invalidateAdminClients()`, que llaman las acciones del panel que cambian clientes (asignar o quitar el rol de barbero; la devolución de un adelanto no cambia nada de la lista);
   - cerrar sesión.
 - **Pedidos repetidos:** si ya hay una llamada en curso con la misma clave, se reutiliza su promesa en lugar de lanzar otra.
 
@@ -142,7 +142,7 @@ La ficha del cliente (`getAdminClient`) no se guarda en caché: es una sola lect
 
 _Alternativa descartada:_ el caché persistente de Firestore. No aplica, porque la lista llega por una Cloud Function y no por consultas del SDK.
 
-El mismo patrón se usará en Reservas (`[admin] reservas-paginacion-con-cursor`); si conviene, se extrae a un helper compartido (`src/lib/sessionCache.ts`) en ese cambio.
+El caché es un helper genérico, `src/lib/sessionCache.ts` (`createSessionCache`, `clearSessionCaches`), para reutilizarlo en Reservas (`[admin] reservas-paginacion-con-cursor`). `signOutUser` vacía todos los cachés.
 
 ## Risks / Trade-offs
 

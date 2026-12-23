@@ -139,5 +139,11 @@ service cloud.firestore {
     match /metrics_daily/{document=**} {
       allow read, write: if false;
     }
+
+    // Índice de clientes del panel (clientes-paginacion-y-contadores D1): solo servidor; copia
+    // datos personales y el admin lo ve por getAdminClients.
+    match /adminClients/{uid} {
+      allow read, write: if false;
+    }
   }
 }

@@ -11,6 +11,7 @@ import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import * as functionsV1 from 'firebase-functions/v1';
 import {
   requireAdmin,
   requireBarber,
@@ -85,12 +86,16 @@ import { parseRating, rateAppointment as rateInDb } from './booking/rate.js';
 import { releaseHold as releaseHoldInDb } from './booking/release.js';
 import { markRefundDone as markRefundDoneInDb } from './booking/refund.js';
 import { listAdminBookings, parseAdminBookingsInput } from './admin/bookings.js';
+import { getAdminClientDetail, parseAdminClientsInput, parseClientUid } from './admin/clients.js';
 import {
-  getAdminClientDetail,
+  appointmentChangeUids,
+  deleteClientRow,
   listAdminClients,
-  parseAdminClientsInput,
-  parseClientUid,
-} from './admin/clients.js';
+  profileChanged,
+  rebuildClientRow,
+  refreshExpiredRewards,
+  rewardChangeUids,
+} from './admin/clientIndex.js';
 import { getClientProfile as getClientProfileInDb } from './profile/clientProfile.js';
 import { ensureMemberCode as ensureMemberCodeInDb } from './profile/memberCode.js';
 import { contactChange, syncClientContact } from './profile/syncClientName.js';
@@ -754,11 +759,69 @@ export const getAdminBarbers = onCall(async (request) => {
 export const getAdminClients = onCall(async (request) => {
   requireAdmin(request);
   try {
-    return await listAdminClients(db, getAuth(), parseAdminClientsInput(request.data));
+    return await listAdminClients(db, parseAdminClientsInput(request.data));
   } catch (error) {
     throw toHttps(error);
   }
 });
+
+// ── Índice de clientes del panel (clientes-paginacion-y-contadores D2) ─────────
+
+/** Recalcula las filas de `adminClients`; un fallo queda en el log y lo repara el script. */
+async function rebuildClientRows(uids: string[], cause: string) {
+  for (const uid of uids) {
+    try {
+      await rebuildClientRow(db, getAuth(), uid);
+    } catch (error) {
+      logger.error('No se recalculó la fila del cliente', { uid, cause, error: String(error) });
+    }
+  }
+}
+
+/** Una cita cambió algo que cuenta para los contadores del cliente. */
+export const indexClientOnAppointment = onDocumentWritten('appointments/{id}', async (event) => {
+  const uids = appointmentChangeUids(event.data?.before.data(), event.data?.after.data());
+  await rebuildClientRows(uids, 'appointment');
+});
+
+/** Cambió un premio del cliente. */
+export const indexClientOnReward = onDocumentWritten('rewards/{id}', async (event) => {
+  const uids = rewardChangeUids(event.data?.before.data(), event.data?.after.data());
+  await rebuildClientRows(uids, 'reward');
+});
+
+/** Cambió un dato del perfil que se ve en la lista (o se creó o borró el perfil). */
+export const indexClientOnProfile = onDocumentWritten('users/{uid}', async (event) => {
+  if (!profileChanged(event.data?.before.data(), event.data?.after.data())) return;
+  await rebuildClientRows([event.params.uid], 'profile');
+});
+
+/**
+ * Alta y baja de cuentas. API v1: la v2 solo ofrece disparadores bloqueantes, que exigen
+ * Identity Platform.
+ */
+export const indexClientOnSignup = functionsV1
+  .region('us-central1')
+  .auth.user()
+  .onCreate(async (user) => {
+    await rebuildClientRows([user.uid], 'signup');
+  });
+
+export const unindexClientOnDelete = functionsV1
+  .region('us-central1')
+  .auth.user()
+  .onDelete(async (user) => {
+    await deleteClientRow(db, user.uid);
+  });
+
+/** Todos los días: quita de "Con premio" a quien se le vencieron los premios. */
+export const refreshClientRewards = onSchedule(
+  { schedule: '10 0 * * *', timeZone: 'America/La_Paz' },
+  async () => {
+    const n = await refreshExpiredRewards(db, getAuth());
+    if (n > 0) logger.info('Premios vencidos recalculados', { count: n });
+  },
+);
 
 /** Reservas del panel: lista, búsqueda, filtros e incidencias (reservas-y-cancelaciones D1). */
 export const getAdminBookings = onCall(async (request) => {

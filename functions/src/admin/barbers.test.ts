@@ -220,7 +220,15 @@ function memoryDb(seed: Record<string, Record<string, unknown>>) {
   };
   let n = 0;
   const db = {
-    doc: (path: string) => ({ path, get: () => Promise.resolve(snap(path)) }),
+    doc: (path: string) => ({
+      path,
+      get: () => Promise.resolve(snap(path)),
+      set: (data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+        writes.push(`set ${path}`);
+        docs.set(path, opts?.merge ? { ...docs.get(path), ...data } : data);
+        return Promise.resolve();
+      },
+    }),
     collection: (col: string) => ({ ...query(col), doc: () => ({ path: `${col}/log${++n}` }) }),
     runTransaction: <T>(fn: (t: typeof tx) => Promise<T>) => fn(tx),
   } as unknown as Firestore;
@@ -285,7 +293,7 @@ const fakeAuth = (claims: Record<string, unknown>) => ({
 
 describe('removeBarber', () => {
   it('reasigna la cita futura, mueve su bloque, desactiva al barbero y conserva admin', async () => {
-    const mem = memoryDb(seed());
+    const mem = memoryDb({ ...seed(), 'adminClients/u-luis': { role: 'barber', name: 'Luis' } });
     const auth = fakeAuth({ role: 'barber', barberId: 'luis', admin: true });
     await expect(removeBarber(mem.db, auth, 'admin1', 'luis', now)).resolves.toEqual({
       removed: true,
@@ -314,6 +322,8 @@ describe('removeBarber', () => {
     });
     expect(mem.writes.filter((w) => w === 'create adminLog')).toHaveLength(2);
     expect(auth.setCustomUserClaims).toHaveBeenCalledWith('u-luis', { admin: true });
+    // vuelve a la lista de clientes del panel
+    expect(mem.docs.get('adminClients/u-luis')).toMatchObject({ role: 'client', name: 'Luis' });
   });
 
   it('con una cita sin barbero libre no cambia nada y la devuelve', async () => {
@@ -408,6 +418,7 @@ describe('lookupUserByEmail y assignBarber', () => {
       'users/u-marcos': { displayName: 'Marcos Alarcón', phone: '+59171904211' },
       'barbers/luis': { name: 'Luis', chairNumber: 1, active: true, userId: 'u-luis' },
       'barbers/marcos-alarcon': { name: 'Marcos Antiguo', chairNumber: 1, active: false },
+      'adminClients/u-marcos': { role: 'client', name: 'Marcos Alarcón' },
     });
     const auth = {
       getUser: vi.fn(() =>
@@ -450,6 +461,8 @@ describe('lookupUserByEmail y assignBarber', () => {
       barberId: 'marcos-alarcon-2',
     });
     expect(mem.writes).toContain('create adminLog');
+    // sale de la lista de clientes del panel
+    expect(mem.docs.get('adminClients/u-marcos')).toMatchObject({ role: 'barber' });
   });
 
   it('assignBarber rechaza sillón ocupado por barbero activo o cuenta que ya es barbero', async () => {

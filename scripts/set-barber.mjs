@@ -5,6 +5,7 @@
  * El usuario debe cerrar e iniciar sesión para que la app vea el nuevo rol.
  */
 import { initAdmin } from './admin.mjs';
+import { syncClientRole } from './lib/admin-clients.mjs';
 import { barberClaims, parseSetBarberArgs } from './lib/set-barber-args.mjs';
 
 const args = parseSetBarberArgs(process.argv.slice(2));
@@ -37,6 +38,7 @@ if (!barber.exists) {
 if (args.remove) {
   await auth.setCustomUserClaims(user.uid, barberClaims(user.customClaims, null));
   if (barber.get('userId') === user.uid) await barberRef.update({ userId: null });
+  await syncClientRole(db, user.uid, 'client');
   console.log(`✅ ${args.email} vuelve a ser cliente y se desvinculó de ${args.barberId}.`);
 } else {
   const current = barber.get('userId');
@@ -48,6 +50,7 @@ if (args.remove) {
   }
   await auth.setCustomUserClaims(user.uid, barberClaims(user.customClaims, args.barberId));
   await barberRef.update({ userId: user.uid });
+  await syncClientRole(db, user.uid, 'barber');
   console.log(`✅ ${args.email} ahora es barbero (${barber.get('name')}).`);
 }
 console.log('ℹ️  El usuario debe cerrar sesión y volver a entrar para ver el cambio.');

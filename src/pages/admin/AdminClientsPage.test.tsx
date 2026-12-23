@@ -7,7 +7,11 @@ import type {
   AdminClientsPage as Page,
 } from '@/services/adminClientsService';
 
-const api = vi.hoisted(() => ({ fetchAdminClients: vi.fn(), fetchAdminClient: vi.fn() }));
+const api = vi.hoisted(() => ({
+  fetchAdminClients: vi.fn(),
+  fetchAdminClient: vi.fn(),
+  invalidateAdminClients: vi.fn(),
+}));
 vi.mock('@/services/adminClientsService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ...api,
@@ -82,6 +86,7 @@ const detail = (over: Partial<AdminClientDetail> = {}): AdminClientDetail => ({
 beforeEach(() => {
   api.fetchAdminClients.mockReset().mockResolvedValue(page());
   api.fetchAdminClient.mockReset().mockResolvedValue(detail());
+  api.invalidateAdminClients.mockReset();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -102,7 +107,7 @@ describe('Usuarios del panel (usuarios-clientes)', () => {
 
     const pedro = screen.getByText('Pedro Google').closest('li')!;
     expect(within(pedro).getByText('Perfil incompleto')).toBeInTheDocument();
-    expect(api.fetchAdminClients).toHaveBeenCalledWith({ query: '', filter: 'all', cursor: 0 });
+    expect(api.fetchAdminClients).toHaveBeenCalledWith({ query: '', filter: 'all', cursor: '' });
   });
 
   it('Vuelven sin cortes muestra "—"', async () => {
@@ -124,7 +129,7 @@ describe('Usuarios del panel (usuarios-clientes)', () => {
     expect(api.fetchAdminClients).toHaveBeenLastCalledWith({
       query: '',
       filter: 'frequent',
-      cursor: 0,
+      cursor: '',
     });
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -133,7 +138,7 @@ describe('Usuarios del panel (usuarios-clientes)', () => {
     expect(api.fetchAdminClients).toHaveBeenLastCalledWith({
       query: 'gz-0412',
       filter: 'frequent',
-      cursor: 0,
+      cursor: '',
     });
   });
 
@@ -152,7 +157,7 @@ describe('Usuarios del panel (usuarios-clientes)', () => {
 
   it('"Ver más" agrega la página siguiente', async () => {
     api.fetchAdminClients
-      .mockResolvedValueOnce(page({ nextCursor: 20 }))
+      .mockResolvedValueOnce(page({ nextCursor: 'u3' }))
       .mockResolvedValueOnce(page({ clients: [row({ uid: 'u9', name: 'Zoe Paz' })] }));
     render(<AdminClientsPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Ver más' }));
@@ -161,9 +166,26 @@ describe('Usuarios del panel (usuarios-clientes)', () => {
     expect(api.fetchAdminClients).toHaveBeenLastCalledWith({
       query: '',
       filter: 'all',
-      cursor: 20,
+      cursor: 'u3',
     });
     expect(screen.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
+  });
+
+  it('Actualizar descarta el caché y vuelve a pedir la primera página', async () => {
+    render(<AdminClientsPage />);
+    await screen.findByText('Carlos Mendoza');
+    api.fetchAdminClients.mockResolvedValueOnce(
+      page({ clients: [row({ uid: 'u7', name: 'Lía Rojas' })] }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    expect(api.invalidateAdminClients).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Lía Rojas')).toBeInTheDocument();
+    expect(api.fetchAdminClients).toHaveBeenCalledTimes(2);
+    expect(api.fetchAdminClients).toHaveBeenLastCalledWith({
+      query: '',
+      filter: 'all',
+      cursor: '',
+    });
   });
 });
 

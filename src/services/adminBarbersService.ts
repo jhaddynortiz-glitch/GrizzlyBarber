@@ -5,6 +5,7 @@
 import { FirebaseError } from 'firebase/app';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '@/config/functions';
+import { invalidateAdminClients } from '@/services/adminClientsService';
 
 export type BarberStatus = 'active' | 'paused' | 'inactive';
 
@@ -68,7 +69,9 @@ export async function assignBarber(uid: string, chairNumber: number): Promise<As
       functions,
       'assignBarber',
     );
-    return (await call({ uid, chairNumber })).data;
+    const result = (await call({ uid, chairNumber })).data;
+    invalidateAdminClients();
+    return result;
   } catch (error) {
     throw userError(error, 'No pudimos asignar el rol de barbero. Intenta de nuevo.');
   }
@@ -109,7 +112,9 @@ export async function previewRemoveBarber(barberId: string): Promise<RemovePrevi
 export async function removeBarber(barberId: string): Promise<RemoveResult> {
   try {
     const call = httpsCallable<{ barberId: string }, RemoveResult>(functions, 'removeBarber');
-    return (await call({ barberId })).data;
+    const result = (await call({ barberId })).data;
+    invalidateAdminClients();
+    return result;
   } catch (error) {
     throw userError(error, 'No pudimos quitar el rol. Intenta de nuevo.');
   }

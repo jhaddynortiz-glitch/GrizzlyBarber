@@ -1,10 +1,11 @@
 /**
- * Usuarios del panel (usuarios-clientes D1–D4): lista de clientes con totales, búsqueda y
- * filtros, y la ficha de un cliente. Solo lectura. Las reglas de negocio son puras:
- * `clientStats`, `clientBadge`, `matchesClient`, `clientTotals` y `pageClients`.
+ * Usuarios del panel (usuarios-clientes D1–D4): reglas de negocio de los clientes y la ficha
+ * de un cliente. Solo lectura. La lista paginada vive en `clientIndex.ts`
+ * (clientes-paginacion-y-contadores). Las reglas son puras: `clientStats`, `clientBadge`,
+ * `returningPct`, `toClientRecord` y `rewardAvailable`.
  */
 import type { Auth, UserRecord } from 'firebase-admin/auth';
-import { Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
+import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { DEFAULT_CUTS_REQUIRED } from '../booking/complete.js';
 import { BookingError } from '../booking/store.js';
@@ -79,6 +80,14 @@ export interface ClientTotals {
   returningPct: number | null;
 }
 
+/** Lo que decide la insignia de un cliente. */
+export interface BadgeInput {
+  incomplete: boolean;
+  rewards: number;
+  cancelled: number;
+  createdAt: string | null;
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
@@ -103,89 +112,29 @@ export function clientStats(appointments: ClientAppointment[]): ClientStats {
   return { cuts, spent: round2(spent), cancelled, lastVisit };
 }
 
-export function clientBadge(c: ClientRecord, monthKey: string): ClientBadge {
+export function clientBadge(c: BadgeInput, monthKey: string): ClientBadge {
   if (c.incomplete) return 'incomplete';
   if (c.rewards > 0) return 'rewards';
-  if (c.stats.cancelled > 0) return 'cancelled';
+  if (c.cancelled > 0) return 'cancelled';
   if (c.createdAt?.startsWith(monthKey)) return 'new';
   return 'stamps';
 }
 
-const fold = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-
-/** Búsqueda por nombre, correo, dígitos del celular o código #GZ- (con o sin prefijo). */
-export function matchesClient(c: ClientRecord, query: string): boolean {
-  const q = fold(query.trim());
-  if (!q) return true;
-  if (fold(c.name).includes(q) || fold(c.email).includes(q)) return true;
-  const digits = q.replace(/\D/g, '');
-  if (digits && /^[+\d\s-]+$/.test(q) && c.phone?.replace(/\D/g, '').includes(digits)) {
-    return true;
-  }
-  const code = q.replace(/^#?gz-?/, '');
-  return Boolean(code && c.memberCode && fold(c.memberCode).replace(/^#?gz-?/, '') === code);
-}
-
-export function clientTotals(clients: ClientRecord[], monthKey: string): ClientTotals {
-  const withCuts = clients.filter((c) => c.stats.cuts >= 1).length;
-  const returning = clients.filter((c) => c.stats.cuts >= 2).length;
-  return {
-    total: clients.length,
-    newThisMonth: clients.filter((c) => c.createdAt?.startsWith(monthKey)).length,
-    returningPct: withCuts ? Math.round((100 * returning) / withCuts) : null,
-  };
-}
-
-const byRecency = (a: ClientRecord, b: ClientRecord) =>
-  (b.stats.lastVisit ?? '').localeCompare(a.stats.lastVisit ?? '') ||
-  (b.createdAt ?? '').localeCompare(a.createdAt ?? '') ||
-  a.name.localeCompare(b.name, 'es');
-
-/** Filtra, busca, ordena y corta una página. */
-export function pageClients(
-  clients: ClientRecord[],
-  input: AdminClientsInput,
-  monthKey: string,
-): { clients: AdminClientRow[]; nextCursor: number | null } {
-  const matching = clients
-    .filter(
-      (c) =>
-        input.filter === 'all' ||
-        (input.filter === 'frequent' && c.stats.cuts >= FREQUENT_CUTS) ||
-        (input.filter === 'reward' && c.rewards > 0),
-    )
-    .filter((c) => matchesClient(c, input.query))
-    .sort(byRecency);
-  const page = matching.slice(input.cursor, input.cursor + PAGE_SIZE);
-  const end = input.cursor + page.length;
-  return {
-    clients: page.map((c) => ({
-      uid: c.uid,
-      name: c.name,
-      memberCode: c.memberCode,
-      phone: c.phone,
-      cuts: c.stats.cuts,
-      spent: c.stats.spent,
-      cancelled: c.stats.cancelled,
-      stamps: c.stamps,
-      rewards: c.rewards,
-      badge: clientBadge(c, monthKey),
-      incomplete: c.incomplete,
-    })),
-    nextCursor: end < matching.length ? end : null,
-  };
-}
+/** % de los clientes con 1+ cortes que tienen 2+, redondeado; null si nadie tiene cortes. */
+export const returningPct = (withCuts: number, returning: number): number | null =>
+  withCuts ? Math.round((100 * returning) / withCuts) : null;
 
 // ── Entradas ───────────────────────────────────────────────────────────────
 
 const clientsSchema = z.object({
   query: z.string().max(60).optional().default(''),
   filter: z.enum(['all', 'frequent', 'reward']).optional().default('all'),
-  cursor: z.number().int().min(0).optional().default(0),
+  /** `uid` del último cliente de la página anterior; vacío para la primera. */
+  cursor: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{0,128}$/)
+    .optional()
+    .default(''),
 });
 export type AdminClientsInput = z.infer<typeof clientsSchema>;
 
@@ -205,10 +154,17 @@ export function parseClientUid(data: unknown): string {
 
 // ── Lectura ────────────────────────────────────────────────────────────────
 
-const isBarber = (u: Pick<UserRecord, 'customClaims'>) => u.customClaims?.role === 'barber';
+export const isBarber = (u: Pick<UserRecord, 'customClaims'>) => u.customClaims?.role === 'barber';
 
-const toDate = (v: unknown): Date | null =>
-  v instanceof Timestamp ? v.toDate() : v instanceof Date ? v : null;
+/**
+ * `Timestamp` → `Date`. Se reconoce por su `toDate()` y no con `instanceof`, porque los scripts
+ * usan su propia copia de firebase-admin (backfill-admin-clients).
+ */
+export const toDate = (v: unknown): Date | null => {
+  if (v instanceof Date) return v;
+  const t = v as { toDate?: unknown } | null;
+  return t && typeof t.toDate === 'function' ? (t.toDate as () => Date).call(v) : null;
+};
 
 export function toClientAppointment(d: DocumentData): ClientAppointment {
   const rating = d.rating as { stars?: unknown } | undefined;
@@ -278,66 +234,9 @@ export function toClientRecord(
   };
 }
 
-async function readCutsRequired(db: Firestore): Promise<number> {
+export async function readCutsRequired(db: Firestore): Promise<number> {
   const v = (await db.doc('business_config/loyalty').get()).get('cutsRequired') as unknown;
   return typeof v === 'number' && v > 0 ? v : DEFAULT_CUTS_REQUIRED;
-}
-
-async function listAuthClients(auth: Pick<Auth, 'listUsers'>): Promise<UserRecord[]> {
-  const out: UserRecord[] = [];
-  let token: string | undefined;
-  do {
-    const page = await auth.listUsers(1000, token);
-    out.push(...page.users.filter((u) => !isBarber(u)));
-    token = page.pageToken;
-  } while (token);
-  return out;
-}
-
-const group = <T>(items: T[], key: (t: T) => string) => {
-  const map = new Map<string, T[]>();
-  for (const it of items) {
-    const k = key(it);
-    if (!k) continue;
-    map.set(k, [...(map.get(k) ?? []), it]);
-  }
-  return map;
-};
-
-/** `getAdminClients`: totales del universo completo y una página filtrada (D3). */
-export async function listAdminClients(
-  db: Firestore,
-  auth: Pick<Auth, 'listUsers'>,
-  input: AdminClientsInput,
-  now = new Date(),
-) {
-  const [users, profiles, appointments, rewards, cutsRequired] = await Promise.all([
-    listAuthClients(auth),
-    db.collection('users').get(),
-    db.collection('appointments').where('status', 'in', ['completed', 'cancelled']).get(),
-    db.collection('rewards').where('status', '==', 'available').get(),
-    readCutsRequired(db),
-  ]);
-  const profileOf = new Map(profiles.docs.map((d) => [d.id, d.data()]));
-  const apptsOf = group(
-    appointments.docs.map((d) => toClientAppointment(d.data())),
-    (a) => a.clientId,
-  );
-  const rewardsOf = new Map<string, number>();
-  for (const r of rewards.docs) {
-    const data = r.data();
-    const uid = str(data.userId);
-    if (uid && rewardAvailable(data, now)) rewardsOf.set(uid, (rewardsOf.get(uid) ?? 0) + 1);
-  }
-  const clients = users.map((u) =>
-    toClientRecord(u, profileOf.get(u.uid), apptsOf.get(u.uid) ?? [], rewardsOf.get(u.uid) ?? 0),
-  );
-  const monthKey = laPazDateKey(now).slice(0, 7);
-  return {
-    totals: clientTotals(clients, monthKey),
-    cutsRequired,
-    ...pageClients(clients, input, monthKey),
-  };
 }
 
 /** Estados que cuentan en "Últimas citas" (las canceladas, salvo las liberadas en el pago). */

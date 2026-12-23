@@ -17,14 +17,19 @@ import {
   signOut,
 } from 'firebase/auth';
 import { auth } from '@/config/firebase';
+import { clearSessionCaches } from '@/lib/sessionCache';
 
 /** Persistencia de la sesión según "Recordarme en este equipo" (D2). */
 async function applyPersistence(remember: boolean): Promise<void> {
   await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
 }
 
-/** Cierra la sesión actual; `initSession` limpia el store al recibir el cambio. */
+/**
+ * Cierra la sesión actual; `initSession` limpia el store al recibir el cambio. También vacía
+ * los cachés de sesión, para que otra cuenta no vea datos de la anterior.
+ */
 export async function signOutUser(): Promise<void> {
+  clearSessionCaches();
   await signOut(auth);
 }
 

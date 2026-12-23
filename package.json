@@ -32,6 +32,8 @@
     "reset-data": "node scripts/reset-data.mjs",
     "backfill-reviews": "node scripts/backfill-reviews.mjs",
     "backfill-reviews:prod": "node scripts/backfill-reviews.mjs --prod",
+    "backfill-admin-clients": "npm --prefix functions run build && node scripts/backfill-admin-clients.mjs",
+    "backfill-admin-clients:prod": "npm --prefix functions run build && node scripts/backfill-admin-clients.mjs --prod",
     "postinstall": "npm --prefix functions install"
   },
   "dependencies": {

@@ -1,10 +1,15 @@
 /**
  * Usuarios del panel (usuarios-clientes D3, D4): lista y ficha de clientes, calculadas en
- * Cloud Functions solo para admin. Solo lectura.
+ * Cloud Functions solo para admin. Solo lectura. La lista se guarda en un caché de sesión
+ * (clientes-paginacion-y-contadores D6); la ficha se pide siempre.
  */
 import { FirebaseError } from 'firebase/app';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '@/config/functions';
+import { createSessionCache } from '@/lib/sessionCache';
+
+/** Vigencia de una página de la lista en el caché. */
+export const CLIENTS_CACHE_MS = 2 * 60_000;
 
 export type ClientFilter = 'all' | 'frequent' | 'reward';
 export type ClientBadge = 'incomplete' | 'rewards' | 'cancelled' | 'new' | 'stamps';
@@ -34,13 +39,15 @@ export interface AdminClientsPage {
   totals: ClientTotals;
   cutsRequired: number;
   clients: AdminClientRow[];
-  nextCursor: number | null;
+  /** `uid` del último cliente de la página; null al final de la lista. */
+  nextCursor: string | null;
 }
 
 export interface AdminClientsQuery {
   query: string;
   filter: ClientFilter;
-  cursor: number;
+  /** "" para la primera página. */
+  cursor: string;
 }
 
 export interface ClientAppointmentItem {
@@ -94,13 +101,24 @@ function userError(error: unknown, fallback: string): AdminClientsError {
   return new AdminClientsError(fallback);
 }
 
-export async function fetchAdminClients(input: AdminClientsQuery): Promise<AdminClientsPage> {
-  try {
-    const call = httpsCallable<AdminClientsQuery, AdminClientsPage>(functions, 'getAdminClients');
-    return (await call(input)).data;
-  } catch (error) {
-    throw userError(error, 'No pudimos cargar a los clientes. Intenta de nuevo.');
-  }
+const clientsCache = createSessionCache<AdminClientsPage>(CLIENTS_CACHE_MS);
+
+/** Una página de la lista; repetir filtro, búsqueda y cursor dentro de 2 minutos no llama. */
+export function fetchAdminClients(input: AdminClientsQuery): Promise<AdminClientsPage> {
+  const key = JSON.stringify([input.filter, input.query.trim().toLowerCase(), input.cursor]);
+  return clientsCache.get(key, async () => {
+    try {
+      const call = httpsCallable<AdminClientsQuery, AdminClientsPage>(functions, 'getAdminClients');
+      return (await call(input)).data;
+    } catch (error) {
+      throw userError(error, 'No pudimos cargar a los clientes. Intenta de nuevo.');
+    }
+  });
+}
+
+/** Descarta la lista guardada: botón Actualizar y acciones que cambian clientes. */
+export function invalidateAdminClients(): void {
+  clientsCache.clear();
 }
 
 export async function fetchAdminClient(uid: string): Promise<AdminClientDetail> {
