@@ -1,0 +1,133 @@
+# Design: clientes-paginacion-y-contadores
+
+## Context
+
+`listAdminClients` cruza en memoria cuatro lecturas completas: Auth `listUsers`, `users`, citas `completed`/`cancelled` y premios `available`. Después filtra, busca, ordena y corta 20 (`pageClients`).
+
+La lógica de negocio ya es pura y está probada, y se reutiliza: `clientStats`, `clientBadge`, `clientTotals`, `toClientRecord` y `rewardAvailable`.
+
+Un cliente es toda cuenta de Auth sin rol `barber`, tenga o no `users/{uid}`.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Cada página de la lista lee alrededor de 20 documentos más algunos `count()`.
+- La información, los filtros, las insignias y el orden son los mismos de hoy.
+- Las cuentas sin perfil siguen apareciendo.
+
+**Non-Goals:**
+
+- Cambiar la ficha del cliente (`getAdminClient`): lee un solo cliente.
+- Cambiar otras pantallas del admin: son otras tarjetas.
+
+## Decisions
+
+### D1. Índice `adminClients/{uid}` solo del servidor
+
+Esta colección y no `users/{uid}`, por dos razones:
+
+- las cuentas sin perfil no tienen `users`;
+- la app considera "perfil completo" a cualquier `users/{uid}` existente (`ProfileGate`), y las reglas de `users` validan los campos del perfil.
+
+Las reglas quedan en `allow read, write: if false`.
+
+Campos de cada documento:
+
+| Campo | Contenido |
+| :-- | :-- |
+| `role` | `'client'` \| `'barber'` (los barberos quedan fuera de todas las consultas) |
+| `name`, `email`, `phone`, `memberCode`, `provider` | datos de la lista |
+| `createdAt` | `"YYYY-MM-DD"` en hora de Bolivia, `""` si falta |
+| `incomplete` | `true` si no tiene `users/{uid}` |
+| `stamps` | sellos actuales |
+| `cuts`, `spent`, `cancelled` | contadores, con las mismas reglas que `clientStats` |
+| `lastVisit` | `"YYYY-MM-DD"` del último corte, `""` si no tiene |
+| `frequent` | `cuts >= 3` |
+| `rewardExpiries` | ms de vencimiento de cada premio vigente; `0` = sin vencimiento |
+| `rewardsNextExpiry` | el vencimiento más próximo, o `null` |
+| `hasReward` | tiene al menos un premio vigente |
+| `nameKey` | nombre sin tildes ni mayúsculas, para desempatar el orden |
+| `searchKeys` | claves de búsqueda (D4) |
+| `updatedAt` | fecha de la última actualización |
+
+Siempre se escriben `lastVisit` y `createdAt`, aunque sea con `""`, porque Firestore omite de un `orderBy` los documentos que no tienen el campo.
+
+### D2. Recalcular, no incrementar
+
+Los disparadores de Firestore pueden entregarse más de una vez, y un `increment` duplicado descuadraría los contadores para siempre. Por eso cada evento **recalcula** la parte afectada de la fila desde su fuente y la escribe con `set(..., { merge: true })`, de forma idempotente:
+
+- **Citas:** `onDocumentWritten('appointments/{id}')`. Solo actúa si cambia algo que cuenta para `clientStats`: el estado entra o sale de `completed` o de cancelada por el cliente, o cambian el precio, la fecha o el `clientId`. En ese caso lee las citas del cliente (`where clientId ==`), que son decenas, y recalcula los contadores. Las citas sin `clientId`, como los walk-ins, se ignoran.
+- **Premios:** `onDocumentWritten('rewards/{id}')`. Lee los premios del usuario y recalcula `rewardExpiries`, `rewardsNextExpiry` y `hasReward`.
+- **Perfil:** `onDocumentWritten('users/{uid}')`. Copia nombre, correo, celular, código, proveedor, alta y sellos, pone `incomplete: false` y recalcula `searchKeys`. Si el `users` se borra, `incomplete: true`.
+- **Cuenta:** `auth.user().onCreate` / `onDelete` (API v1 de `firebase-functions`, porque v2 solo ofrece disparadores bloqueantes que exigen Identity Platform). Al crear la cuenta, crea la fila si no existe, con los datos de Auth y `incomplete: true`; al borrarla, borra la fila.
+- **Rol:** `assignBarber` pone `role: 'barber'` y `removeBarber` pone `'client'`. `set-barber.mjs` hace lo mismo desde el script.
+- **Vencimiento de premios:** `onSchedule('every day 00:10', America/La_Paz)` busca las filas con `rewardsNextExpiry <= ahora` y las recalcula.
+
+Toda la construcción vive en un único módulo puro, `admin/clientIndex.ts` (`buildClientRow`, `searchKeysFor`, `rewardFields`), que comparten los disparadores y el script de carga.
+
+_Alternativa descartada:_ actualizar los contadores dentro de cada Function que completa, cancela o crea premios. Son muchos puntos (completar, cancelar, cancelar por el barbero, inasistencia, liberar, expirar, revisar pago…) y es fácil olvidar uno. Los disparadores cubren cualquier escritura, incluso las de scripts.
+
+### D3. Consulta paginada
+
+Consulta base:
+
+```
+adminClients where role == 'client'
+  [where frequent == true | where hasReward == true]
+  [where searchKeys array-contains <clave>]
+  orderBy lastVisit desc, createdAt desc, nameKey asc
+  limit 21
+```
+
+- **Cursor:** el `uid` del último documento devuelto. La página siguiente lee ese documento (1 lectura) y usa `startAfter(snapshot)`, que desempata también por id.
+- **Fin de la lista:** se piden 21 documentos para saber si hay más.
+- **Premios vencidos:** con "Con premio", una fila cuyos premios vencieron hoy y que todavía no recalculó el trabajo diario se filtra en memoria por `rewardExpiries`. La página puede traer alguno menos, sin errores.
+
+Totales con `count()`, que cobra 1 lectura por cada 1000 documentos contados:
+
+| Total | Consulta |
+| :-- | :-- |
+| `total` | `role == 'client'` |
+| `newThisMonth` | `role == 'client'` y `createdAt >= 'YYYY-MM-01'` |
+| `withCuts` | `role == 'client'` y `cuts >= 1` |
+| `returning` | `role == 'client'` y `cuts >= 2` |
+
+`returningPct` se calcula como hoy.
+
+Los índices compuestos se agregan en `firestore.indexes.json`.
+
+### D4. Búsqueda por inicio de palabra (decisión del 2026-12-22)
+
+`searchKeys` contiene, sin tildes ni mayúsculas y con un máximo de 30 caracteres por clave:
+
+- **Nombre:** los prefijos de cada palabra y los del nombre completo, para que "juan pe" encuentre a "Juan Pepe".
+- **Correo:** los prefijos del correo completo y de cada parte separada por `.`, `_`, `-` o `@`.
+- **Celular:** los prefijos de los dígitos con el código de país (`59170…`) y sin él (los 8 dígitos nacionales).
+- **Código:** el código completo y sin el prefijo (`gz-cp8x`, `cp8x`), sin prefijos parciales.
+
+La consulta se normaliza igual:
+
+- si parece un celular (`[+\d\s-]`), se buscan sus dígitos;
+- si empieza con `#gz`, se busca el código sin `#`;
+- si no, se busca el texto plegado, con espacios simples y recortado a 30 caracteres.
+
+Son unas 150 claves por cliente. Es almacenamiento de índice, no lecturas.
+
+### D5. Carga de los clientes existentes (`scripts/backfill-admin-clients.mjs`)
+
+- **Qué lee:** Auth `listUsers`, `users`, citas y premios. Es la única vez que se lee todo.
+- **Qué escribe:** las filas de `adminClients`, usando el mismo constructor puro (compilado desde `functions/lib`).
+- **Simulación primero:** por defecto solo muestra cuántas filas crearía o actualizaría. Escribe con `--apply`.
+- **Prod:** con `--prod` pide la confirmación de `confirm-prod`.
+- **Idempotente:** sobreescribe la fila completa, de modo que también sirve para reparar.
+- **No toca otras colecciones.**
+
+Se agrega `reset-data.mjs` para borrar también `adminClients` en dev, porque si no quedarían filas huérfanas.
+
+## Risks / Trade-offs
+
+- **Desfase breve:** los disparadores tardan unos segundos, así que un corte recién completado puede tardar un momento en verse en la lista. La ficha sí lee en vivo.
+- **Disparadores fallidos:** si un disparador falla, la fila queda vieja hasta el siguiente evento de ese cliente. Se mitiga con el script de reparación, que es el mismo de la carga.
+- **Dato personal duplicado:** `adminClients` copia nombre, correo y celular. Las reglas la cierran por completo y solo la lee `getAdminClients`, que exige acceso admin.
+- **Orden de despliegue:** primero el deploy (disparadores e índices), después el script. Así, lo que pase entre ambos queda cubierto por los disparadores, y el script completa el resto.
