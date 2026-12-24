@@ -71,7 +71,9 @@ Si `R` es hoy, todos los totales salen de agregados sobre `adminClients`, sin fi
 | `active(R)` | `count()` con `lastVisit ≥ R − 44` y `lastVisit ≤ R` |
 | `span`, `visitDays` | `sum('visitSpan')` y `sum('visitDays')` con `firstVisit > ""` (una sola consulta `aggregate`) |
 
-Entonces `gaps = Σ visitDays − total`. Cada consulta cobra 1 lectura por cada 1000 filas. Solo hacen falta índices de un campo, que Firestore crea solo.
+Entonces `gaps = Σ visitDays − total`. Cada consulta cobra 1 lectura por cada 1000 filas.
+
+**Índices:** los `count()` filtran por un solo campo y usan los índices automáticos. La suma (`sum()` de `visitDays` y `visitSpan` con filtro sobre `firstVisit`) necesita el índice compuesto `adminClients (firstVisit, visitDays, visitSpan)` en `firestore.indexes.json`. Esto se detectó al desplegar en dev.
 
 Si el período empieza después de hoy (no hay días contados), se mantiene el comportamiento actual: `R` = hoy y no hay nuevos.
 

@@ -14,7 +14,7 @@
 - [x] 3.2 `getRetention(db, period, reference, today)`: agregados en vivo (D3), fotos (D4) y el cálculo de siempre con `logger.warn` si falta una foto. Tests con un Firestore simulado: cuenta las lecturas y comprueba que no lee `appointments` cuando hay fotos.
 - [x] 3.3 `getAdminDemand` usa `getRetention` y deja de leer todas las citas completadas.
 - [x] 3.4 `writeRecentSnapshots` y el trabajo nocturno `snapshotRetention` (`15 0 * * *`, `America/La_Paz`) en `index.ts`. Tests.
-- [x] 3.5 `firestore.rules`: `retention_daily` cerrada y test de reglas.
+- [x] 3.5 `firestore.rules`: `retention_daily` cerrada y test de reglas. `firestore.indexes.json`: índice compuesto `adminClients (firstVisit, visitDays, visitSpan)` para la suma (D3).
 
 ## 4. Scripts
 
@@ -23,5 +23,5 @@
 ## 5. Calidad y pruebas
 
 - [x] 5.1 `npm run check` pasa.
-- [ ] 5.2 Desplegar en pruebas (reglas, `getAdminDemand`, `snapshotRetention` y los disparadores de `adminClients`, por nombre), correr en dev `backfill-admin-clients` y `backfill-retention-daily` (simulación y después `--apply`) y comparar la retención de Demanda con el cálculo de siempre para hoy, la semana, el mes y un mes pasado.
+- [x] 5.2 Desplegar en pruebas (reglas, `getAdminDemand`, `snapshotRetention` y los disparadores de `adminClients`, por nombre), correr en dev `backfill-admin-clients` y `backfill-retention-daily` (simulación y después `--apply`) y comparar la retención de Demanda con el cálculo de siempre para hoy, la semana, el mes y un mes pasado.
 - [ ] 5.3 **Cargar el dato en prod:** solo a pedido explícito del responsable, después de `npm run deploy:prod`: correr `backfill-admin-clients:prod` y `backfill-retention-daily:prod`.

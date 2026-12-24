@@ -405,6 +405,24 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "adminClients",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "firstVisit",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "visitDays",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "visitSpan",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
