@@ -2,7 +2,9 @@
  * Resumen · Conversión del panel (resumen-conversion D5): embudo, pagos QR, servicios vistos
  * vs reservados y motivos de cancelación. `buildConversion` es pura.
  */
-import { FieldPath, type Firestore } from 'firebase-admin/firestore';
+import type { Firestore } from 'firebase-admin/firestore';
+import { laPazDateKey } from '../booking/time.js';
+import { aggregateByDay, loadBookingDays, sumDays, type DayBookings } from './dailyBookings.js';
 import { periodRanges, type DateRange, type SummaryInput } from './summary.js';
 
 export interface DailyMetrics {
@@ -77,13 +79,22 @@ const STEP_LABELS = [
 export const MAX_SERVICES = 6;
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
-const isReleased = (a: ConversionAppointment) =>
-  a.status === 'cancelled' && a.cancellation?.released === true;
 
+/** Conversión desde las citas (referencia y tests): agrega por día y llama a `conversionFromDays`. */
 export function buildConversion(
   period: DateRange,
   days: DailyMetrics[],
   appointments: ConversionAppointment[],
+  serviceNames: Record<string, string>,
+): AdminConversion {
+  return conversionFromDays(period, days, aggregateByDay(appointments), serviceNames);
+}
+
+/** Conversión desde el embudo y los agregados diarios (metricas-con-agregados-diarios D2). */
+export function conversionFromDays(
+  period: DateRange,
+  days: DailyMetrics[],
+  bookings: Map<string, DayBookings>,
   serviceNames: Record<string, string>,
 ): AdminConversion {
   const total = (key: keyof DailyMetrics) =>
@@ -103,16 +114,7 @@ export function buildConversion(
   }));
   const [visits, , , , confirmed] = counts;
 
-  const inPeriod = appointments.filter((a) => a.date >= period.from && a.date <= period.to);
-
-  const qrList = inPeriod.filter((a) => a.source !== 'walk_in' && (a.depositAmount ?? 0) > 0);
-  const qrConfirmed = qrList.filter(
-    (a) =>
-      ['confirmed', 'completed', 'no_show'].includes(a.status) ||
-      (a.status === 'cancelled' && !isReleased(a)),
-  ).length;
-  const unpaid = qrList.filter(isReleased).length;
-  const expired = qrList.filter((a) => a.status === 'expired').length;
+  const b = sumDays(bookings, period.from, period.to);
 
   const sumMap = (key: 'serviceViews' | 'servicesBooked') => {
     const out: Record<string, number> = {};
@@ -136,15 +138,6 @@ export function buildConversion(
     .sort((a, b) => b.views - a.views || b.booked - a.booked || a.name.localeCompare(b.name, 'es'))
     .slice(0, MAX_SERVICES);
 
-  const cancelled = inPeriod.filter((a) => a.status === 'cancelled' && !isReleased(a));
-  const byReason = new Map<string, number>();
-  for (const a of cancelled) {
-    const reason = a.cancellation?.reason?.trim() || 'Sin motivo';
-    byReason.set(reason, (byReason.get(reason) ?? 0) + 1);
-  }
-  const byBarber = cancelled.filter((a) => a.cancellation?.by === 'barber').length;
-  const base = inPeriod.filter((a) => !isReleased(a) && a.status !== 'expired').length;
-
   return {
     period,
     visits,
@@ -152,15 +145,20 @@ export function buildConversion(
     per100: pct(confirmed, visits),
     bookingRate: visits > 0 ? Math.round((confirmed / visits) * 1000) / 10 : 0,
     funnel,
-    qr: { attempts: qrConfirmed + unpaid + expired, confirmed: qrConfirmed, unpaid, expired },
+    qr: {
+      attempts: b.qrConfirmed + b.qrUnpaid + b.qrExpired,
+      confirmed: b.qrConfirmed,
+      unpaid: b.qrUnpaid,
+      expired: b.qrExpired,
+    },
     services,
     cancellations: {
-      total: cancelled.length,
-      percentOfAppointments: base > 0 ? Math.round((cancelled.length / base) * 1000) / 10 : 0,
-      byClient: cancelled.length - byBarber,
-      byBarber,
-      reasons: [...byReason.entries()]
-        .map(([reason, count]) => ({ reason, count, percent: pct(count, cancelled.length) }))
+      total: b.cancelled,
+      percentOfAppointments: b.valid > 0 ? Math.round((b.cancelled / b.valid) * 1000) / 10 : 0,
+      byClient: b.cancelled - b.cancelledByBarber,
+      byBarber: b.cancelledByBarber,
+      reasons: b.reasons
+        .map(({ reason, count }) => ({ reason, count, percent: pct(count, b.cancelled) }))
         .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason, 'es')),
     },
   };
@@ -169,25 +167,18 @@ export function buildConversion(
 export async function getAdminConversion(
   db: Firestore,
   input: SummaryInput,
+  now = new Date(),
 ): Promise<AdminConversion> {
   const { period } = periodRanges(input);
-  const [metrics, appointments, services] = await Promise.all([
-    db
-      .collection('metrics_daily')
-      .where(FieldPath.documentId(), '>=', period.from)
-      .where(FieldPath.documentId(), '<=', period.to)
-      .get(),
-    db
-      .collection('appointments')
-      .where('date', '>=', period.from)
-      .where('date', '<=', period.to)
-      .get(),
+  // Los mismos documentos de `metrics_daily` traen el embudo y los agregados de citas.
+  const [{ days, metrics }, services] = await Promise.all([
+    loadBookingDays(db, period.from, period.to, laPazDateKey(now)),
     db.collection('services').get(),
   ]);
-  return buildConversion(
+  return conversionFromDays(
     period,
-    metrics.docs.map((d) => d.data() as DailyMetrics),
-    appointments.docs.map((d) => d.data() as ConversionAppointment),
+    metrics,
+    days,
     Object.fromEntries(
       services.docs.map((d) => [d.id, typeof d.get('name') === 'string' ? d.get('name') : d.id]),
     ),

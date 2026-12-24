@@ -5,7 +5,14 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { BookingError } from '../booking/store.js';
-import { addDays, weekdayOf } from '../booking/time.js';
+import { addDays, laPazDateKey, weekdayOf } from '../booking/time.js';
+import {
+  aggregateByDay,
+  daysIn,
+  loadBookingDays,
+  sumDays,
+  type DayBookings,
+} from './dailyBookings.js';
 
 export type SummaryMode = 'day' | 'week' | 'month';
 
@@ -161,16 +168,6 @@ export interface AdminSummary {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const inRange = (date: string, r: DateRange) => date >= r.from && date <= r.to;
-
-/** Lo cobrado por QR (adelanto pagado + saldo por QR) y en efectivo (resto). */
-function split(a: SummaryAppointment): { qr: number; cash: number } {
-  const deposit = a.depositStatus === 'paid' ? (a.depositAmount ?? 0) : 0;
-  const balance = Math.max(a.price - deposit, 0);
-  return a.balancePaymentMethod === 'qr'
-    ? { qr: deposit + balance, cash: 0 }
-    : { qr: deposit, cash: balance };
-}
 
 /** Semanas lunes–domingo del mes, recortadas a sus bordes. */
 export function monthWeeks(month: DateRange): DateRange[] {
@@ -185,60 +182,55 @@ export function monthWeeks(month: DateRange): DateRange[] {
   return weeks;
 }
 
+/** Resumen desde las citas (referencia y tests): agrega por día y llama a `summaryFromDays`. */
 export function buildSummary(
   ranges: SummaryRanges,
   appointments: SummaryAppointment[],
   barbers: SummaryBarber[],
 ): AdminSummary {
-  const completed = appointments.filter((a) => a.status === 'completed');
-  const current = completed.filter((a) => inRange(a.date, ranges.period));
-  const sum = (list: SummaryAppointment[]) => round2(list.reduce((n, a) => n + a.price, 0));
+  return summaryFromDays(ranges, aggregateByDay(appointments), barbers);
+}
 
-  const total = sum(current);
-  const previousTotal = sum(completed.filter((a) => inRange(a.date, ranges.previous)));
+/** Resumen desde los agregados diarios (metricas-con-agregados-diarios D2). */
+export function summaryFromDays(
+  ranges: SummaryRanges,
+  days: Map<string, DayBookings>,
+  barbers: SummaryBarber[],
+): AdminSummary {
+  const current = sumDays(days, ranges.period.from, ranges.period.to);
+  const total = round2(current.income);
+  const previousTotal = round2(sumDays(days, ranges.previous.from, ranges.previous.to).income);
   const change =
     previousTotal > 0 ? Math.round(((total - previousTotal) / previousTotal) * 100) : null;
-
-  let qr = 0;
-  let cash = 0;
-  for (const a of current) {
-    const s = split(a);
-    qr += s.qr;
-    cash += s.cash;
-  }
-  const qrPercent = total > 0 ? Math.round((qr / total) * 100) : 0;
-  const walkInCuts = current.filter((a) => a.source === 'walk_in').length;
-
-  const inPeriod = appointments.filter((a) => inRange(a.date, ranges.period));
-  const noShows = inPeriod.filter((a) => a.status === 'no_show').length;
-  const cancelled =
-    inPeriod.filter((a) => a.status === 'cancelled' && !a.cancellation?.released).length + noShows;
+  const qrPercent = total > 0 ? Math.round((current.qr / total) * 100) : 0;
 
   const weeks = monthWeeks(ranges.periodMonth).map((w, i): WeekIncome => {
-    const list = completed.filter((a) => inRange(a.date, w));
-    return { label: `Sem ${i + 1}`, from: w.from, to: w.to, total: sum(list), cuts: list.length };
+    const d = sumDays(days, w.from, w.to);
+    return { label: `Sem ${i + 1}`, from: w.from, to: w.to, total: round2(d.income), cuts: d.cuts };
   });
   let best: number | null = null;
   weeks.forEach((w, i) => {
     if (w.total > (best === null ? 0 : weeks[best].total)) best = i;
   });
 
-  const byBarber = new Map<string, SummaryAppointment[]>();
-  for (const a of current) byBarber.set(a.barberId, [...(byBarber.get(a.barberId) ?? []), a]);
   const known = new Map(barbers.map((b) => [b.id, b]));
-  const ids = new Set([...barbers.filter((b) => b.active).map((b) => b.id), ...byBarber.keys()]);
+  const ids = new Set([
+    ...barbers.filter((b) => b.active).map((b) => b.id),
+    ...Object.keys(current.barbers),
+  ]);
   const barberRows = [...ids]
     .map((id): BarberIncome => {
-      const list = byBarber.get(id) ?? [];
-      const income = sum(list);
+      const d = current.barbers[id];
+      const income = round2(d?.income ?? 0);
+      const cuts = d?.cuts ?? 0;
       return {
         barberId: id,
-        name: known.get(id)?.name ?? list[0]?.barberName ?? 'Barbero',
+        name: known.get(id)?.name ?? (d?.name || 'Barbero'),
         total: income,
         percent: total > 0 ? Math.round((income / total) * 100) : 0,
-        cuts: list.length,
+        cuts,
         rating: known.get(id)?.rating ?? 0,
-        averagePrice: list.length ? Math.round(income / list.length) : 0,
+        averagePrice: cuts ? Math.round(income / cuts) : 0,
       };
     })
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'es'));
@@ -249,39 +241,39 @@ export function buildSummary(
     total,
     previousTotal,
     change,
-    cuts: current.length,
-    appCuts: current.length - walkInCuts,
-    walkInCuts,
-    averageTicket: current.length ? Math.round(total / current.length) : 0,
-    qr: round2(qr),
-    cash: round2(cash),
+    cuts: current.cuts,
+    appCuts: current.cuts - current.walkIns,
+    walkInCuts: current.walkIns,
+    averageTicket: current.cuts ? Math.round(total / current.cuts) : 0,
+    qr: round2(current.qr),
+    cash: round2(current.cash),
     qrPercent,
     cashPercent: total > 0 ? 100 - qrPercent : 0,
-    cancelled,
-    noShows,
+    cancelled: current.cancelled + current.noShows,
+    noShows: current.noShows,
     weeks,
     bestWeek: best,
     barbers: barberRows,
-    activeDates: [
-      ...new Set(completed.filter((a) => inRange(a.date, ranges.calendar)).map((a) => a.date)),
-    ].sort(),
+    activeDates: daysIn(ranges.calendar.from, ranges.calendar.to).filter(
+      (d) => (days.get(d)?.cuts ?? 0) > 0,
+    ),
   };
 }
 
-/** Lee las citas del rango y los barberos, y arma el resumen. */
-export async function getAdminSummary(db: Firestore, input: SummaryInput): Promise<AdminSummary> {
+/** Lee los días del rango (agregados y en vivo) y los barberos, y arma el resumen. */
+export async function getAdminSummary(
+  db: Firestore,
+  input: SummaryInput,
+  now = new Date(),
+): Promise<AdminSummary> {
   const ranges = periodRanges(input);
-  const [appointments, barbers] = await Promise.all([
-    db
-      .collection('appointments')
-      .where('date', '>=', ranges.query.from)
-      .where('date', '<=', ranges.query.to)
-      .get(),
+  const [{ days }, barbers] = await Promise.all([
+    loadBookingDays(db, ranges.query.from, ranges.query.to, laPazDateKey(now)),
     db.collection('barbers').get(),
   ]);
-  return buildSummary(
+  return summaryFromDays(
     ranges,
-    appointments.docs.map((d) => d.data() as SummaryAppointment),
+    days,
     barbers.docs.map((d) => {
       const b = d.data();
       return {

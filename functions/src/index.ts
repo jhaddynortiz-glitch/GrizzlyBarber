@@ -87,6 +87,7 @@ import { releaseHold as releaseHoldInDb } from './booking/release.js';
 import { markRefundDone as markRefundDoneInDb } from './booking/refund.js';
 import { parseAdminBookingsInput } from './admin/bookings.js';
 import { writeRecentSnapshots } from './admin/retention.js';
+import { bookingFieldsChanged, closeRecentDays, rebuildBookingDay } from './admin/dailyBookings.js';
 import { laPazDateKey } from './booking/time.js';
 import { bookingRowChanged, listAdminBookings, rebuildBookingRow } from './admin/bookingIndex.js';
 import { getAdminClientDetail, parseAdminClientsInput, parseClientUid } from './admin/clients.js';
@@ -797,6 +798,19 @@ export const indexBookingOnAppointment = onDocumentWritten('appointments/{id}', 
   await rebuildBookingRow(db, id);
 });
 
+/**
+ * Agregado diario de citas del panel (metricas-con-agregados-diarios D4): si cambió una cita de
+ * un día anterior a hoy, recalcula el agregado de ese día. Las de hoy y futuras no escriben.
+ */
+export const aggregateBookingDay = onDocumentWritten('appointments/{id}', async (event) => {
+  const days = bookingFieldsChanged(
+    event.data?.before.data(),
+    event.data?.after.data(),
+    laPazDateKey(new Date()),
+  );
+  for (const day of days) await rebuildBookingDay(db, day);
+});
+
 /** Cambió un premio del cliente. */
 export const indexClientOnReward = onDocumentWritten('rewards/{id}', async (event) => {
   const uids = rewardChangeUids(event.data?.before.data(), event.data?.after.data());
@@ -845,6 +859,15 @@ export const snapshotRetention = onSchedule(
   async () => {
     const days = await writeRecentSnapshots(db, laPazDateKey(new Date()));
     logger.info('Fotos de retención escritas', { from: days.at(-1), to: days[0] });
+  },
+);
+
+/** Cierra los agregados de citas de ayer y rehace los 7 días anteriores (D4). */
+export const closeBookingDays = onSchedule(
+  { schedule: '20 0 * * *', timeZone: 'America/La_Paz' },
+  async () => {
+    const days = await closeRecentDays(db, laPazDateKey(new Date()));
+    logger.info('Agregados de citas cerrados', { from: days.at(-1), to: days[0] });
   },
 );
 

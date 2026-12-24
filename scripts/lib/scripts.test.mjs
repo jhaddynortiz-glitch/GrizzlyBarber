@@ -1,6 +1,7 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import { bookingRows } from './admin-bookings.mjs';
+import { backfillDays } from './bookings-daily.mjs';
 import { snapshotRange, visitDatesByClient } from './retention-daily.mjs';
 import { groupBy, parseBackfillArgs, planBackfill, syncClientRole } from './admin-clients.mjs';
 import { barbersToDelete, chunks, parseResetArgs } from './reset-plan.mjs';
@@ -475,5 +476,22 @@ describe('backfill-retention-daily (demanda-sin-leer-historial D5)', () => {
       to: '2026-12-23',
     });
     expect(snapshotRange([], '2026-12-23')).toEqual({ since: '2026-12-23', to: '2026-12-23' });
+  });
+});
+
+describe('backfill-bookings-daily (metricas-con-agregados-diarios D5)', () => {
+  const addDays = (d, n) => {
+    const t = new Date(`${d}T12:00:00Z`);
+    t.setUTCDate(t.getUTCDate() + n);
+    return t.toISOString().slice(0, 10);
+  };
+  it('desde la primera cita hasta ayer, incluidos los días sin citas', () => {
+    expect(backfillDays(['2026-12-22', '2026-12-20', '2026-12-30'], '2026-12-23', addDays)).toEqual(
+      ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23'],
+    );
+  });
+  it('sin citas anteriores a hoy, ninguno', () => {
+    expect(backfillDays(['2026-12-30'], '2026-12-23', addDays)).toEqual([]);
+    expect(backfillDays([], '2026-12-23', addDays)).toEqual([]);
   });
 });

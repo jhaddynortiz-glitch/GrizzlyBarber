@@ -38,6 +38,8 @@
     "backfill-admin-bookings:prod": "npm --prefix functions run build && node scripts/backfill-admin-bookings.mjs --prod",
     "backfill-retention-daily": "npm --prefix functions run build && node scripts/backfill-retention-daily.mjs",
     "backfill-retention-daily:prod": "npm --prefix functions run build && node scripts/backfill-retention-daily.mjs --prod",
+    "backfill-bookings-daily": "npm --prefix functions run build && node scripts/backfill-bookings-daily.mjs",
+    "backfill-bookings-daily:prod": "npm --prefix functions run build && node scripts/backfill-bookings-daily.mjs --prod",
     "postinstall": "npm --prefix functions install"
   },
   "dependencies": {

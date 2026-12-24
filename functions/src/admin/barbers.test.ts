@@ -10,7 +10,9 @@ import {
   parseBarberId,
   parseLookupUserEmail,
   parseSetBarberDay,
+  dateChunks,
   planReassignment,
+  previewRemoveBarber,
   removeBarber,
   setBarberDayInactive,
   slotTaken,
@@ -171,6 +173,8 @@ describe('planReassignment', () => {
 function memoryDb(seed: Record<string, Record<string, unknown>>) {
   const docs = new Map(Object.entries(seed));
   const writes: string[] = [];
+  /** Consultas de `slots` hechas (para comprobar que se acotan a unas fechas). */
+  const slotQueries: string[] = [];
   const snap = (path: string) => {
     const data = docs.get(path);
     const id = path.split('/').pop()!;
@@ -182,23 +186,33 @@ function memoryDb(seed: Record<string, Record<string, unknown>>) {
       get: (f: string) => data?.[f],
     };
   };
-  const query = (col: string, filters: [string, string, unknown][] = []) => ({
+  const query = (col: string, filters: [string, string, unknown][] = []): Q => ({
     where: (f: string, op: string, v: unknown) => query(col, [...filters, [f, op, v]]),
+    get: () => Promise.resolve(run(query(col, filters))),
     path: col,
     filters,
   });
-  type Q = ReturnType<typeof query>;
-  const run = (q: Q) => ({
-    docs: [...docs.keys()]
-      .filter((p) => p.startsWith(`${q.path}/`) && p.split('/').length === 2)
-      .filter((p) =>
-        q.filters.every(([f, op, v]) => {
-          const x = docs.get(p)![f] as string;
-          return op === '==' ? x === v : x >= (v as string);
-        }),
-      )
-      .map(snap),
-  });
+  interface Q {
+    where: (f: string, op: string, v: unknown) => Q;
+    get: () => Promise<{ docs: ReturnType<typeof snap>[] }>;
+    path: string;
+    filters: [string, string, unknown][];
+  }
+  const run = (q: Q) => {
+    if (q.path === 'slots') slotQueries.push(JSON.stringify(q.filters));
+    return {
+      docs: [...docs.keys()]
+        .filter((p) => p.startsWith(`${q.path}/`) && p.split('/').length === 2)
+        .filter((p) =>
+          q.filters.every(([f, op, v]) => {
+            const x = docs.get(p)![f] as string;
+            if (op === 'in') return (v as string[]).includes(x);
+            return op === '==' ? x === v : x >= (v as string);
+          }),
+        )
+        .map(snap),
+    };
+  };
   const tx = {
     get: (r: Q | { path: string }) => Promise.resolve('filters' in r ? run(r) : snap(r.path)),
     set: (r: { path: string }, data: Record<string, unknown>) => {
@@ -229,10 +243,14 @@ function memoryDb(seed: Record<string, Record<string, unknown>>) {
         return Promise.resolve();
       },
     }),
-    collection: (col: string) => ({ ...query(col), doc: () => ({ path: `${col}/log${++n}` }) }),
+    collection: (col: string) => ({
+      ...query(col),
+      get: () => Promise.resolve(run(query(col))),
+      doc: () => ({ path: `${col}/log${++n}` }),
+    }),
     runTransaction: <T>(fn: (t: typeof tx) => Promise<T>) => fn(tx),
   } as unknown as Firestore;
-  return { db, docs, writes };
+  return { db, docs, writes, slotQueries };
 }
 
 const seed = () => ({
@@ -289,6 +307,57 @@ const seed = () => ({
 const fakeAuth = (claims: Record<string, unknown>) => ({
   getUser: vi.fn(() => Promise.resolve({ customClaims: claims })),
   setCustomUserClaims: vi.fn(() => Promise.resolve()),
+});
+
+describe('horarios leídos al quitar el rol (metricas-con-agregados-diarios D6)', () => {
+  it('la vista previa y la quita leen solo los días con citas por mover', async () => {
+    const mem = memoryDb({
+      ...seed(),
+      // Horario de otro día sin citas de Luis: no se lee.
+      'slots/ana_2026-12-20_1000': { barberId: 'ana', date: '2026-12-20', status: 'booked' },
+    });
+    const preview = await previewRemoveBarber(mem.db, 'luis', now);
+    expect(preview).toMatchObject({ total: 1, conflicts: [] });
+    expect(preview.moves).toEqual([
+      { appointmentId: 'a1', toBarberId: 'ana', toBarberName: 'Ana' },
+    ]);
+    expect(mem.slotQueries).toEqual([JSON.stringify([['date', 'in', ['2026-12-17']]])]);
+
+    mem.slotQueries.length = 0;
+    const auth = fakeAuth({ role: 'barber', barberId: 'luis' });
+    await expect(removeBarber(mem.db, auth, 'admin1', 'luis', now)).resolves.toEqual({
+      removed: true,
+      moved: 1,
+    });
+    expect(mem.slotQueries).toEqual([JSON.stringify([['date', 'in', ['2026-12-17']]])]);
+  });
+
+  it('un horario ocupado del día de la cita sigue contando', async () => {
+    const mem = memoryDb({
+      ...seed(),
+      'slots/ana_2026-12-17_1500': { barberId: 'ana', date: '2026-12-17', status: 'booked' },
+    });
+    const preview = await previewRemoveBarber(mem.db, 'luis', now);
+    expect(preview.moves).toEqual([]);
+    expect(preview.conflicts.map((c) => c.appointmentId)).toEqual(['a1']);
+  });
+
+  it('sin citas por mover no lee horarios', async () => {
+    const data: Record<string, Record<string, unknown>> = seed();
+    delete data['appointments/a1'];
+    const mem = memoryDb(data);
+    expect(await previewRemoveBarber(mem.db, 'luis', now)).toEqual({
+      total: 0,
+      moves: [],
+      conflicts: [],
+    });
+    expect(mem.slotQueries).toEqual([]);
+  });
+
+  it('agrupa las fechas de a 30', () => {
+    const dates = Array.from({ length: 65 }, (_, i) => `d${i}`);
+    expect(dateChunks(dates).map((c) => c.length)).toEqual([30, 30, 5]);
+  });
 });
 
 describe('removeBarber', () => {

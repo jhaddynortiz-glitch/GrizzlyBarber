@@ -14,6 +14,7 @@ import { BookingError } from '../booking/store.js';
 import { laPazDateKey, laPazInstant } from '../booking/time.js';
 import { slugOf } from '../catalog/service.js';
 import { setClientRole, type ClientRole } from './clientIndex.js';
+import { loadBookingDays, sumDays } from './dailyBookings.js';
 import { logAdminAction } from './log.js';
 import { monthRange } from './summary.js';
 
@@ -67,14 +68,12 @@ export async function listAdminBarbers(
   auth: Pick<Auth, 'getUsers'>,
   now = new Date(),
 ): Promise<AdminBarber[]> {
-  const month = monthRange(laPazDateKey(now).slice(0, 7));
-  const [barbers, done] = await Promise.all([
+  const today = laPazDateKey(now);
+  const month = monthRange(today.slice(0, 7));
+  // Días cerrados desde los agregados; hoy y el resto del mes, en vivo (metricas-con-agregados-diarios).
+  const [barbers, { days }] = await Promise.all([
     db.collection('barbers').get(),
-    db
-      .collection('appointments')
-      .where('date', '>=', month.from)
-      .where('date', '<=', month.to)
-      .get(),
+    loadBookingDays(db, month.from, month.to, today),
   ]);
   const uids = barbers.docs
     .map((d) => d.get('userId') as unknown)
@@ -84,13 +83,10 @@ export async function listAdminBarbers(
     const { users } = await auth.getUsers(uids.map((uid) => ({ uid })));
     for (const u of users) if (u.email) emails.set(u.uid, u.email);
   }
-  const cuts = new Map<string, { n: number; total: number }>();
-  for (const a of done.docs) {
-    if (a.get('status') !== 'completed') continue;
-    const id = String(a.get('barberId'));
-    const c = cuts.get(id) ?? { n: 0, total: 0 };
-    cuts.set(id, { n: c.n + 1, total: c.total + (Number(a.get('price')) || 0) });
-  }
+  const monthTotals = sumDays(days, month.from, month.to).barbers;
+  const cuts = new Map(
+    Object.entries(monthTotals).map(([id, b]) => [id, { n: b.cuts, total: b.income }]),
+  );
   return barbers.docs
     .map((d): AdminBarber => {
       const b = d.data();
@@ -210,6 +206,27 @@ interface Snapshot {
   data: () => DocumentData | undefined;
 }
 
+/** ¿La cita se reasigna? Sigue vigente y todavía no empezó. */
+const isMovable = (a: DocumentData, now: Date) =>
+  MOVABLE.has(String(a.status)) &&
+  laPazInstant(String(a.date), String(a.startTime)).getTime() > now.getTime();
+
+/** Fechas de las citas que se pueden mover: los únicos días cuyos horarios importan (D6). */
+export function movableDates(appointments: Snapshot[], now: Date): string[] {
+  const dates = appointments
+    .map((d) => d.data() ?? {})
+    .filter((a) => isMovable(a, now))
+    .map((a) => String(a.date));
+  return [...new Set(dates)].sort();
+}
+
+/** Grupos de hasta 30 fechas (límite de `in` en Firestore). */
+export function dateChunks(dates: string[]): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < dates.length; i += 30) out.push(dates.slice(i, i + 30));
+  return out;
+}
+
 /** Arma las entradas del plan desde los documentos leídos. */
 function planInputs(
   barberId: string,
@@ -220,11 +237,7 @@ function planInputs(
 ) {
   const future = appointments
     .map((d): DocumentData & { id: string } => ({ ...(d.data() ?? {}), id: d.id }))
-    .filter(
-      (a) =>
-        MOVABLE.has(String(a.status)) &&
-        laPazInstant(String(a.date), String(a.startTime)).getTime() > now.getTime(),
-    );
+    .filter((a) => isMovable(a, now));
   const candidates = barbers
     .filter((d) => d.id !== barberId)
     .map((d) => {
@@ -267,7 +280,7 @@ export async function previewRemoveBarber(
   now = new Date(),
 ): Promise<RemovePreview> {
   const today = laPazDateKey(now);
-  const [barber, appointments, barbers, slots] = await Promise.all([
+  const [barber, appointments, barbers] = await Promise.all([
     db.doc(`barbers/${barberId}`).get(),
     db
       .collection('appointments')
@@ -275,10 +288,16 @@ export async function previewRemoveBarber(
       .where('date', '>=', today)
       .get(),
     db.collection('barbers').get(),
-    db.collection('slots').where('date', '>=', today).get(),
   ]);
   if (!barber.exists) throw new BookingError('not-found', 'No encontramos a este barbero.');
-  const { future, plan } = planInputs(barberId, appointments.docs, barbers.docs, slots.docs, now);
+  // Solo los horarios de los días con citas por mover (metricas-con-agregados-diarios D6).
+  const slotSnaps = await Promise.all(
+    dateChunks(movableDates(appointments.docs, now)).map((dates) =>
+      db.collection('slots').where('date', 'in', dates).get(),
+    ),
+  );
+  const slots = slotSnaps.flatMap((s) => s.docs);
+  const { future, plan } = planInputs(barberId, appointments.docs, barbers.docs, slots, now);
   return { total: future.length, ...plan };
 }
 
@@ -296,15 +315,21 @@ export async function removeBarberInDb(
   const today = laPazDateKey(now);
   const barberRef = db.doc(`barbers/${barberId}`);
   return db.runTransaction(async (tx) => {
-    const [barber, appointments, barbers, slots] = await Promise.all([
+    const [barber, appointments, barbers] = await Promise.all([
       tx.get(barberRef),
       tx.get(
         db.collection('appointments').where('barberId', '==', barberId).where('date', '>=', today),
       ),
       tx.get(db.collection('barbers')),
-      tx.get(db.collection('slots').where('date', '>=', today)),
     ]);
     if (!barber.exists) throw new BookingError('not-found', 'No encontramos a este barbero.');
+    // Solo los horarios de los días con citas por mover (D6); se leen antes de escribir.
+    const slotSnaps = await Promise.all(
+      dateChunks(movableDates(appointments.docs, now)).map((dates) =>
+        tx.get(db.collection('slots').where('date', 'in', dates)),
+      ),
+    );
+    const slots = { docs: slotSnaps.flatMap((s) => s.docs) };
     // `formerUserId` permite repetir la quita si fallaron los claims después del commit.
     const linked: unknown = barber.get('userId') ?? barber.get('formerUserId');
     const userId = typeof linked === 'string' && linked ? linked : null;
