@@ -7,7 +7,10 @@ import { ruleForDate } from '../barber/blockRules.js';
 import { DEFAULT_CUTS_REQUIRED } from '../booking/complete.js';
 import { hoursOnDate, slotTimes, type ScheduleSource } from '../booking/rules.js';
 import { addDays, laPazDateKey, weekdayOf } from '../booking/time.js';
+import { getRetention, type Retention } from './retention.js';
 import { periodRanges, type DateRange, type SummaryInput } from './summary.js';
+
+export { RETURN_DAYS, buildRetention, type Retention } from './retention.js';
 
 /** Horas de la grilla: 09:00 … 20:00. */
 export const GRID_HOURS = Array.from(
@@ -18,7 +21,6 @@ export const GRID_HOURS = Array.from(
 export const GRID_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
 export const SLOW_BELOW = 45;
 export const FULL_FROM = 80;
-export const RETURN_DAYS = 45;
 
 const OCCUPYING = new Set(['payment_review', 'confirmed', 'completed', 'no_show']);
 
@@ -168,55 +170,6 @@ export function slowSlots(occupancy: Occupancy): { weekdays: number[]; hours: st
   return { weekdays, hours };
 }
 
-export interface Retention {
-  total: number;
-  recurring: number;
-  lapsed: number;
-  newClients: number;
-  /** Días promedio entre visitas; `null` si nadie tiene dos. */
-  frequencyDays: number | null;
-  /** Clientes a un sello del premio (hoy). */
-  almostReward: number;
-  cutsRequired: number;
-}
-
-const dayNumber = (date: string) =>
-  Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000;
-
-export function buildRetention(
-  visits: { clientId?: string; date: string }[],
-  period: DateRange,
-  reference: string,
-  almostReward: number,
-  cutsRequired: number,
-): Retention {
-  const byClient = new Map<string, string[]>();
-  for (const v of visits) {
-    if (!v.clientId || v.date > reference) continue;
-    byClient.set(v.clientId, [...(byClient.get(v.clientId) ?? []), v.date]);
-  }
-  let recurring = 0;
-  let lapsed = 0;
-  let newClients = 0;
-  const gaps: number[] = [];
-  for (const list of byClient.values()) {
-    const dates = [...new Set(list)].sort();
-    for (let i = 1; i < dates.length; i++) gaps.push(dayNumber(dates[i]) - dayNumber(dates[i - 1]));
-    if (dates[0] >= period.from) newClients++;
-    else if (dayNumber(reference) - dayNumber(dates.at(-1)!) < RETURN_DAYS) recurring++;
-    else lapsed++;
-  }
-  return {
-    total: byClient.size,
-    recurring,
-    lapsed,
-    newClients,
-    frequencyDays: gaps.length ? Math.round(gaps.reduce((n, g) => n + g, 0) / gaps.length) : null,
-    almostReward,
-    cutsRequired,
-  };
-}
-
 export interface AdminDemand {
   /** Periodo contado: recortado a hoy; `null` si empieza después de hoy. */
   period: DateRange | null;
@@ -236,7 +189,7 @@ export async function getAdminDemand(
     period.from > today ? null : { from: period.from, to: period.to < today ? period.to : today };
   const reference = counted?.to ?? today;
 
-  const [barbers, appointments, slots, completed, config] = await Promise.all([
+  const [barbers, appointments, slots, config] = await Promise.all([
     db.collection('barbers').get(),
     counted
       ? db
@@ -252,7 +205,6 @@ export async function getAdminDemand(
           .where('date', '<=', counted.to)
           .get()
       : null,
-    db.collection('appointments').where('status', '==', 'completed').get(),
     db.doc('business_config/loyalty').get(),
   ]);
   const configured = config.get('cutsRequired') as unknown;
@@ -280,13 +232,12 @@ export async function getAdminDemand(
     period: counted,
     occupancy,
     slow: slowSlots(occupancy),
-    retention: buildRetention(
-      completed.docs.map((d) => ({
-        clientId: d.get('clientId') as string | undefined,
-        date: String(d.get('date')),
-      })),
+    // Sin leer el historial de citas (demanda-sin-leer-historial D3, D4).
+    retention: await getRetention(
+      db,
       counted ?? period,
       reference,
+      today,
       almost.data().count,
       cutsRequired,
     ),

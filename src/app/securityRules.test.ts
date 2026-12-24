@@ -57,6 +57,10 @@ describe('firestore.rules · admin', () => {
     expect(matchBlock(firestore, '/adminBookings/')).toContain('allow read, write: if false;');
   });
 
+  it('retention_daily (fotos de la retención) es solo del servidor', () => {
+    expect(matchBlock(firestore, '/retention_daily/')).toContain('allow read, write: if false;');
+  });
+
   it('adminLog no se lee desde la app', () => {
     expect(matchBlock(firestore, '/adminLog/')).toContain('allow read, write: if false;');
   });

@@ -34,6 +34,7 @@ import {
   type ClientAppointment,
 } from './clients.js';
 
+import { visitFields } from './retention.js';
 import { MAX_KEY, addPrefixes, addWordPrefixes, fold } from './searchKeys.js';
 
 export { MAX_KEY, fold };
@@ -65,6 +66,11 @@ export interface ClientIndexRow {
   hasReward: boolean;
   nameKey: string;
   searchKeys: string[];
+  /** Visitas para la retención de Demanda (demanda-sin-leer-historial D2). */
+  firstVisit: string;
+  visitDays: number;
+  visitSpan: number;
+  visitDates: string[];
 }
 
 /** Cuenta de Auth reducida a lo que usa el índice. */
@@ -156,6 +162,7 @@ export function buildClientRow(
     incomplete: c.incomplete,
     stamps: c.stamps,
     ...statsFields(appointments),
+    ...visitFields(appointments),
     ...rewardFields(rewards, now),
     nameKey: fold(c.name),
     searchKeys: searchKeysFor(c),

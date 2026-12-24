@@ -1,6 +1,7 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import { bookingRows } from './admin-bookings.mjs';
+import { snapshotRange, visitDatesByClient } from './retention-daily.mjs';
 import { groupBy, parseBackfillArgs, planBackfill, syncClientRole } from './admin-clients.mjs';
 import { barbersToDelete, chunks, parseResetArgs } from './reset-plan.mjs';
 import { abbreviateName, reviewFromAppointment } from './reviews.mjs';
@@ -452,5 +453,27 @@ describe('backfill-admin-bookings (reservas-paginacion-con-cursor D5)', () => {
       build,
     );
     expect([...rows.keys()]).toEqual(['a1']);
+  });
+});
+
+describe('backfill-retention-daily (demanda-sin-leer-historial D5)', () => {
+  it('fechas distintas por cliente, solo de citas completadas con cliente', () => {
+    const clients = visitDatesByClient([
+      { status: 'completed', clientId: 'a', date: '2026-12-05' },
+      { status: 'completed', clientId: 'a', date: '2026-12-01' },
+      { status: 'completed', clientId: 'a', date: '2026-12-05' },
+      { status: 'completed', clientId: '', date: '2026-12-02' },
+      { status: 'cancelled', clientId: 'b', date: '2026-12-03' },
+      { status: 'completed', clientId: 'c', date: '2026-11-20' },
+    ]);
+    expect(clients).toEqual([['2026-12-01', '2026-12-05'], ['2026-11-20']]);
+  });
+
+  it('desde la primera visita hasta ayer; sin visitas, solo ayer', () => {
+    expect(snapshotRange([['2026-12-01'], ['2026-11-20']], '2026-12-23')).toEqual({
+      since: '2026-11-20',
+      to: '2026-12-23',
+    });
+    expect(snapshotRange([], '2026-12-23')).toEqual({ since: '2026-12-23', to: '2026-12-23' });
   });
 });

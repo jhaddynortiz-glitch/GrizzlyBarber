@@ -86,6 +86,8 @@ import { parseRating, rateAppointment as rateInDb } from './booking/rate.js';
 import { releaseHold as releaseHoldInDb } from './booking/release.js';
 import { markRefundDone as markRefundDoneInDb } from './booking/refund.js';
 import { parseAdminBookingsInput } from './admin/bookings.js';
+import { writeRecentSnapshots } from './admin/retention.js';
+import { laPazDateKey } from './booking/time.js';
 import { bookingRowChanged, listAdminBookings, rebuildBookingRow } from './admin/bookingIndex.js';
 import { getAdminClientDetail, parseAdminClientsInput, parseClientUid } from './admin/clients.js';
 import {
@@ -831,6 +833,18 @@ export const refreshClientRewards = onSchedule(
   async () => {
     const n = await refreshExpiredRewards(db, getAuth());
     if (n > 0) logger.info('Premios vencidos recalculados', { count: n });
+  },
+);
+
+/**
+ * Foto diaria de la retención de Demanda (demanda-sin-leer-historial D4): escribe la de ayer y
+ * rehace las de los 7 días anteriores. Corre después de `refreshClientRewards`.
+ */
+export const snapshotRetention = onSchedule(
+  { schedule: '15 0 * * *', timeZone: 'America/La_Paz' },
+  async () => {
+    const days = await writeRecentSnapshots(db, laPazDateKey(new Date()));
+    logger.info('Fotos de retención escritas', { from: days.at(-1), to: days[0] });
   },
 );
 

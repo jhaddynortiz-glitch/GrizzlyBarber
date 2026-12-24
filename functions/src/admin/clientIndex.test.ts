@@ -246,6 +246,11 @@ describe('fila del índice', () => {
       rewardsNextExpiry: null,
       hasReward: true,
       nameKey: 'carlos',
+      // Visitas para la retención de Demanda (demanda-sin-leer-historial D2).
+      firstVisit: '2026-12-01',
+      visitDays: 3,
+      visitSpan: 14,
+      visitDates: ['2026-12-01', '2026-12-10', '2026-12-15'],
     });
     expect(r.searchKeys).toContain('gz-0412');
   });
@@ -258,7 +263,15 @@ describe('fila del índice', () => {
       [],
       now,
     );
-    expect(r).toMatchObject({ incomplete: true, name: 'Nuevo', createdAt: '', lastVisit: '' });
+    expect(r).toMatchObject({
+      incomplete: true,
+      name: 'Nuevo',
+      createdAt: '',
+      lastVisit: '',
+      firstVisit: '',
+      visitDays: 0,
+      visitDates: [],
+    });
     expect(
       buildClientRow(authUser('b', { customClaims: { role: 'barber' } }), undefined, [], [], now)
         .role,

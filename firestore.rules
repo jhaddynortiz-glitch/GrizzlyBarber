@@ -150,5 +150,10 @@ service cloud.firestore {
     match /adminBookings/{appointmentId} {
       allow read, write: if false;
     }
+
+    // Fotos diarias de la retención de Demanda (demanda-sin-leer-historial D4): solo servidor.
+    match /retention_daily/{day} {
+      allow read, write: if false;
+    }
   }
 }
