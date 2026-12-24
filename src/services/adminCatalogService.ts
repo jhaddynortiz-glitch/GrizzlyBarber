@@ -6,6 +6,7 @@ import { FirebaseError } from 'firebase/app';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '@/config/functions';
 import type { ServiceCategory } from '@/types';
+import { invalidateCatalog } from './catalogService';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -69,6 +70,7 @@ export async function saveCatalogService(
       'saveCatalogService',
     );
     const { data } = await call(input);
+    invalidateCatalog();
     return data;
   } catch (error) {
     throw callableError(error, 'No pudimos guardar el servicio. Intenta de nuevo.');
@@ -86,6 +88,7 @@ export async function toggleCatalogService(
       { serviceId: string; active: boolean }
     >(functions, 'toggleCatalogService');
     const { data } = await call({ serviceId, active });
+    invalidateCatalog();
     return data;
   } catch (error) {
     throw callableError(error, 'No pudimos actualizar el estado del servicio. Intenta de nuevo.');
@@ -100,6 +103,7 @@ export async function deleteCatalogService(serviceId: string): Promise<{ service
       'deleteCatalogService',
     );
     const { data } = await call({ serviceId });
+    invalidateCatalog();
     return data;
   } catch (error) {
     throw callableError(error, 'No pudimos eliminar el servicio. Intenta de nuevo.');

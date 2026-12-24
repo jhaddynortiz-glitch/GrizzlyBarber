@@ -2,7 +2,19 @@
  * Lecturas de citas del cliente.
  * Diseño: openspec/changes/inicio-cliente/design.md D3.
  */
-import { collection, getDocs, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  startAfter,
+  where,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore';
 import { db } from '@/config/firestore';
 import type { Appointment } from '@/types';
 
@@ -97,36 +109,56 @@ export function watchClientConfirmed(
   );
 }
 
-/** Citas del cliente, las 50 más recientes (índice `clientId ASC, date DESC`). */
-export function watchClientAppointments(
+/** Pestañas del historial de Mis citas y los estados que muestra cada una. */
+export type HistoryTab = 'completed' | 'cancelled';
+export const HISTORY_STATUSES: Record<HistoryTab, string[]> = {
+  completed: ['completed'],
+  cancelled: ['cancelled', 'expired', 'no_show'],
+};
+/** Citas por página del historial (mis-citas-paginado-y-cache D1). */
+export const HISTORY_PAGE = 10;
+
+/** Cursor opaco: el último documento mostrado. */
+export type HistoryCursor = QueryDocumentSnapshot;
+
+export interface HistoryPage {
+  items: Appointment[];
+  next: HistoryCursor | null;
+}
+
+/** Separa la página pedida (`pageSize` + 1 documentos) en lo que se muestra y el cursor siguiente. */
+export function historyPage<T>(docs: T[], pageSize: number): { shown: T[]; next: T | null } {
+  const shown = docs.slice(0, pageSize);
+  return { shown, next: docs.length > pageSize ? (shown[shown.length - 1] ?? null) : null };
+}
+
+/**
+ * Una página del historial del cliente, de la cita más reciente a la más antigua (índice
+ * `clientId ASC, status ASC, date DESC`). Lectura única, sin tiempo real (D1).
+ */
+export async function listClientHistory(
   uid: string,
+  tab: HistoryTab,
   toAppointment: (id: string, data: Record<string, unknown>) => Appointment,
-  onChange: (list: Appointment[]) => void,
-  onError: (error: Error) => void,
-): () => void {
-  return onSnapshot(
-    query(
-      collection(db, 'appointments'),
-      where('clientId', '==', uid),
-      orderBy('date', 'desc'),
-      limit(50),
-    ),
-    (snapshot) => onChange(snapshot.docs.map((d) => toAppointment(d.id, d.data()))),
-    onError,
-  );
+  after: HistoryCursor | null = null,
+): Promise<HistoryPage> {
+  const constraints = [
+    where('clientId', '==', uid),
+    where('status', 'in', HISTORY_STATUSES[tab]),
+    orderBy('date', 'desc'),
+    ...(after ? [startAfter(after)] : []),
+    limit(HISTORY_PAGE + 1),
+  ];
+  const snapshot = await getDocs(query(collection(db, 'appointments'), ...constraints));
+  const { shown, next } = historyPage(snapshot.docs, HISTORY_PAGE);
+  return { items: shown.map((d) => toAppointment(d.id, d.data())), next };
 }
 
-const CANCELLED_STATUSES = new Set(['cancelled', 'expired', 'no_show']);
-
-/** Canceladas, expiradas e inasistencias, de la más reciente a la más antigua (mis-citas-canceladas D2). */
-export function cancelledFrom(list: Appointment[]): Appointment[] {
-  const when = (a: Appointment) =>
-    a.cancellation?.cancelledAt?.getTime() ?? appointmentStart(a).getTime();
-  return list.filter((a) => CANCELLED_STATUSES.has(a.status)).sort((a, b) => when(b) - when(a));
-}
-
-/** Completadas, de la más reciente a la más antigua (mis-citas-completadas D3). */
-export function completedFrom(list: Appointment[]): Appointment[] {
-  const when = (a: Appointment) => a.completedAt?.getTime() ?? appointmentStart(a).getTime();
-  return list.filter((a) => a.status === 'completed').sort((a, b) => when(b) - when(a));
+/** Relee una cita (tras valorarla, D2). `null` si ya no existe. */
+export async function getClientAppointment(
+  id: string,
+  toAppointment: (id: string, data: Record<string, unknown>) => Appointment,
+): Promise<Appointment | null> {
+  const snapshot = await getDoc(doc(db, 'appointments', id));
+  return snapshot.exists() ? toAppointment(snapshot.id, snapshot.data()) : null;
 }

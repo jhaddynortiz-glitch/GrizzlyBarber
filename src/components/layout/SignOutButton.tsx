@@ -1,12 +1,10 @@
 import { LogOut } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui';
 import { signOutUser } from '@/services/authService';
 
-/** Cierra la sesión y vuelve al inicio público. */
+/** Cierra la sesión; `signOutUser` borra la caché del dispositivo y recarga en el Inicio. */
 export function SignOutButton() {
-  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,7 +13,6 @@ export function SignOutButton() {
     setError(null);
     try {
       await signOutUser();
-      await navigate('/', { replace: true });
     } catch {
       setError('No se pudo cerrar la sesión. Intenta de nuevo.');
       setBusy(false);

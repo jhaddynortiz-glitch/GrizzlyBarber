@@ -18,6 +18,7 @@ import {
   hoursOnDate,
   type ScheduleSource,
 } from './availabilityService';
+import { invalidateCatalog } from './catalogService';
 
 /** Documento del barbero en vivo. */
 export function watchBarber(
@@ -104,6 +105,7 @@ export async function setDayInactive(
       functions,
       'setBarberDayInactive',
     )({ date, inactive, ...(asAdmin ? { barberId } : {}) });
+    invalidateCatalog();
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -140,6 +142,7 @@ export async function setExtraDay(
       functions,
       'setExtraDay',
     )({ date, hours, ...(barberId ? { barberId } : {}) });
+    invalidateCatalog();
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -163,6 +166,7 @@ export async function saveWeeklySchedule(
       functions,
       'setWeeklySchedule',
     )({ schedule, ...(barberId ? { barberId } : {}) });
+    invalidateCatalog();
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -228,6 +232,7 @@ export async function saveOffering(input: {
 }): Promise<void> {
   try {
     await httpsCallable(functions, 'setOffering')(input);
+    invalidateCatalog();
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -250,7 +255,9 @@ export async function createService(input: {
 }): Promise<{ serviceId: string }> {
   try {
     const call = httpsCallable<typeof input, { serviceId: string }>(functions, 'createService');
-    return (await call(input)).data;
+    const { data } = await call(input);
+    invalidateCatalog();
+    return data;
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -290,6 +297,7 @@ export async function updateBarberProfile(input: {
 }): Promise<void> {
   try {
     await httpsCallable(functions, 'updateBarberProfile')(input);
+    invalidateCatalog();
   } catch (error) {
     if (
       error instanceof FirebaseError &&

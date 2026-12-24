@@ -1,6 +1,11 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { describe, expect, it } from 'vitest';
-import { checkCouponForClient, validateCoupon } from './coupons.js';
+import {
+  checkCouponForClient,
+  COUPON_USING_STATUSES,
+  couponUsesBy,
+  validateCoupon,
+} from './coupons.js';
 import { nextHour, normalizeCouponCode, pairProblem, parseRequest, slotTimes } from './rules.js';
 
 const pair = {
@@ -185,20 +190,31 @@ describe('reserva con cupón (D4)', () => {
 /** Firestore mínimo: el cupón `discount` y una cita confirmada de `u1` que ya lo usó. */
 function couponDb() {
   const appointmentQueries: unknown[] = [];
-  const where = (field: string, _op: string, value: unknown) => {
+  // Citas de u1 con GRIZZLY10: una confirmada (cuenta) y una cancelada (no cuenta).
+  const uses = [{ status: 'confirmed' }, { status: 'cancelled' }];
+  const filters: [string, string, unknown][] = [];
+  const where = (field: string, op: string, value: unknown) => {
     appointmentQueries.push([field, value]);
+    filters.push([field, op, value]);
     return query;
   };
   const query = {
     where,
-    get: () =>
-      Promise.resolve({ docs: [{ get: (f: string) => (f === 'status' ? 'confirmed' : null) }] }),
+    count: () => ({
+      get: () => {
+        const status = filters.find(([f]) => f === 'status');
+        const n = status
+          ? uses.filter((u) => (status[2] as string[]).includes(u.status)).length
+          : uses.length;
+        return Promise.resolve({ data: () => ({ count: n }) });
+      },
+    }),
   };
   const db = {
     doc: () => ({ get: () => Promise.resolve({ data: () => discount }) }),
     collection: () => query,
   } as unknown as Firestore;
-  return { db, appointmentQueries };
+  return { db, appointmentQueries, filters };
 }
 
 describe('checkCouponForClient (login-antes-de-pagar D5)', () => {
@@ -217,5 +233,15 @@ describe('checkCouponForClient (login-antes-de-pagar D5)', () => {
     await expect(
       checkCouponForClient(db, 'u1', 'GRIZZLY10', 'gold-experience', tuesday),
     ).rejects.toThrow('Ya usaste este cupón.');
+  });
+
+  it('cuenta los usos en el servidor filtrando el estado (mis-citas-paginado-y-cache D6)', async () => {
+    const { db, filters } = couponDb();
+    expect(await couponUsesBy(db, 'u1', 'GRIZZLY10')).toBe(1);
+    expect(filters).toEqual([
+      ['clientId', '==', 'u1'],
+      ['coupon.code', '==', 'GRIZZLY10'],
+      ['status', 'in', COUPON_USING_STATUSES],
+    ]);
   });
 });

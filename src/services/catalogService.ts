@@ -4,12 +4,30 @@
  */
 import { collection, getDocs, query, where, type QuerySnapshot } from 'firebase/firestore';
 import { db } from '@/config/firestore';
+import { createSessionCache } from '@/lib/sessionCache';
 import type { Barber, Offering, ServiceItem } from '@/types';
 
 function sortServices(snapshot: QuerySnapshot): ServiceItem[] {
   return snapshot.docs
     .map((d) => ({ ...d.data(), id: d.id }) as ServiceItem)
     .sort((a, b) => a.order - b.order);
+}
+
+/** Vigencia del catálogo en memoria (mis-citas-paginado-y-cache D3). */
+export const CATALOG_CACHE_MS = 5 * 60_000;
+const catalogCache = createSessionCache<unknown>(CATALOG_CACHE_MS);
+
+/**
+ * Lee el catálogo una vez cada 5 minutos por sesión: pedidos simultáneos comparten la lectura y
+ * un error no se guarda. Se vacía con `invalidateCatalog` y al cerrar sesión.
+ */
+export function cachedCatalog<T>(load: () => Promise<T>): Promise<T> {
+  return catalogCache.get('catalog', load) as Promise<T>;
+}
+
+/** Descarta el catálogo en memoria tras una escritura que lo cambia (D3). */
+export function invalidateCatalog(): void {
+  catalogCache.clear();
 }
 
 /** Servicios activos ordenados para la carta. */

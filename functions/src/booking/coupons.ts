@@ -175,14 +175,19 @@ export function validateCoupon(
   };
 }
 
-/** Cantidad de citas activas o completadas del cliente con ese cupón. */
+/**
+ * Cantidad de citas activas o completadas del cliente con ese cupón. Cuenta en el servidor con
+ * `count()`, filtrando el estado en la consulta (mis-citas-paginado-y-cache D6).
+ */
 export async function couponUsesBy(db: Firestore, uid: string, code: string): Promise<number> {
   const snap = await db
     .collection('appointments')
     .where('clientId', '==', uid)
     .where('coupon.code', '==', code)
+    .where('status', 'in', COUPON_USING_STATUSES)
+    .count()
     .get();
-  return snap.docs.filter((d) => COUPON_USING_STATUSES.includes(String(d.get('status')))).length;
+  return snap.data().count;
 }
 
 /**

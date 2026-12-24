@@ -9,7 +9,23 @@ const fb = vi.hoisted(() => ({
   sendPasswordResetEmail: vi.fn(() => Promise.resolve()),
   createUserWithEmailAndPassword: vi.fn(() => Promise.resolve({ user: { uid: 'nuevo' } })),
   updateProfile: vi.fn(() => Promise.resolve()),
+  signOut: vi.fn(() => Promise.resolve()),
 }));
+const steps = vi.hoisted(() => [] as string[]);
+const fsMock = vi.hoisted(() => ({
+  terminate: vi.fn(() => {
+    steps.push('terminate');
+    return Promise.resolve();
+  }),
+  clearIndexedDbPersistence: vi.fn(() => {
+    steps.push('clear');
+    return Promise.resolve();
+  }),
+}));
+vi.mock('@/config/firestore', () => ({ db: { name: 'db-simulada' } }));
+vi.mock('firebase/firestore', () => fsMock);
+const cachesMock = vi.hoisted(() => ({ clearSessionCaches: vi.fn() }));
+vi.mock('@/lib/sessionCache', () => cachesMock);
 
 const authMock = vi.hoisted(() => ({ name: 'auth-simulado', languageCode: null as string | null }));
 vi.mock('@/config/firebase', () => ({ auth: authMock }));
@@ -30,11 +46,47 @@ const {
   sendPasswordReset,
   signInWithEmail,
   signInWithGoogle,
+  signOutUser,
 } = await import('./authService');
 
 const fbError = (code: string) => new FirebaseError(code, code);
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  steps.length = 0;
+});
+
+describe('signOutUser (mis-citas-paginado-y-cache D4)', () => {
+  it('vacía cachés, cierra sesión, borra la caché de Firestore y recarga, en ese orden', async () => {
+    cachesMock.clearSessionCaches.mockImplementation(() => steps.push('caches'));
+    fb.signOut.mockImplementation(() => {
+      steps.push('signOut');
+      return Promise.resolve();
+    });
+    const reload = vi.fn(() => steps.push('reload'));
+    await signOutUser(reload);
+    expect(steps).toEqual(['caches', 'signOut', 'terminate', 'clear', 'reload']);
+    expect(fsMock.terminate).toHaveBeenCalledWith({ name: 'db-simulada' });
+  });
+
+  it('si no se puede borrar la caché, recarga igual', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    fsMock.clearIndexedDbPersistence.mockRejectedValueOnce(new Error('otra pestaña'));
+    const reload = vi.fn();
+    await signOutUser(reload);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('si falla el cierre de sesión, no borra ni recarga', async () => {
+    fb.signOut.mockRejectedValueOnce(new Error('red'));
+    const reload = vi.fn();
+    await expect(signOutUser(reload)).rejects.toThrow('red');
+    expect(fsMock.terminate).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
 
 describe('signInWithEmail', () => {
   it('usa persistencia local con "Recordarme" y limpia espacios del correo', async () => {

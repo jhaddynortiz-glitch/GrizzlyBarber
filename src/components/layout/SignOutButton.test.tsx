@@ -22,11 +22,11 @@ function renderAt(path: string) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('SignOutButton', () => {
-  it('cierra la sesión y vuelve al inicio', async () => {
+  it('cierra la sesión (el servicio recarga la app en el Inicio) y queda ocupado', async () => {
     renderAt('/perfil');
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(service.signOutUser).toHaveBeenCalledOnce();
-    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled();
   });
 
   it('muestra un error si falla', async () => {

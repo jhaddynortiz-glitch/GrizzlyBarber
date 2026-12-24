@@ -18,7 +18,8 @@ const api = vi.hoisted(() => ({
   getShop: vi.fn(),
   cancelAppointment: vi.fn(),
   rateAppointment: vi.fn(),
-  watchAll: vi.fn(),
+  history: vi.fn(),
+  getAppt: vi.fn(),
   listServices: vi.fn(() => Promise.resolve([])),
   listBarbers: vi.fn(),
 }));
@@ -27,7 +28,8 @@ vi.mock('@/config/functions', () => ({ functions: {} }));
 vi.mock('@/services/appointmentService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/appointmentService')>()),
   watchClientConfirmed: api.watch,
-  watchClientAppointments: api.watchAll,
+  listClientHistory: api.history,
+  getClientAppointment: api.getAppt,
 }));
 vi.mock('@/services/bookingService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/bookingService')>()),
@@ -96,6 +98,8 @@ beforeEach(() => {
       offerings: {},
     },
   ]);
+  api.history.mockResolvedValue({ items: [], next: null });
+  api.getAppt.mockResolvedValue(null);
   api.getShop.mockResolvedValue({
     name: 'Grizzly',
     address: 'Calle J. Gutiérrez Guerra',
@@ -120,28 +124,23 @@ afterEach(() => vi.useRealTimers());
 
 describe('Mis Citas · Completadas', () => {
   const completed = () => {
-    api.watchAll.mockImplementation(
-      (_uid: string, _to: unknown, onChange: (l: Appointment[]) => void) => {
-        queueMicrotask(() =>
-          onChange([
-            appt({
-              id: 'sin',
-              status: 'completed',
-              serviceName: 'Fade Signature',
-              date: '2026-11-20',
-            }),
-            appt({
-              id: 'con',
-              status: 'completed',
-              date: '2026-11-10',
-              rating: { stars: 4, highlights: ['Puntualidad'], comment: 'Muy bien' },
-            }),
-            appt({ id: 'ok' }),
-          ]),
-        );
-        return () => undefined;
-      },
-    );
+    api.history.mockResolvedValue({
+      next: null,
+      items: [
+        appt({
+          id: 'sin',
+          status: 'completed',
+          serviceName: 'Fade Signature',
+          date: '2026-11-20',
+        }),
+        appt({
+          id: 'con',
+          status: 'completed',
+          date: '2026-11-10',
+          rating: { stars: 4, highlights: ['Puntualidad'], comment: 'Muy bien' },
+        }),
+      ],
+    });
   };
 
   it('lista completadas con su valoración o "Valorar corte"', async () => {
@@ -179,6 +178,29 @@ describe('Mis Citas · Completadas', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('¡Gracias por tu valoración!');
   });
 
+  it('tras valorar relee solo esa cita y muestra sus estrellas sin recargar la lista', async () => {
+    completed();
+    api.rateAppointment.mockResolvedValue(undefined);
+    api.getAppt.mockResolvedValue(
+      appt({
+        id: 'sin',
+        status: 'completed',
+        serviceName: 'Fade Signature',
+        date: '2026-11-20',
+        rating: { stars: 5, highlights: [], comment: '' },
+      }),
+    );
+    renderAt('/citas?tab=completadas');
+    const cards = await screen.findAllByRole('article');
+    await userEvent.click(within(cards[0]).getByRole('button', { name: 'Valorar corte' }));
+    const sheet = await screen.findByRole('dialog');
+    await userEvent.click(within(sheet).getByRole('radio', { name: '5 estrellas' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Enviar valoración' }));
+    expect(await screen.findByRole('img', { name: '5 de 5 estrellas' })).toBeInTheDocument();
+    expect(api.getAppt).toHaveBeenCalledWith('sin', expect.any(Function));
+    expect(api.history).toHaveBeenCalledTimes(1);
+  });
+
   it('muestra el error del servidor', async () => {
     completed();
     api.rateAppointment.mockRejectedValue(new Error('Esta cita ya fue valorada.'));
@@ -192,46 +214,93 @@ describe('Mis Citas · Completadas', () => {
   });
 
   it('sin completadas: vacío', async () => {
-    api.watchAll.mockImplementation(
-      (_uid: string, _to: unknown, onChange: (l: Appointment[]) => void) => {
-        queueMicrotask(() => onChange([]));
-        return () => undefined;
-      },
-    );
+    api.history.mockResolvedValue({ items: [], next: null });
     renderAt('/citas?tab=completadas');
     expect(await screen.findByText('Aún no tienes cortes completados.')).toBeInTheDocument();
   });
 });
 
+describe('Mis Citas · historial paginado (mis-citas-paginado-y-cache D1)', () => {
+  const page = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      appt({ id: `c${from + i}`, status: 'completed', serviceName: `Corte ${from + i}` }),
+    );
+
+  it('primera página con Ver más; agrega la siguiente y al final ya no muestra Ver más', async () => {
+    api.history
+      .mockResolvedValueOnce({ items: page(0, 10), next: 'cursor-1' })
+      .mockResolvedValueOnce({ items: page(10, 3), next: null });
+    renderAt('/citas?tab=completadas');
+    expect(await screen.findAllByRole('article')).toHaveLength(10);
+    expect(api.history).toHaveBeenCalledWith('u1', 'completed', expect.any(Function));
+    await userEvent.click(screen.getByRole('button', { name: 'Ver más' }));
+    expect(await screen.findByText('Corte 12')).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(13);
+    expect(api.history).toHaveBeenLastCalledWith(
+      'u1',
+      'completed',
+      expect.any(Function),
+      'cursor-1',
+    );
+    expect(screen.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
+  });
+
+  it('si falla Ver más conserva lo cargado, avisa y permite reintentar', async () => {
+    api.history
+      .mockResolvedValueOnce({ items: page(0, 10), next: 'cursor-1' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: page(10, 1), next: null });
+    renderAt('/citas?tab=canceladas');
+    await screen.findAllByRole('article');
+    await userEvent.click(screen.getByRole('button', { name: 'Ver más' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar más citas');
+    expect(screen.getAllByRole('article')).toHaveLength(10);
+    await userEvent.click(screen.getByRole('button', { name: 'Ver más' }));
+    expect(await screen.findByText('Corte 10')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(api.history).toHaveBeenNthCalledWith(
+      2,
+      'u1',
+      'cancelled',
+      expect.any(Function),
+      'cursor-1',
+    );
+  });
+
+  it('error en la primera página con Reintentar', async () => {
+    api.history
+      .mockRejectedValueOnce(new Error('x'))
+      .mockResolvedValueOnce({ items: page(0, 1), next: null });
+    renderAt('/citas?tab=completadas');
+    await userEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findAllByRole('article')).toHaveLength(1);
+  });
+});
+
 describe('Mis Citas · Canceladas', () => {
   it('lista canceladas con motivo, anticipación y adelanto; expiradas sin cobro', async () => {
-    api.watchAll.mockImplementation(
-      (_uid: string, _to: unknown, onChange: (l: Appointment[]) => void) => {
-        queueMicrotask(() =>
-          onChange([
-            appt({ id: 'ok' }),
-            appt({
-              id: 'can',
-              status: 'cancelled',
-              depositStatus: 'refund_pending',
-              cancellation: {
-                reason: 'Imprevisto laboral',
-                hoursBefore: 72,
-                cancelledAt: new Date(2026, 10, 23),
-              },
-            }),
-            appt({
-              id: 'exp',
-              status: 'expired',
-              depositStatus: 'pending',
-              code: null,
-              date: '2026-11-20',
-            }),
-          ]),
-        );
-        return () => undefined;
-      },
-    );
+    api.history.mockResolvedValue({
+      next: null,
+      items: [
+        appt({
+          id: 'can',
+          status: 'cancelled',
+          depositStatus: 'refund_pending',
+          cancellation: {
+            reason: 'Imprevisto laboral',
+            hoursBefore: 72,
+            cancelledAt: new Date(2026, 10, 23),
+          },
+        }),
+        appt({
+          id: 'exp',
+          status: 'expired',
+          depositStatus: 'pending',
+          code: null,
+          date: '2026-11-20',
+        }),
+      ],
+    });
     renderAt('/citas?tab=canceladas');
     const cards = await screen.findAllByRole('article');
     expect(cards).toHaveLength(2);
@@ -244,12 +313,7 @@ describe('Mis Citas · Canceladas', () => {
   });
 
   it('sin canceladas: estado vacío', async () => {
-    api.watchAll.mockImplementation(
-      (_uid: string, _to: unknown, onChange: (l: Appointment[]) => void) => {
-        queueMicrotask(() => onChange([appt({ id: 'ok' })]));
-        return () => undefined;
-      },
-    );
+    api.history.mockResolvedValue({ items: [], next: null });
     renderAt('/citas?tab=canceladas');
     expect(await screen.findByText('No tienes citas canceladas.')).toBeInTheDocument();
   });

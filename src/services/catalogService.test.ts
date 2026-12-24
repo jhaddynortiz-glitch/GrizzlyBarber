@@ -11,6 +11,8 @@ vi.mock('firebase/firestore', () => fs);
 vi.mock('@/config/firestore', () => ({ db: {} }));
 
 const {
+  cachedCatalog,
+  invalidateCatalog,
   barbersForService,
   catalogFor,
   hasConfiguredSchedule,
@@ -133,5 +135,48 @@ describe('catalogService (Firestore)', () => {
     const [result] = await listBarbers();
     expect(result.id).toBe('mateo');
     expect(result.offerings).toEqual({});
+  });
+});
+
+describe('catálogo en memoria (mis-citas-paginado-y-cache D3)', () => {
+  it('dos pantallas seguidas comparten una sola lectura', async () => {
+    const load = vi.fn(() => Promise.resolve('catalogo'));
+    expect(await cachedCatalog(load)).toBe('catalogo');
+    expect(await cachedCatalog(load)).toBe('catalogo');
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('un error no se guarda: Reintentar vuelve a leer', async () => {
+    const load = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('red'))
+      .mockResolvedValueOnce('ok');
+    await expect(cachedCatalog(load)).rejects.toThrow('red');
+    expect(await cachedCatalog(load)).toBe('ok');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('tras invalidar se vuelve a leer', async () => {
+    const load = vi.fn(() => Promise.resolve('v'));
+    await cachedCatalog(load);
+    invalidateCatalog();
+    await cachedCatalog(load);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('vence a los 5 minutos', async () => {
+    vi.useFakeTimers();
+    try {
+      const load = vi.fn(() => Promise.resolve('v'));
+      await cachedCatalog(load);
+      vi.advanceTimersByTime(4 * 60_000);
+      await cachedCatalog(load);
+      expect(load).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(60_001);
+      await cachedCatalog(load);
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

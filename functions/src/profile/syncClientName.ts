@@ -3,6 +3,7 @@
  * (el cliente puede completar su nombre después de reservar; el barbero no lee `users`).
  */
 import type { Firestore } from 'firebase-admin/firestore';
+import { laPazDateKey } from '../booking/time.js';
 
 export interface ContactData {
   displayName?: unknown;
@@ -26,13 +27,23 @@ export function contactChange(
   return { clientName, clientPhone };
 }
 
-/** Actualiza las citas del cliente que tengan otros datos. Devuelve cuántas cambió. */
+/**
+ * Actualiza las citas del cliente de hoy en adelante (hora de La Paz) que tengan otros datos;
+ * las pasadas conservan el nombre con el que se atendieron (mis-citas-paginado-y-cache D5).
+ * Usa el índice `clientId ASC, date DESC`. Devuelve cuántas cambió.
+ */
 export async function syncClientContact(
   db: Firestore,
   uid: string,
   contact: { clientName: string; clientPhone: string },
+  now = new Date(),
 ): Promise<number> {
-  const snapshot = await db.collection('appointments').where('clientId', '==', uid).get();
+  const snapshot = await db
+    .collection('appointments')
+    .where('clientId', '==', uid)
+    .where('date', '>=', laPazDateKey(now))
+    .orderBy('date', 'desc')
+    .get();
   const stale = snapshot.docs.filter(
     (d) =>
       d.get('clientName') !== contact.clientName || d.get('clientPhone') !== contact.clientPhone,

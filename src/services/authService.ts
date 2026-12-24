@@ -24,13 +24,39 @@ async function applyPersistence(remember: boolean): Promise<void> {
   await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
 }
 
+/** Recarga la app en el Inicio público (Firestore no se puede usar después de `terminate`). */
+function reloadHome(): void {
+  window.location.replace('/');
+}
+
 /**
- * Cierra la sesión actual; `initSession` limpia el store al recibir el cambio. También vacía
- * los cachés de sesión, para que otra cuenta no vea datos de la anterior.
+ * Borra del dispositivo la caché persistente de Firestore (mis-citas-paginado-y-cache D4). Se
+ * importa al usarse para no cargar Firestore al arrancar. Si falla (p. ej. otra pestaña la tiene
+ * abierta), solo avisa: la sesión ya está cerrada.
  */
-export async function signOutUser(): Promise<void> {
+async function clearFirestoreCache(): Promise<void> {
+  try {
+    const [{ db }, { terminate, clearIndexedDbPersistence }] = await Promise.all([
+      import('@/config/firestore'),
+      import('firebase/firestore'),
+    ]);
+    await terminate(db);
+    await clearIndexedDbPersistence(db);
+  } catch (error) {
+    console.warn('No se pudo borrar la caché de Firestore del dispositivo.', error);
+  }
+}
+
+/**
+ * Cierra la sesión actual: vacía los cachés de sesión, cierra la sesión de Auth, borra la caché
+ * de Firestore del dispositivo y recarga en el Inicio, para que otra cuenta no vea datos de la
+ * anterior (mis-citas-paginado-y-cache D4). Si falla el cierre de Auth, no borra ni recarga.
+ */
+export async function signOutUser(reload: () => void = reloadHome): Promise<void> {
   clearSessionCaches();
   await signOut(auth);
+  await clearFirestoreCache();
+  reload();
 }
 
 export async function signInWithEmail(

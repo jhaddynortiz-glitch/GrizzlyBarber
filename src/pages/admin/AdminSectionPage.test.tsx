@@ -49,10 +49,9 @@ describe('Marco del panel de administración', () => {
     );
   });
 
-  it('desde Negocio cierra la sesión y vuelve al Inicio público', async () => {
+  it('desde Negocio cierra la sesión (el servicio recarga la app en el Inicio público)', async () => {
     renderAt('/admin/negocio');
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(service.signOutUser).toHaveBeenCalledOnce();
-    expect(await screen.findByRole('heading', { name: 'Inicio público' })).toBeInTheDocument();
   });
 });

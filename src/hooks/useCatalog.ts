@@ -1,5 +1,6 @@
 /** Catálogo (servicios visibles + barberos activos) para el Inicio y la reserva. */
 import {
+  cachedCatalog,
   catalogFor,
   listBarbers,
   listServices,
@@ -15,9 +16,12 @@ export interface CatalogData {
   services: ServiceItem[];
 }
 
-async function loadCatalog(): Promise<CatalogData> {
-  const [services, barbers] = await Promise.all([listServices(), listBarbers()]);
-  return { entries: catalogFor(services, barbers), barbers, services };
+/** Catálogo de la sesión: se lee una vez cada 5 minutos (mis-citas-paginado-y-cache D3). */
+function loadCatalog(): Promise<CatalogData> {
+  return cachedCatalog(async () => {
+    const [services, barbers] = await Promise.all([listServices(), listBarbers()]);
+    return { entries: catalogFor(services, barbers), barbers, services };
+  });
 }
 
 export function useCatalog(version = 0): Section<CatalogData> {

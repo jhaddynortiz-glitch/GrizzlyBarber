@@ -1,5 +1,5 @@
 import { CalendarX2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CancelAppointmentSheet } from '@/components/appointments/CancelAppointmentSheet';
 import { CancelledAppointmentCard } from '@/components/appointments/CancelledAppointmentCard';
@@ -8,15 +8,16 @@ import { RateAppointmentSheet } from '@/components/appointments/RateAppointmentS
 import { UpcomingAppointmentCard } from '@/components/appointments/UpcomingAppointmentCard';
 import { formatBs } from '@/components/booking/format';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
-import { buttonVariants, SegmentedTabs } from '@/components/ui';
+import { Button, buttonVariants, SegmentedTabs } from '@/components/ui';
 import { useCatalog } from '@/hooks/useCatalog';
 import { useNow } from '@/hooks/useNow';
 import {
-  cancelledFrom,
-  completedFrom,
+  getClientAppointment,
+  listClientHistory,
   upcomingFrom,
-  watchClientAppointments,
   watchClientConfirmed,
+  type HistoryCursor,
+  type HistoryTab,
 } from '@/services/appointmentService';
 import { toAppointment, type CancelResult } from '@/services/bookingService';
 import { getShop } from '@/services/shopService';
@@ -33,44 +34,120 @@ type ListState =
   { key: string; status: 'ready'; list: Appointment[] } | { key: string; status: 'error' };
 
 /**
- * Citas del cliente en vivo, con reintento. `pending` = las confirmadas aunque haya pasado su hora
- * (Próximas); `recent` = las más recientes (Completadas, Canceladas).
- * Diseño: cita-pendiente-hasta-cierre D1, mis-citas-canceladas D1.
+ * Citas pendientes del cliente en vivo (las confirmadas aunque haya pasado su hora), con
+ * reintento. Diseño: cita-pendiente-hasta-cierre D1.
  */
-function useClientAppointments(uid: string | null, mode: 'pending' | 'recent') {
+function usePendingAppointments(uid: string | null) {
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const key = `${uid}|${mode}|${attempt}`;
+  const key = `${uid}|${attempt}`;
   const [state, setState] = useState<ListState | null>(null);
 
   useEffect(() => {
     if (!uid) return;
-    const onChange = (list: Appointment[]) => setState({ key, status: 'ready', list });
-    const onError = () => setState({ key, status: 'error' });
-    return mode === 'pending'
-      ? watchClientConfirmed(uid, toAppointment, onChange, onError)
-      : watchClientAppointments(uid, toAppointment, onChange, onError);
-    // `key` resume usuario, modo e intento.
+    return watchClientConfirmed(
+      uid,
+      toAppointment,
+      (list) => setState({ key, status: 'ready', list }),
+      () => setState({ key, status: 'error' }),
+    );
+    // `key` resume usuario e intento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   return { state: state?.key === key ? state : null, retry };
 }
 
-/** Pestaña Completadas con valoración (mis-citas-completadas D3). */
-function CompletedTab({ uid, onRated }: { uid: string | null; onRated: () => void }) {
-  const { state, retry } = useClientAppointments(uid, 'recent');
-  const [rating, setRating] = useState<Appointment | null>(null);
+type HistoryState =
+  | { key: string; status: 'error' }
+  | {
+      key: string;
+      status: 'ready';
+      items: Appointment[];
+      next: HistoryCursor | null;
+      loadingMore: boolean;
+      moreError: boolean;
+    };
+
+/**
+ * Historial de una pestaña, de a 10 y sin tiempo real, con "Ver más" (mis-citas-paginado-y-cache
+ * D1). Si falla una página siguiente, se conserva lo ya cargado.
+ */
+function useClientHistory(uid: string | null, tab: HistoryTab) {
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const key = `${uid}|${tab}|${attempt}`;
+  const [state, setState] = useState<HistoryState | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    let active = true;
+    listClientHistory(uid, tab, toAppointment).then(
+      ({ items, next }) =>
+        active &&
+        setState({ key, status: 'ready', items, next, loadingMore: false, moreError: false }),
+      () => active && setState({ key, status: 'error' }),
+    );
+    return () => {
+      active = false;
+    };
+    // `key` resume usuario, pestaña e intento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const current = state?.key === key ? state : null;
+
+  const loadMore = () => {
+    if (!uid || current?.status !== 'ready' || !current.next || current.loadingMore) return;
+    const after = current.next;
+    setState({ ...current, loadingMore: true, moreError: false });
+    listClientHistory(uid, tab, toAppointment, after).then(
+      ({ items, next }) =>
+        setState((s) =>
+          s?.key === key && s.status === 'ready'
+            ? { ...s, items: [...s.items, ...items], next, loadingMore: false }
+            : s,
+        ),
+      () =>
+        setState((s) =>
+          s?.key === key && s.status === 'ready'
+            ? { ...s, loadingMore: false, moreError: true }
+            : s,
+        ),
+    );
+  };
+
+  /** Reemplaza una cita ya mostrada (p. ej. tras valorarla). */
+  const replace = (appointment: Appointment) =>
+    setState((s) =>
+      s?.key === key && s.status === 'ready'
+        ? { ...s, items: s.items.map((a) => (a.id === appointment.id ? appointment : a)) }
+        : s,
+    );
+
+  return { state: current, retry, loadMore, replace };
+}
+
+/** Lista del historial con estado vacío, "Ver más" y aviso si falla la página siguiente. */
+function HistoryList({
+  history,
+  errorMessage,
+  emptyMessage,
+  renderItem,
+}: {
+  history: ReturnType<typeof useClientHistory>;
+  errorMessage: string;
+  emptyMessage: string;
+  renderItem: (appointment: Appointment) => ReactNode;
+}) {
+  const { state, retry, loadMore } = history;
   if (!state) return <Skeleton className="h-[160px]" />;
-  if (state.status === 'error') {
-    return <SectionError message="No pudimos cargar tus cortes completados." onRetry={retry} />;
-  }
-  const list = completedFrom(state.list);
-  if (list.length === 0) {
+  if (state.status === 'error') return <SectionError message={errorMessage} onRetry={retry} />;
+  if (state.items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-xl bg-surface-low px-4 py-8 text-center">
         <CalendarX2 aria-hidden className="h-8 w-8 text-on-surface-variant" />
-        <p className="text-sm text-on-surface-variant">Aún no tienes cortes completados.</p>
+        <p className="text-sm text-on-surface-variant">{emptyMessage}</p>
         <Link to="/reservar" className={buttonVariants()}>
           Reservar
         </Link>
@@ -78,25 +155,57 @@ function CompletedTab({ uid, onRated }: { uid: string | null; onRated: () => voi
     );
   }
   return (
-    <>
+    <div className="flex flex-col gap-4">
       <ul className="flex flex-col gap-4">
-        {list.map((appointment) => (
-          <li key={appointment.id}>
-            <CompletedAppointmentCard
-              appointment={appointment}
-              onRate={() => setRating(appointment)}
-            />
-          </li>
+        {state.items.map((appointment) => (
+          <li key={appointment.id}>{renderItem(appointment)}</li>
         ))}
       </ul>
+      {state.moreError && (
+        <p role="alert" className="text-sm text-error">
+          No pudimos cargar más citas. Intenta de nuevo.
+        </p>
+      )}
+      {state.next !== null && (
+        <Button type="button" variant="secondary" onClick={loadMore} disabled={state.loadingMore}>
+          {state.loadingMore ? 'Cargando…' : 'Ver más'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Pestaña Completadas con valoración (mis-citas-completadas D3, mis-citas-paginado-y-cache D2). */
+function CompletedTab({ uid, onRated }: { uid: string | null; onRated: () => void }) {
+  const history = useClientHistory(uid, 'completed');
+  const [rating, setRating] = useState<Appointment | null>(null);
+  return (
+    <>
+      <HistoryList
+        history={history}
+        errorMessage="No pudimos cargar tus cortes completados."
+        emptyMessage="Aún no tienes cortes completados."
+        renderItem={(appointment) => (
+          <CompletedAppointmentCard
+            appointment={appointment}
+            onRate={() => setRating(appointment)}
+          />
+        )}
+      />
       {rating && (
         <RateAppointmentSheet
           key={rating.id}
           appointment={rating}
           onOpenChange={(open) => !open && setRating(null)}
           onRated={() => {
+            const id = rating.id;
             setRating(null);
             onRated();
+            // Relee solo esa cita para mostrar la valoración que guardó el servidor.
+            getClientAppointment(id, toAppointment).then(
+              (fresh) => fresh && history.replace(fresh),
+              () => undefined,
+            );
           }}
         />
       )}
@@ -104,33 +213,16 @@ function CompletedTab({ uid, onRated }: { uid: string | null; onRated: () => voi
   );
 }
 
-/** Pestaña Canceladas: se suscribe solo cuando está montada (panel activo). */
+/** Pestaña Canceladas: lee su historial solo cuando está montada (panel activo). */
 function CancelledTab({ uid }: { uid: string | null }) {
-  const { state, retry } = useClientAppointments(uid, 'recent');
-  if (!state) return <Skeleton className="h-[160px]" />;
-  if (state.status === 'error') {
-    return <SectionError message="No pudimos cargar tus citas canceladas." onRetry={retry} />;
-  }
-  const list = cancelledFrom(state.list);
-  if (list.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-3 rounded-xl bg-surface-low px-4 py-8 text-center">
-        <CalendarX2 aria-hidden className="h-8 w-8 text-on-surface-variant" />
-        <p className="text-sm text-on-surface-variant">No tienes citas canceladas.</p>
-        <Link to="/reservar" className={buttonVariants()}>
-          Reservar
-        </Link>
-      </div>
-    );
-  }
+  const history = useClientHistory(uid, 'cancelled');
   return (
-    <ul className="flex flex-col gap-4">
-      {list.map((appointment) => (
-        <li key={appointment.id}>
-          <CancelledAppointmentCard appointment={appointment} />
-        </li>
-      ))}
-    </ul>
+    <HistoryList
+      history={history}
+      errorMessage="No pudimos cargar tus citas canceladas."
+      emptyMessage="No tienes citas canceladas."
+      renderItem={(appointment) => <CancelledAppointmentCard appointment={appointment} />}
+    />
   );
 }
 
@@ -140,7 +232,7 @@ export default function AppointmentsPage() {
   const tab = TABS.some((t) => t.value === params.get('tab')) ? params.get('tab')! : 'proximas';
   const uid = useSession((s) => s.user?.uid ?? null);
   const now = useNow(60_000);
-  const { state, retry } = useClientAppointments(uid, 'pending');
+  const { state, retry } = usePendingAppointments(uid);
   const catalog = useCatalog();
   const [shop, setShop] = useState<ShopInfo | null>(null);
   const [cancelling, setCancelling] = useState<Appointment | null>(null);
