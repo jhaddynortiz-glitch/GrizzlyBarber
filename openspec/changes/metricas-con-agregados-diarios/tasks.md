@@ -23,5 +23,5 @@
 ## 5. Calidad y pruebas
 
 - [x] 5.1 `npm run check` pasa.
-- [ ] 5.2 Desplegar en pruebas (`getAdminSummary`, `getAdminConversion`, `getAdminBarbers`, `previewRemoveBarber`, `removeBarber`, `aggregateBookingDay` y `closeBookingDays`, por nombre), correr el script en dev (simulación y después `--apply`) y comparar Caja, Conversión y Barberos con el cálculo anterior para hoy, la semana, el mes y un mes pasado.
+- [x] 5.2 Desplegar en pruebas (`getAdminSummary`, `getAdminConversion`, `getAdminBarbers`, `previewRemoveBarber`, `removeBarber`, `aggregateBookingDay` y `closeBookingDays`, por nombre), correr el script en dev (simulación y después `--apply`) y comparar Caja, Conversión y Barberos con el cálculo anterior para hoy, la semana, el mes y un mes pasado.
 - [ ] 5.3 **Cargar el dato en prod:** solo a pedido explícito del responsable, después de `npm run deploy:prod`: correr `backfill-bookings-daily:prod`.
