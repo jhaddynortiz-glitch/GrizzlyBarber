@@ -30,5 +30,5 @@
 ## 6. Calidad, pruebas y prod
 
 - [x] 6.1 `npm run check` pasa.
-- [ ] 6.2 Desplegar en pruebas (reglas, índices, `getAdminBookings` e `indexBookingOnAppointment`, por nombre), esperar a que los índices estén listos, correr el script en dev (simulación y después `--apply`) y comparar la lista con la de antes: conteos, filtros, búsqueda, orden y "Ver más". Comprobar que repetir una vista no llama a la Function.
+- [x] 6.2 Desplegar en pruebas (reglas, índices, `getAdminBookings` e `indexBookingOnAppointment`, por nombre), esperar a que los índices estén listos, correr el script en dev (simulación y después `--apply`) y comparar la lista con la de antes: conteos, filtros, búsqueda, orden y "Ver más". Comprobar que repetir una vista no llama a la Function.
 - [ ] 6.3 **Cargar el dato en prod:** después de `npm run deploy:prod` y solo a pedido explícito del responsable, correr `npm run backfill-admin-bookings:prod` (simulación y luego `--apply`) y verificar Reservas y las Acciones pendientes en prod.
