@@ -85,7 +85,8 @@ import {
 import { parseRating, rateAppointment as rateInDb } from './booking/rate.js';
 import { releaseHold as releaseHoldInDb } from './booking/release.js';
 import { markRefundDone as markRefundDoneInDb } from './booking/refund.js';
-import { listAdminBookings, parseAdminBookingsInput } from './admin/bookings.js';
+import { parseAdminBookingsInput } from './admin/bookings.js';
+import { bookingRowChanged, listAdminBookings, rebuildBookingRow } from './admin/bookingIndex.js';
 import { getAdminClientDetail, parseAdminClientsInput, parseClientUid } from './admin/clients.js';
 import {
   appointmentChangeUids,
@@ -782,6 +783,16 @@ async function rebuildClientRows(uids: string[], cause: string) {
 export const indexClientOnAppointment = onDocumentWritten('appointments/{id}', async (event) => {
   const uids = appointmentChangeUids(event.data?.before.data(), event.data?.after.data());
   await rebuildClientRows(uids, 'appointment');
+});
+
+/**
+ * Índice de Reservas del panel (reservas-paginacion-con-cursor D2): si cambió lo que muestra la
+ * fila, relee la cita y reemplaza o borra su fila de `adminBookings`.
+ */
+export const indexBookingOnAppointment = onDocumentWritten('appointments/{id}', async (event) => {
+  const id = event.params.id;
+  if (!bookingRowChanged(id, event.data?.before.data(), event.data?.after.data())) return;
+  await rebuildBookingRow(db, id);
 });
 
 /** Cambió un premio del cliente. */

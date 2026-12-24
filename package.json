@@ -34,6 +34,8 @@
     "backfill-reviews:prod": "node scripts/backfill-reviews.mjs --prod",
     "backfill-admin-clients": "npm --prefix functions run build && node scripts/backfill-admin-clients.mjs",
     "backfill-admin-clients:prod": "npm --prefix functions run build && node scripts/backfill-admin-clients.mjs --prod",
+    "backfill-admin-bookings": "npm --prefix functions run build && node scripts/backfill-admin-bookings.mjs",
+    "backfill-admin-bookings:prod": "npm --prefix functions run build && node scripts/backfill-admin-bookings.mjs --prod",
     "postinstall": "npm --prefix functions install"
   },
   "dependencies": {

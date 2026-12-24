@@ -34,9 +34,10 @@ import {
   type ClientAppointment,
 } from './clients.js';
 
+import { MAX_KEY, addPrefixes, addWordPrefixes, fold } from './searchKeys.js';
+
+export { MAX_KEY, fold };
 export const CLIENT_INDEX = 'adminClients';
-/** Largo máximo de una clave de búsqueda. */
-export const MAX_KEY = 30;
 
 export type ClientRole = 'client' | 'barber';
 
@@ -74,14 +75,6 @@ export type IndexUser = Pick<
 
 // ── Construcción de la fila (pura) ─────────────────────────────────────────
 
-export const fold = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-
 /** Claves de búsqueda por inicio de palabra (D4). */
 export function searchKeysFor(c: {
   name: string;
@@ -90,13 +83,8 @@ export function searchKeysFor(c: {
   memberCode: string | null;
 }): string[] {
   const keys = new Set<string>();
-  const prefixes = (s: string) => {
-    const t = s.slice(0, MAX_KEY);
-    for (let i = 1; i <= t.length; i++) keys.add(t.slice(0, i));
-  };
-  const name = fold(c.name);
-  prefixes(name);
-  for (const word of name.split(' ')) prefixes(word);
+  const prefixes = (s: string) => addPrefixes(keys, s);
+  addWordPrefixes(keys, c.name);
   const email = fold(c.email);
   prefixes(email);
   for (const part of email.split(/[._@-]+/)) prefixes(part);

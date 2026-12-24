@@ -4,7 +4,11 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminBookingRow, AdminBookingsPage as Page } from '@/services/adminBookingsService';
 
-const api = vi.hoisted(() => ({ fetchAdminBookings: vi.fn(), markRefundDone: vi.fn() }));
+const api = vi.hoisted(() => ({
+  fetchAdminBookings: vi.fn(),
+  markRefundDone: vi.fn(),
+  invalidateAdminBookings: vi.fn(),
+}));
 vi.mock('@/services/adminBookingsService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ...api,
@@ -75,6 +79,7 @@ function renderAt(path = '/admin/reservas') {
 beforeEach(() => {
   api.fetchAdminBookings.mockReset().mockResolvedValue(page());
   api.markRefundDone.mockReset().mockResolvedValue(undefined);
+  api.invalidateAdminBookings.mockReset();
   agenda.reviewPayment.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => vi.useRealTimers());
@@ -86,7 +91,7 @@ describe('Reservas del panel (reservas-y-cancelaciones)', () => {
     expect(api.fetchAdminBookings).toHaveBeenCalledWith({
       query: '',
       filter: 'incidents',
-      cursor: 0,
+      cursor: '',
     });
     expect(screen.getByRole('button', { name: 'Incidencias (2)' })).toHaveAttribute(
       'aria-pressed',
@@ -115,7 +120,7 @@ describe('Reservas del panel (reservas-y-cancelaciones)', () => {
     expect(api.fetchAdminBookings).toHaveBeenLastCalledWith({
       query: '',
       filter: 'cancelled',
-      cursor: 0,
+      cursor: '',
     });
     expect(router.state.location.search).toBe('?filtro=canceladas');
     await user.click(screen.getByRole('button', { name: 'No-show' }));
@@ -127,7 +132,7 @@ describe('Reservas del panel (reservas-y-cancelaciones)', () => {
   it('abre con el filtro de la URL', async () => {
     renderAt('/admin/reservas?filtro=todas');
     await screen.findByText('Ana Ríos');
-    expect(api.fetchAdminBookings).toHaveBeenCalledWith({ query: '', filter: 'all', cursor: 0 });
+    expect(api.fetchAdminBookings).toHaveBeenCalledWith({ query: '', filter: 'all', cursor: '' });
   });
 
   it('busca en el servidor después de la espera', async () => {
@@ -140,7 +145,7 @@ describe('Reservas del panel (reservas-y-cancelaciones)', () => {
     expect(api.fetchAdminBookings).toHaveBeenLastCalledWith({
       query: 'gb-rev',
       filter: 'incidents',
-      cursor: 0,
+      cursor: '',
     });
   });
 
@@ -154,6 +159,7 @@ describe('Reservas del panel (reservas-y-cancelaciones)', () => {
     await user.click(within(ana).getByRole('button', { name: /Confirmar pago/ }));
     expect(agenda.reviewPayment).toHaveBeenCalledWith('r1', true, true);
     expect(await screen.findByRole('button', { name: 'Incidencias (1)' })).toBeInTheDocument();
+    expect(api.invalidateAdminBookings).toHaveBeenCalled();
     expect(screen.queryByText('Ana Ríos')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Pago revisado.');
   });
@@ -204,7 +210,7 @@ describe('Reservas del panel (reservas-y-cancelaciones)', () => {
 
   it('Ver más agrega la página siguiente', async () => {
     api.fetchAdminBookings
-      .mockResolvedValueOnce(page({ items: [review], nextCursor: 20 }))
+      .mockResolvedValueOnce(page({ items: [review], nextCursor: 'r1' }))
       .mockResolvedValueOnce(page({ items: [refund], nextCursor: null }));
     const user = userEvent.setup();
     renderAt();
@@ -215,7 +221,7 @@ describe('Reservas del panel (reservas-y-cancelaciones)', () => {
     expect(api.fetchAdminBookings).toHaveBeenLastCalledWith({
       query: '',
       filter: 'incidents',
-      cursor: 20,
+      cursor: 'r1',
     });
     expect(screen.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
   });
@@ -245,5 +251,34 @@ describe('Reservas del panel (reservas-y-cancelaciones)', () => {
     api.fetchAdminBookings.mockReturnValue(new Promise(() => {}));
     renderAt();
     expect(screen.getByLabelText('Cargando reservas')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('Actualizar descarta lo guardado y vuelve a pedir la primera página', async () => {
+    const user = userEvent.setup();
+    renderAt();
+    await screen.findByText('Ana Ríos');
+    await user.click(screen.getByRole('button', { name: 'Actualizar' }));
+    expect(api.invalidateAdminBookings).toHaveBeenCalledTimes(1);
+    await screen.findByText('Ana Ríos');
+    expect(api.fetchAdminBookings).toHaveBeenCalledTimes(2);
+    expect(api.fetchAdminBookings).toHaveBeenLastCalledWith({
+      query: '',
+      filter: 'incidents',
+      cursor: '',
+    });
+  });
+
+  it('Ver más con la lista cambiada muestra el aviso y deja la lista', async () => {
+    api.fetchAdminBookings
+      .mockResolvedValueOnce(page({ items: [review], nextCursor: 'r1' }))
+      .mockRejectedValueOnce(new Error('La lista cambió. Pulsa Actualizar.'));
+    const user = userEvent.setup();
+    renderAt();
+    await screen.findByText('Ana Ríos');
+    await user.click(screen.getByRole('button', { name: 'Ver más' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'La lista cambió. Pulsa Actualizar.',
+    );
+    expect(screen.getByText('Ana Ríos')).toBeInTheDocument();
   });
 });

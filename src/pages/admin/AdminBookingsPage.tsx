@@ -1,12 +1,15 @@
-import { Search } from 'lucide-react';
+import { RefreshCw, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookingCard } from '@/components/admin/bookings/BookingCard';
 import { RefundConfirmSheet } from '@/components/admin/bookings/RefundConfirmSheet';
 import { SectionError, Skeleton } from '@/components/home/SectionError';
 import { Button, FilterPills, TextField } from '@/components/ui';
+import { focusRing } from '@/components/ui/focus';
+import { cn } from '@/lib/cn';
 import {
   fetchAdminBookings,
+  invalidateAdminBookings,
   type AdminBookingRow,
   type BookingFilter,
   type IncidentCounts,
@@ -39,7 +42,7 @@ type Loaded =
       key: string;
       status: 'ready';
       items: AdminBookingRow[];
-      nextCursor: number | null;
+      nextCursor: string | null;
       counts: IncidentCounts;
       loadingMore: boolean;
     };
@@ -57,6 +60,7 @@ export default function AdminBookingsPage() {
   const [attempt, setAttempt] = useState(0);
   const [refunding, setRefunding] = useState<AdminBookingRow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => setQuery(input.trim()), SEARCH_DELAY_MS);
@@ -67,7 +71,7 @@ export default function AdminBookingsPage() {
   const latest = useRef(key);
   useEffect(() => {
     latest.current = key;
-    fetchAdminBookings({ query, filter, cursor: 0 }).then(
+    fetchAdminBookings({ query, filter, cursor: '' }).then(
       (page) =>
         latest.current === key && setLoaded({ key, status: 'ready', ...page, loadingMore: false }),
       (error: unknown) =>
@@ -84,6 +88,12 @@ export default function AdminBookingsPage() {
     loaded?.key === key ? loaded : { status: 'loading' };
   // Tras una acción se recarga desde la primera página; la lista anterior queda visible.
   const reload = () => setAttempt((n) => n + 1);
+  /** Actualizar (y tras revisar un pago): descarta lo guardado y pide la primera página. */
+  const refresh = () => {
+    setMoreError(null);
+    invalidateAdminBookings();
+    reload();
+  };
   const counts =
     state.status === 'ready' ? state.counts : loaded?.status === 'ready' ? loaded.counts : null;
   const incidents = counts ? counts.paymentReview + counts.refundPending : null;
@@ -99,6 +109,7 @@ export default function AdminBookingsPage() {
   const loadMore = () => {
     if (state.status !== 'ready' || state.nextCursor === null) return;
     setLoaded({ ...state, loadingMore: true });
+    setMoreError(null);
     fetchAdminBookings({ query, filter, cursor: state.nextCursor }).then(
       (page) =>
         setLoaded((prev) =>
@@ -111,16 +122,33 @@ export default function AdminBookingsPage() {
               }
             : prev,
         ),
-      () =>
+      (error: unknown) => {
+        // p. ej. "La lista cambió. Pulsa Actualizar." si la última cita ya no está en el índice.
+        setMoreError(error instanceof Error ? error.message : 'No pudimos cargar más reservas.');
         setLoaded((prev) =>
           prev?.key === key && prev.status === 'ready' ? { ...prev, loadingMore: false } : prev,
-        ),
+        );
+      },
     );
   };
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="font-display text-2xl font-bold uppercase text-on-surface">Reservas</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-display text-2xl font-bold uppercase text-on-surface">Reservas</h1>
+        <button
+          type="button"
+          onClick={refresh}
+          disabled={state.status === 'loading'}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-display text-sm font-semibold text-primary disabled:opacity-50',
+            focusRing,
+          )}
+        >
+          <RefreshCw aria-hidden className="h-4 w-4" />
+          Actualizar
+        </button>
+      </div>
 
       <TextField
         label="Buscar reservas"
@@ -176,12 +204,17 @@ export default function AdminBookingsPage() {
                   booking={b}
                   onChanged={() => {
                     setNotice('Pago revisado.');
-                    reload();
+                    refresh();
                   }}
                   onRefund={() => setRefunding(b)}
                 />
               ))}
             </ul>
+            {moreError && (
+              <p role="alert" className="text-sm text-error">
+                {moreError}
+              </p>
+            )}
             {state.nextCursor !== null && (
               <Button
                 type="button"

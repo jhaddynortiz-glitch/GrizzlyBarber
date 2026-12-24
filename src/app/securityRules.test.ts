@@ -53,6 +53,10 @@ describe('firestore.rules · admin', () => {
     expect(matchBlock(firestore, '/adminClients/')).toContain('allow read, write: if false;');
   });
 
+  it('adminBookings (índice de Reservas) es solo del servidor', () => {
+    expect(matchBlock(firestore, '/adminBookings/')).toContain('allow read, write: if false;');
+  });
+
   it('adminLog no se lee desde la app', () => {
     expect(matchBlock(firestore, '/adminLog/')).toContain('allow read, write: if false;');
   });

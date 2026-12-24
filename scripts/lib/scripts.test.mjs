@@ -1,5 +1,6 @@
 // @vitest-environment node
 import fs from 'node:fs';
+import { bookingRows } from './admin-bookings.mjs';
 import { groupBy, parseBackfillArgs, planBackfill, syncClientRole } from './admin-clients.mjs';
 import { barbersToDelete, chunks, parseResetArgs } from './reset-plan.mjs';
 import { abbreviateName, reviewFromAppointment } from './reviews.mjs';
@@ -437,5 +438,19 @@ describe('backfill-admin-clients (clientes-paginacion-y-contadores D5)', () => {
     await syncClientRole(db, 'u2', 'barber');
     expect(docs.get('adminClients/u1')).toEqual({ role: 'barber', name: 'Ana' });
     expect(docs.has('adminClients/u2')).toBe(false);
+  });
+});
+
+describe('backfill-admin-bookings (reservas-paginacion-con-cursor D5)', () => {
+  it('solo arma filas de las citas listables', () => {
+    const build = (id, data) => (data.status === 'awaiting_payment' ? null : { id, ...data });
+    const rows = bookingRows(
+      [
+        { id: 'a1', data: { status: 'confirmed' } },
+        { id: 'a2', data: { status: 'awaiting_payment' } },
+      ],
+      build,
+    );
+    expect([...rows.keys()]).toEqual(['a1']);
   });
 });

@@ -145,5 +145,10 @@ service cloud.firestore {
     match /adminClients/{uid} {
       allow read, write: if false;
     }
+
+    // Índice de Reservas del panel (reservas-paginacion-con-cursor D1): solo servidor.
+    match /adminBookings/{appointmentId} {
+      allow read, write: if false;
+    }
   }
 }

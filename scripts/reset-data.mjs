@@ -5,7 +5,8 @@
  *   - los barberos que ya no están en scripts/seed-data.json, quitando el rol de barbero
  *     a la cuenta que tenían vinculada.
  * Conserva cuentas de usuario, perfiles, pagos y recompensas, y sus filas del índice de clientes
- * (`adminClients`): sus contadores se recalculan solos al borrar las citas.
+ * (`adminClients`): sus contadores se recalculan solos al borrar las citas. Borra también el
+ * índice de Reservas (`adminBookings`), sin esperar a sus disparadores.
  *
  *   npm run reset-data              # solo muestra lo que borraría
  *   npm run reset-data -- --confirm # borra (no se puede deshacer)
@@ -26,8 +27,9 @@ const data = JSON.parse(fs.readFileSync(new URL('./seed-data.json', import.meta.
 const { initAdmin } = await import('./admin.mjs');
 const { auth, db, projectId } = initAdmin();
 
-const [appointments, reviews, slots, barbers] = await Promise.all([
+const [appointments, bookingIndex, reviews, slots, barbers] = await Promise.all([
   db.collection('appointments').get(),
+  db.collection('adminBookings').get(),
   db.collection('reviews').get(),
   db.collection('slots').get(),
   db.collection('barbers').get(),
@@ -39,6 +41,7 @@ const oldBarbers = barbersToDelete(
 
 console.log(`Proyecto: ${projectId}`);
 console.log(`  citas (appointments): ${appointments.size}`);
+console.log(`  índice de Reservas:   ${bookingIndex.size}`);
 console.log(`  reseñas (reviews):    ${reviews.size}`);
 console.log(`  horarios (slots):     ${slots.size}`);
 console.log(
@@ -53,6 +56,7 @@ if (!confirm) {
 
 const refs = [
   ...appointments.docs.map((d) => d.ref),
+  ...bookingIndex.docs.map((d) => d.ref),
   ...reviews.docs.map((d) => d.ref),
   ...slots.docs.map((d) => d.ref),
   ...oldBarbers.map((d) => d.ref),
