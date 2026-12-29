@@ -26,7 +26,7 @@
 ## 6. Calidad y pruebas
 
 - [x] 6.1 `npm run check` pasa.
-- [ ] 6.2 Desplegar en pruebas: índices, `syncClientContactOnProfile`, las funciones que usan `couponUsesBy` (por nombre) y la web. Probar en dev:
+- [x] 6.2 Desplegar en pruebas: índices, `syncClientContactOnProfile`, las funciones que usan `couponUsesBy` (por nombre) y la web. Probar en dev:
   - Mis citas: Completadas y Canceladas, Ver más y valorar;
   - catálogo: navegar sin releer, y releer después de editar como barbero;
   - flujo de reserva hasta el paso 4, y "Salir y liberar horario";
